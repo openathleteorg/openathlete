@@ -21,7 +21,8 @@ export function useCalendarEventsQuery(
     athleteId,
     startDate,
     endDate,
-    ...(cacheByMonth ? [undefined, 'calendar-range'] : []),
+    'calendar-summary',
+    ...(cacheByMonth ? ['calendar-range'] : []),
   ];
   return useQuery<Event[]>({
     queryKey,
@@ -35,6 +36,7 @@ export function useCalendarEventsQuery(
           athleteId,
           range.startDate,
           range.endDate,
+          true,
         );
       return cacheByMonth
         ? fetchCalendarMonths({
@@ -42,6 +44,7 @@ export function useCalendarEventsQuery(
             isCoach,
             athleteId,
             range: { startDate, endDate },
+            projection: 'calendar-summary',
             signal,
             fetchEvents,
           })

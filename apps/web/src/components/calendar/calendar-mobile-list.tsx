@@ -112,6 +112,15 @@ export function CalendarMobileList({
     return () => cancelAnimationFrame(frame);
   }, [isLoading, dayIndex, selectedDay, virtualizer]);
 
+  // StrictMode mounts twice in development, and the virtualizer goes back to
+  // the top each time: the second mount scrolls to the day again
+  useEffect(
+    () => () => {
+      initialScrollDone.current = false;
+    },
+    [],
+  );
+
   // A day picked in the week strip
   useEffect(() => {
     if (!initialScrollDone.current) return;

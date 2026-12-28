@@ -676,7 +676,11 @@ export function fountain(): THREE.BufferGeometry {
       GRAIN.stone,
     ),
     paint(polygonRing(8, 1.4, 0, 0.36).translate(0, 0.2, 0), STONE_DARK),
-    paint(polygonRing(8, 1.38, 0, 0.02).translate(0, 0.66, 0), WATER),
+    paint(
+      polygonRing(8, 1.38, 0, 0.02).translate(0, 0.66, 0),
+      WATER,
+      GRAIN.water,
+    ),
     // The column: shaft, capital, a pine-cone finial
     paint(
       new THREE.CylinderGeometry(0.22, 0.3, 2.0, 8).translate(0, 1.5, 0),
@@ -756,7 +760,7 @@ export function trough(): THREE.BufferGeometry {
     paint(block(L, H, 0.12, 0, 0, -Dz / 2 + 0.06), stone, GRAIN.stone),
     paint(block(0.12, H, Dz - 0.24, L / 2 - 0.06, 0, 0), stone, GRAIN.stone),
     paint(block(0.12, H, Dz - 0.24, -L / 2 + 0.06, 0, 0), stone, GRAIN.stone),
-    paint(block(L - 0.24, 0.02, Dz - 0.24, 0, 0.5, 0), WATER),
+    paint(block(L - 0.24, 0.02, Dz - 0.24, 0, 0.5, 0), WATER, GRAIN.water),
     // The stela, with its rounded top
     paint(block(0.9, 1.35, 0.26, 0, -0.1, -Dz / 2 - 0.08), STONE, GRAIN.stone),
     paint(
@@ -1761,68 +1765,159 @@ export const CAR_COLOURS = [
   0xf2f0ea, 0xc8372d, 0x2f6f9e, 0xe8c547, 0xb9bcc2, 0x2f5a3c,
 ] as const;
 
+/** A closed skin over rings of points, front to back, its ends capped */
+function skin(rings: [number, number, number][][]): THREE.BufferGeometry {
+  const sides = rings[0].length;
+  const index: number[] = [];
+  for (let r = 0; r + 1 < rings.length; r += 1)
+    for (let i = 0; i < sides; i += 1) {
+      const a = r * sides + i;
+      const b = r * sides + ((i + 1) % sides);
+      index.push(a, b, a + sides, b, b + sides, a + sides);
+    }
+  for (let i = 1; i + 1 < sides; i += 1) {
+    const last = (rings.length - 1) * sides;
+    index.push(0, i + 1, i, last, last + i, last + i + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute(rings.flat(2), 3),
+  );
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
 /**
- * A small hatchback, parked: a rounded body, a glasshouse with dark
- * windows and painted pillars, wheels in their arches, lamps front and
- * back. Its nose to +z, its wheels on y = 0
+ * A small hatchback, parked: a rounded body whose bonnet slopes to the
+ * lamps, a glasshouse leaning in under its roof, painted pillars, wheels
+ * in dark arches, lamps front and back. Its nose to +z, its wheels on
+ * y = 0
  */
 export function car(variant: number): THREE.BufferGeometry {
   const body = srgb(CAR_COLOURS[variant % CAR_COLOURS.length]);
-  const glass = srgb(0x26323d);
   const black = srgb(0x17181b);
   const chrome = srgb(0xb8bcc2);
-  const length = 3.9;
-  const width = 1.72;
+  // The body, from tail to nose: z, half its width, its top, its underside
+  const stations = [
+    [-1.95, 0.6, 0.72, 0.4],
+    [-1.86, 0.77, 0.88, 0.3],
+    [-1.5, 0.84, 0.94, 0.25],
+    [0.3, 0.86, 0.94, 0.22],
+    [1.35, 0.84, 0.84, 0.24],
+    [1.75, 0.79, 0.75, 0.27],
+    [1.92, 0.69, 0.64, 0.31],
+    [1.97, 0.52, 0.55, 0.36],
+  ];
+  const shell = skin(
+    stations.map(([z, w, top, under]) => {
+      const side: [number, number][] = [
+        [0.86 * w, under],
+        [0.98 * w, under + 0.09],
+        [w, (under + top) / 2],
+        [0.97 * w, top - 0.11],
+        [0.84 * w, top - 0.02],
+      ];
+      return [
+        ...side.map(([x, y]) => [x, y, z] as [number, number, number]),
+        [0, top + 0.012, z] as [number, number, number],
+        ...[...side]
+          .reverse()
+          .map(([x, y]) => [-x, y, z] as [number, number, number]),
+      ];
+    }),
+  );
+  // The glasshouse, from the waist up: height, middle, half length, half width
+  const around = 12;
+  const level = ([y, z, l, w]: number[], out = 0) =>
+    Array.from({ length: around }, (_, i) => {
+      const a = (-(i + 0.5) / around) * Math.PI * 2;
+      const c = Math.cos(a);
+      const n = Math.sin(a);
+      return [
+        Math.sign(c) * Math.abs(c) ** 0.5 * (w + out),
+        y,
+        z + Math.sign(n) * Math.abs(n) ** 0.5 * (l + out),
+      ] as [number, number, number];
+    });
+  const waist = [0.9, -0.42, 1.3, 0.79];
+  const eaves = [1.36, -0.5, 0.88, 0.67];
+  const glasshouse = skin([level(waist), level(eaves)]);
+  const roof = skin([
+    level(eaves, 0.012),
+    level([1.42, -0.5, 0.83, 0.62]),
+    level([1.45, -0.5, 0.6, 0.42]),
+  ]);
+  const low = level(waist, 0.004);
+  const high = level(eaves, 0.004);
+  const at = (p: [number, number, number]) => new THREE.Vector3(...p);
   const parts: THREE.BufferGeometry[] = [
-    // The body, from the sills to the waist; the bonnet lower in front
-    paint(softBlock(width, 0.62, length, 0.12, 0, 0.3, 0), body),
-    paint(softBlock(width - 0.04, 0.12, 1.1, 0.05, 0, 0.88, 1.35), body),
-    // The glasshouse: the glass, then the roof over it
-    paint(softBlock(width - 0.16, 0.5, 2.05, 0.1, 0, 0.88, -0.35), glass),
-    paint(softBlock(width - 0.12, 0.08, 1.8, 0.04, 0, 1.36, -0.4), body),
-    // Pillars between the windows
-    ...[-1, 1].flatMap((side) => [
-      paint(block(0.05, 0.48, 0.1, side * (width / 2 - 0.1), 0.88, 0.25), body),
-      paint(block(0.05, 0.48, 0.1, side * (width / 2 - 0.1), 0.88, -1.0), body),
-    ]),
+    paint(shell, body),
+    paint(glasshouse, GLASS),
+    paint(roof, body),
+    // The pillars: at the four corners, and one between the doors
+    ...[1, 4, 7, 10].map((i) =>
+      paint(limb(at(low[i]), at(high[i]), 0.045, 0.035, 4, undefined, 1), body),
+    ),
+    ...[-1, 1].map((x) =>
+      paint(
+        limb(
+          new THREE.Vector3(x * 0.785, 0.9, -0.42),
+          new THREE.Vector3(x * 0.67, 1.36, -0.46),
+          0.035,
+          0.03,
+          4,
+          undefined,
+          1,
+        ),
+        black,
+      ),
+    ),
     // Bumpers
-    paint(
-      softBlock(width + 0.02, 0.18, 0.16, 0.05, 0, 0.28, length / 2),
-      black,
-    ),
-    paint(
-      softBlock(width + 0.02, 0.18, 0.16, 0.05, 0, 0.28, -length / 2),
-      black,
-    ),
-    // Lamps: white in front, red behind
+    paint(softBlock(1.42, 0.15, 0.2, 0.05, 0, 0.3, 1.9), black),
+    paint(softBlock(1.5, 0.15, 0.2, 0.05, 0, 0.32, -1.87), black),
+    // Lamps: white in front, red behind, turned round the corners
     ...[-1, 1].flatMap((side) => [
       paint(
-        block(0.32, 0.12, 0.04, side * 0.6, 0.66, length / 2 + 0.005),
+        block(0.26, 0.1, 0.1, 0, 0, 0)
+          .rotateY(side * 0.35)
+          .translate(side * 0.47, 0.5, 1.93),
         srgb(0xf4f1e2),
       ),
       paint(
-        block(0.26, 0.14, 0.04, side * 0.64, 0.66, -length / 2 - 0.005),
+        block(0.2, 0.2, 0.08, 0, 0, 0)
+          .rotateY(side * -0.5)
+          .translate(side * 0.68, 0.6, -1.87),
         srgb(0xb3241e),
       ),
     ]),
     // The number plates
-    paint(block(0.52, 0.11, 0.02, 0, 0.42, length / 2 + 0.08), srgb(0xf2f0ea)),
-    paint(block(0.52, 0.11, 0.02, 0, 0.42, -length / 2 - 0.08), srgb(0xf2f0ea)),
+    paint(block(0.5, 0.11, 0.02, 0, 0.32, 2.0), srgb(0xf2f0ea)),
+    paint(block(0.5, 0.11, 0.02, 0, 0.5, -1.97), srgb(0xf2f0ea)),
   ];
-  // Wheels: tyres and hubs, half in the body's shadow
+  // Wheels: a dark arch, the tyre standing out of it, the rim on its face
   for (const x of [-1, 1])
-    for (const z of [-1.25, 1.3]) {
-      const tyre = new THREE.CylinderGeometry(0.31, 0.31, 0.2, 14);
-      tyre.rotateZ(Math.PI / 2).translate(x * (width / 2 - 0.08), 0.31, z);
-      const hub = new THREE.CylinderGeometry(0.17, 0.17, 0.21, 10);
-      hub.rotateZ(Math.PI / 2).translate(x * (width / 2 - 0.07), 0.31, z);
-      parts.push(paint(tyre, black), paint(hub, chrome));
+    for (const z of [-1.2, 1.24]) {
+      const face = (r: number, segments: number, out: number) =>
+        new THREE.CircleGeometry(r, segments)
+          .rotateY((x * Math.PI) / 2)
+          .translate(x * out, 0.31, z);
+      parts.push(
+        paint(face(0.38, 12, 0.868), srgb(0x0c0d0f)),
+        paint(
+          new THREE.CylinderGeometry(0.31, 0.31, 0.2, 12, 1, true)
+            .rotateZ(Math.PI / 2)
+            .translate(x * 0.79, 0.31, z),
+          black,
+        ),
+        paint(face(0.31, 12, 0.89), black),
+        paint(face(0.2, 8, 0.895), chrome),
+      );
     }
   // Mirrors
   for (const x of [-1, 1])
-    parts.push(
-      paint(block(0.14, 0.1, 0.08, x * (width / 2 + 0.05), 0.95, 0.6), body),
-    );
+    parts.push(paint(block(0.16, 0.1, 0.09, x * 0.88, 0.93, 0.52), body));
   return merge(parts);
 }
 
@@ -1844,7 +1939,9 @@ export function cafeTerrace(seed: number): THREE.BufferGeometry {
     for (const lx of [-0.18, 0.18])
       for (const lz of [-0.18, 0.18])
         c.push(block(0.03, 0.44, 0.03, lx, 0, lz));
-    return c.map((g) => paint(g.rotateY(facing).translate(x, 0, z), cane));
+    return c.map((g) =>
+      paint(g.rotateY(facing).translate(x, 0, z), cane, GRAIN.wood),
+    );
   };
   for (const tx of [-2.1, 0, 2.1]) {
     const tz = (random() - 0.5) * 0.4;
@@ -1886,6 +1983,7 @@ export function cafeTerrace(seed: number): THREE.BufferGeometry {
       paint(
         new THREE.CylinderGeometry(0.035, 0.035, 2.5, 6).translate(px, 1.25, 0),
         WOOD,
+        GRAIN.wood,
       ),
       paint(
         new THREE.CylinderGeometry(0.22, 0.26, 0.12, 8).translate(px, 0.06, 0),
@@ -1896,6 +1994,7 @@ export function cafeTerrace(seed: number): THREE.BufferGeometry {
           .rotateY(Math.PI / 4)
           .translate(px, 2.42, 0),
         canvas,
+        GRAIN.cloth,
       ),
     );
     // The valance round its edge
@@ -1906,6 +2005,7 @@ export function cafeTerrace(seed: number): THREE.BufferGeometry {
             .rotateY((k * Math.PI) / 2)
             .translate(px, 2.04, 0),
           canvas.clone().multiplyScalar(0.9),
+          GRAIN.cloth,
         ),
       );
   }
@@ -2030,7 +2130,7 @@ export function beachParasol(seed: number): THREE.BufferGeometry {
       new THREE.CylinderGeometry(0.025, 0.025, 2.6, 6).translate(0, 1.0, 0),
       white,
     ),
-    paint(canopy.translate(0, 2.1, 0), colour),
+    paint(canopy.translate(0, 2.1, 0), colour, GRAIN.cloth),
     paint(new THREE.SphereGeometry(0.05, 6, 4).translate(0, 2.33, 0), WOOD),
   ]).rotateZ(lean);
 }
@@ -2365,7 +2465,7 @@ export function lavoir(): THREE.BufferGeometry {
     paint(block(bx, 0.55, 0.14, 0, 0, 0.9), stone, GRAIN.stone),
     paint(block(0.14, 0.55, 2.3, -bx / 2 + 0.07, 0, -0.2), stone, GRAIN.stone),
     paint(block(0.14, 0.55, 2.3, bx / 2 - 0.07, 0, -0.2), stone, GRAIN.stone),
-    paint(block(bx - 0.28, 0.02, 2.2, 0, 0.4, -0.25), WATER),
+    paint(block(bx - 0.28, 0.02, 2.2, 0, 0.4, -0.25), WATER, GRAIN.water),
     paint(
       block(bx, 0.1, 0.5, 0, 0, 0).rotateX(0.35).translate(0, 0.5, 0.95),
       STONE,
@@ -2406,31 +2506,34 @@ export function lavoir(): THREE.BufferGeometry {
 
 /** A round hay bale lying on its side, its ends showing the roll */
 export function hayBale(): THREE.BufferGeometry {
-  const hay = srgb(0xd9b45a);
-  const g = new THREE.CylinderGeometry(0.75, 0.75, 1.2, 16, 4).toNonIndexed();
-  const p = g.getAttribute('position');
-  const colours = new Float32Array(p.count * 3);
-  for (let i = 0; i < p.count; i += 3) {
-    let x = 0;
-    let y = 0;
-    let z = 0;
-    for (let k = 0; k < 3; k += 1) {
-      x += p.getX(i + k) / 3;
-      y += p.getY(i + k) / 3;
-      z += p.getZ(i + k) / 3;
+  const hay = srgb(0xd2b468);
+  const r = 0.75;
+  // The side, bulging a little between the net's wraps
+  const side = new THREE.CylinderGeometry(r, r, 1.2, 18, 3, true);
+  const p = side.getAttribute('position');
+  for (let i = 0; i < p.count; i += 1)
+    if (Math.abs(p.getY(i)) < 0.5) {
+      p.setX(i, p.getX(i) * 1.025);
+      p.setZ(i, p.getZ(i) * 1.025);
     }
-    const r = Math.hypot(x, z);
-    const end = Math.abs(y) > 0.59;
-    // The roll's rings on the ends, the net's bands round the side
-    const shadeBy = end
-      ? 0.82 + 0.14 * (Math.floor(r * 9) % 2)
-      : 0.9 + 0.1 * (Math.floor((y + 0.6) * 4) % 2);
-    const c = hay.clone().multiplyScalar(shadeBy);
-    for (let k = 0; k < 3; k += 1) colours.set([c.r, c.g, c.b], (i + k) * 3);
-  }
-  g.setAttribute('color', new THREE.BufferAttribute(colours, 3));
-  g.computeVertexNormals();
-  return paint(g.rotateZ(Math.PI / 2).translate(0, 0.72, 0), hay);
+  side.computeVertexNormals();
+  const parts = [paint(side, hay, GRAIN.straw)];
+  // The ends: the roll's turns, light and dark
+  for (const end of [-1, 1])
+    [0.75, 0.52, 0.28].forEach((radius, turn) =>
+      parts.push(
+        paint(
+          new THREE.CircleGeometry(radius, 14 - turn * 4)
+            .rotateX((-end * Math.PI) / 2)
+            .translate(0, end * (0.6 + turn * 0.012), 0),
+          hay.clone().multiplyScalar(turn % 2 ? 1.02 : 0.82),
+          GRAIN.straw,
+        ),
+      ),
+    );
+  return merge(parts)
+    .rotateZ(Math.PI / 2)
+    .translate(0, 0.72, 0);
 }
 
 /** A wooden five-bar farm gate between two posts, across x */

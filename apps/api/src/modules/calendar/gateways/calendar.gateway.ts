@@ -1,4 +1,5 @@
 import { Server, Socket } from 'socket.io';
+import { z } from 'zod';
 
 import { Logger, OnModuleInit, UseGuards } from '@nestjs/common';
 import {
@@ -14,8 +15,14 @@ import {
 import { corsOriginValidator } from 'src/common/utils/cors.util';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { WsJwtAuthGuard } from 'src/modules/messages/guards/ws-jwt-auth.guard';
+import { WsZodValidationPipe } from 'src/modules/messages/pipes/ws-zod-validation.pipe';
+import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import { WebSocketRedisService } from '../../websocket/websocket-redis.service';
+
+export const calendarSubscribeSchema = z.object({
+  athleteId: z.number().int().positive().optional(),
+});
 
 @WebSocketGateway({
   cors: {
@@ -43,7 +50,10 @@ export class CalendarGateway
   // Map to track user sockets: userId -> Set of socket IDs
   private userSockets = new Map<number, Set<string>>();
 
-  constructor(private webSocketRedisService: WebSocketRedisService) {}
+  constructor(
+    private webSocketRedisService: WebSocketRedisService,
+    private readonly prisma: PrismaService,
+  ) {}
 
   onModuleInit() {
     const adapter = this.webSocketRedisService.getAdapter();
@@ -74,14 +84,32 @@ export class CalendarGateway
 
   @UseGuards(WsJwtAuthGuard)
   @SubscribeMessage('subscribe')
-  handleSubscribe(
-    @MessageBody() data: { athleteId?: number },
+  async handleSubscribe(
+    @MessageBody(new WsZodValidationPipe(calendarSubscribeSchema))
+    data: z.infer<typeof calendarSubscribeSchema>,
     @ConnectedSocket() client: Socket,
   ) {
     try {
       const user = client.data.user as AuthUser;
       if (!user) {
         client.emit('error', { error: 'Unauthorized' });
+        return;
+      }
+
+      // Their own athlete by default, else one they are or coach
+      const { userId } = user;
+      const athlete = await this.prisma.athlete.findFirst({
+        where:
+          data.athleteId === undefined
+            ? { userId }
+            : {
+                athleteId: data.athleteId,
+                OR: [{ userId }, { coachAthletes: { some: { userId } } }],
+              },
+        select: { athleteId: true },
+      });
+      if (data.athleteId !== undefined && !athlete) {
+        client.emit('error', { error: 'Forbidden' });
         return;
       }
 
@@ -92,10 +120,9 @@ export class CalendarGateway
       this.userSockets.get(user.userId)!.add(client.id);
 
       // Join room for athlete-specific updates
-      const athleteId = data.athleteId ?? user.athlete?.athleteId;
-      if (athleteId) {
-        client.join(`athlete:${athleteId}`);
-        client.emit('subscribed', { athleteId });
+      if (athlete) {
+        client.join(`athlete:${athlete.athleteId}`);
+        client.emit('subscribed', athlete);
       } else {
         client.emit('subscribed', {});
       }

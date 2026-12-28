@@ -17,6 +17,7 @@ import {
 import { m } from '@/paraglide/messages';
 import { cn } from '@/utils/shadcn';
 import {
+  BookmarkPlus,
   Copy,
   Gauge,
   GripVertical,
@@ -401,6 +402,7 @@ interface StepRowProps {
   selected: boolean;
   nested: boolean;
   dispatch: (action: BuilderAction) => void;
+  onSaveBlock: () => void;
   handleProps?: HTMLAttributes<HTMLButtonElement>;
   editing: boolean;
   onEditingChange: (editing: boolean) => void;
@@ -415,6 +417,7 @@ export function StepRow({
   selected,
   nested,
   dispatch,
+  onSaveBlock,
   handleProps,
   editing,
   onEditingChange,
@@ -582,6 +585,9 @@ export function StepRow({
                 onSelect={() => dispatch({ type: 'duplicate', uid: step.uid })}
               >
                 <Copy /> {m.builder_duplicate()}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={onSaveBlock}>
+                <BookmarkPlus /> {m.builder_block_save()}
               </DropdownMenuItem>
               {!nested && (
                 <DropdownMenuItem

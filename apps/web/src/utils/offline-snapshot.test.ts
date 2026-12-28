@@ -70,6 +70,21 @@ describe('offline snapshot', () => {
     ]);
   });
 
+  it('does not use a compact calendar entry to fill a full event-list query', () => {
+    queryClient.setQueryData(
+      [...key(day(21), day(31)), 'calendar-summary'],
+      [{ eventId: 3, startDate: day(23, 9) }],
+    );
+    rememberForOffline(user);
+    leave();
+    queryClient.clear();
+    expect(restoreOffline()).toEqual(user);
+    expect(offlineEvents(key(day(21), day(31)))).toBeUndefined();
+    expect(
+      offlineEvents([...key(day(21), day(31)), 'calendar-summary']),
+    ).toEqual([{ eventId: 3, startDate: day(23, 9) }]);
+  });
+
   it('keeps nothing once signed out', () => {
     rememberForOffline(user);
     localStorage.clear();

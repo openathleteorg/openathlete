@@ -55,6 +55,7 @@ import {
   ProviderImportCapability,
 } from '../base/provider-import.interface';
 import { providerRedirectUri } from '../base/provider-urls';
+import { ActivityInProgressError } from '../errors/activity-in-progress.error';
 import { InvalidRefreshTokenError } from '../errors/invalid-refresh-token.error';
 import { ProviderRateLimitError } from '../errors/provider-rate-limit.error';
 import {
@@ -150,6 +151,14 @@ export function toolText(result: McpToolResult | undefined): string {
 }
 
 const isQuotaMessage = (text: string) => /quota|limit|exceed|额度/i.test(text);
+
+/**
+ * COROS lists an activity that the watch uploads while it records, but holds
+ * its file back: "This activity is still in progress; the FIT file is
+ * available after it ends."
+ */
+const isInProgressMessage = (text: string) =>
+  /activity is still in progress/i.test(text);
 
 /**
  * COROS also reports failures in a successful answer, without isError: a
@@ -443,6 +452,9 @@ export class CorosProviderService
       if (isQuotaMessage(text)) {
         throw new ProviderRateLimitError('COROS', QUOTA_RETRY_MS);
       }
+      if (isInProgressMessage(text)) {
+        throw new ActivityInProgressError('COROS', String(args.labelId));
+      }
       throw new Error(`COROS ${name} failed`);
     }
     return text;
@@ -622,6 +634,9 @@ export class CorosProviderService
         if (isQuotaMessage(text)) {
           throw new ProviderRateLimitError('COROS', QUOTA_RETRY_MS);
         }
+        if (isInProgressMessage(text)) {
+          throw new ActivityInProgressError('COROS', record.labelId);
+        }
         throw new CorosFormatError('no FIT file address');
       }
       // A temporary address to COROS' storage, which takes no token
@@ -632,7 +647,12 @@ export class CorosProviderService
       });
       return await this.activityFileParserService.parseByFileType(data, 'FIT');
     } catch (error) {
-      if (error instanceof ProviderRateLimitError) throw error;
+      if (
+        error instanceof ProviderRateLimitError ||
+        error instanceof ActivityInProgressError
+      ) {
+        throw error;
+      }
       this.logger.warn(
         `COROS recording of activity ${record.labelId} unavailable: ${error instanceof Error ? error.message : String(error)}`,
       );
@@ -643,6 +663,8 @@ export class CorosProviderService
   /**
    * The file comes first: past the daily quota the job fails, and the next
    * sync queues the activity again rather than leaving it without recording.
+   * One still being recorded isn't saved either: a known activity is never
+   * read again, so its totals so far would stay.
    */
   async importActivity(
     account: ProviderAccount,

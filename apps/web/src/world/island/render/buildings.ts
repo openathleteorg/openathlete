@@ -35,13 +35,21 @@ export const GRAIN = {
   wood: 4,
   /** Tiles on a roof whose ridge runs along z rather than x */
   tilesAcross: 5,
+  /** Window panes: the sky in them. Given to whatever is painted GLASS */
+  glass: 6,
+  /** Straw: short stalks, all ways */
+  straw: 7,
+  /** Canvas: a sail's or a parasol's panels sewn together */
+  cloth: 8,
+  /** Still water: ripples and the sky */
+  water: 9,
 } as const;
 export type Grain = (typeof GRAIN)[keyof typeof GRAIN];
 
 export const WALLS = [
   0xf4eee2, 0xf2dcae, 0xeec7a0, 0xf6e6c8, 0xe9b9a6, 0xdfe8ec, 0xf7f3ea,
 ].map(srgb);
-export const ROOFS = [0xc6603a, 0xd2723f, 0xb9583a, 0xcf6a4a].map(srgb);
+export const ROOFS = [0xb1694c, 0xbd7a54, 0xa55f48, 0xb8745a].map(srgb);
 export const SHUTTERS = [
   0x3f86b8, 0x4f9a6e, 0x6fb3c8, 0x8a64a8, 0x2f7397, 0xd98a3a,
 ].map(srgb);
@@ -50,7 +58,7 @@ export const STONE_DARK = srgb(0xb9a988);
 export const GLASS = srgb(0x2b3a52);
 export const IRON = srgb(0x2a2c33);
 export const WOOD = srgb(0x9a6a44);
-export const TERRACOTTA = srgb(0xc56a43);
+export const TERRACOTTA = srgb(0xb56a4a);
 
 /** Colours and grain on a part, ready to merge */
 export function paint(
@@ -68,7 +76,10 @@ export function paint(
   }
   g.setAttribute(
     'grain',
-    new THREE.BufferAttribute(new Float32Array(count).fill(grain), 1),
+    new THREE.BufferAttribute(
+      new Float32Array(count).fill(colour === GLASS ? GRAIN.glass : grain),
+      1,
+    ),
   );
   return g;
 }
@@ -1265,7 +1276,7 @@ export function boat(seed: number): THREE.BufferGeometry {
         p.setXYZ(i, x, y, Math.sin(u * Math.PI) * (1 - v) * bulge);
       }
       g.computeVertexNormals();
-      return paint(g, srgb(0xfbf8f0));
+      return paint(g, srgb(0xfbf8f0), GRAIN.cloth);
     };
     parts.push(sail(-2.9, 0.35, deck + 1.2, deck + 8.2, 0.45));
     parts.push(sail(0.5, length * 0.42, deck + 0.6, deck + 6.8, 0.3));
@@ -1538,6 +1549,7 @@ export function structureMaterial() {
       .replace(
         '#include <common>',
         `#include <common>
+uniform float uTime;
 varying float vGrain;
 varying vec3 vLocal;
 varying vec3 vLocalNormal;
@@ -1561,6 +1573,12 @@ float bNoise(vec2 p) {
     float m = bNoise(uv * 1.3) * 0.6 + bNoise(uv * 5.0) * 0.4;
     diffuseColor.rgb *= 0.9 + 0.12 * m;
     diffuseColor.rgb *= 0.86 + 0.14 * smoothstep(-0.5, 1.5, vLocal.y);
+    // Rain has washed the lime down in faint streaks, the damp of the
+    // ground has climbed its foot
+    float streak = bNoise(vec2(uv.x * 3.2, uv.y * 0.22 + 4.0));
+    diffuseColor.rgb *= 1.0 - 0.13 * smoothstep(0.5, 0.85, streak);
+    float damp = 1.0 - smoothstep(0.35, 1.25, vLocal.y + 0.7 * bNoise(vec2(uv.x * 1.1, 2.0)));
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.78, 0.7), damp);
   } else if (g > 1.5 && g < 2.5) {
     // Stone: courses of blocks, each its own shade, mortar between
     vec2 b = uv / vec2(0.62, 0.32);
@@ -1568,19 +1586,55 @@ float bNoise(vec2 p) {
     vec2 cell = floor(b);
     vec2 f = fract(b);
     float mortar = smoothstep(0.0, 0.06, f.x) * smoothstep(1.0, 0.94, f.x) * smoothstep(0.0, 0.1, f.y) * smoothstep(1.0, 0.9, f.y);
-    diffuseColor.rgb *= (0.86 + 0.18 * bHash(cell)) * mix(0.72, 1.0, mortar);
-  } else if ((g > 2.5 && g < 3.5) || g > 4.5) {
+    diffuseColor.rgb *= (0.84 + 0.22 * bHash(cell)) * mix(0.66, 1.0, mortar);
+    // No two stones out of the same bed: some warm, some grey
+    diffuseColor.rgb *= mix(vec3(1.04, 0.99, 0.92), vec3(0.95, 0.98, 1.02), bHash(cell + 5.0));
+    // Pitted, and lichen in pale and dark patches
+    diffuseColor.rgb *= 0.92 + 0.14 * bNoise(uv * 14.0);
+    float lichen = bNoise(uv * 1.7 + 9.0) * 0.6 + bNoise(uv * 6.0) * 0.4;
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.8, 0.86, 0.7), smoothstep(0.52, 0.75, lichen));
+  } else if ((g > 2.5 && g < 3.5) || (g > 4.5 && g < 5.5)) {
     // Tiles: rows down the slope, each tile a little different
     // Along the slope, from the ridge down: the same on both sides
     vec2 roofPlan = g > 4.5 ? vLocal.zx : vLocal.xz;
     float row = abs(roofPlan.y) * 3.6 + vLocal.y * 0.4;
     float edge = smoothstep(0.0, 0.12, fract(row));
     vec2 cell = floor(vec2(roofPlan.x * 3.1, row));
-    diffuseColor.rgb *= (0.84 + 0.22 * bHash(cell)) * mix(0.7, 1.0, edge);
+    float tile = bHash(cell);
+    diffuseColor.rgb *= (0.8 + 0.3 * tile) * mix(0.62, 1.0, edge);
+    // Old tiles among the new ones: straw, and burnt
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.18, 1.3, 1.36), step(0.8, bHash(cell + 7.0)) * 0.7);
+    diffuseColor.rgb *= 1.0 - 0.28 * step(0.9, bHash(cell + 19.0));
+    // Lichen and soot, in broad patches
+    float patina = smoothstep(0.5, 0.8, bNoise(roofPlan * 0.7 + vLocal.y * 0.5));
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.8, 0.86, 0.84), patina);
+  } else if (g > 8.5) {
+    // Two ripples crossing, the sky on their crests
+    vec2 w = vLocal.xz * 5.0;
+    float ripple = bNoise(w + vec2(uTime * 0.6, uTime * 0.25)) * bNoise(w * 1.7 - vec2(uTime * 0.4, uTime * 0.5));
+    diffuseColor.rgb = mix(diffuseColor.rgb * 0.72, vec3(0.82, 0.93, 0.96), smoothstep(0.28, 0.6, ripple) * 0.7);
+  } else if (g > 7.5) {
+    // Panels, each a shade apart, sewn with a flat seam; soft creases
+    float across = uv.y * 1.15 + uv.x * 0.22;
+    float seam = abs(fract(across) - 0.5);
+    float crease = bNoise(vec2(uv.x * 1.6 + uv.y * 0.9, uv.y * 0.5 - uv.x * 0.3) * 2.2);
+    diffuseColor.rgb *= (0.93 + 0.09 * bHash(vec2(floor(across + 0.5), 3.0))) * (0.9 + 0.16 * crease);
+    diffuseColor.rgb *= 1.0 - 0.2 * smoothstep(0.47, 0.485, seam);
+  } else if (g > 6.5) {
+    float stalk = bNoise(vec2(uv.x * 60.0, uv.y * 7.0)) * 0.5 + bNoise(vec2(uv.x * 9.0 + uv.y * 30.0, uv.y * 44.0)) * 0.5;
+    diffuseColor.rgb *= 0.72 + 0.5 * stalk;
+  } else if (g > 5.5) {
+    // Panes: dark inside, the sky and the horizon mirrored in them
+    vec3 view = normalize(vViewPosition);
+    vec3 up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+    float mirrored = dot(reflect(-view, normalize(vNormal)), up);
+    float fresnel = 0.2 + 0.8 * pow(1.0 - abs(dot(view, normalize(vNormal))), 3.0);
+    vec3 sky = mix(vec3(0.34, 0.4, 0.36), mix(vec3(0.78, 0.84, 0.88), vec3(0.36, 0.55, 0.78), smoothstep(0.05, 0.6, mirrored)), smoothstep(-0.08, 0.04, mirrored));
+    diffuseColor.rgb = mix(diffuseColor.rgb, sky, clamp(fresnel + 0.12, 0.0, 0.85));
   } else if (g > 3.5) {
     // Wood: planks with a little grain
     float plank = fract(uv.y * 5.5);
-    diffuseColor.rgb *= (0.88 + 0.12 * bNoise(vec2(uv.x * 1.5, floor(uv.y * 5.5) * 7.0))) * mix(0.8, 1.0, smoothstep(0.0, 0.08, plank));
+    diffuseColor.rgb *= (0.8 + 0.24 * bNoise(vec2(uv.x * 1.5, floor(uv.y * 5.5) * 7.0))) * mix(0.8, 1.0, smoothstep(0.0, 0.08, plank));
   }
 }`,
       )

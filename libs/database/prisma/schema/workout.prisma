@@ -172,3 +172,28 @@ model CustomExercise {
   @@index([userId])
   @@map("custom_exercise")
 }
+
+/// A block of steps a user keeps to add to the sessions they build
+model WorkoutBlock {
+  // primary key
+  workoutBlockId Int @id @default(autoincrement()) @map("workout_block_id")
+
+  // fields
+  name  String
+  /// The sport it was built for: offered where that sport's presets are
+  sport SportType
+  /// Workout steps as sessions are created with. Zone targets carry the zone's
+  /// type and name, which find the same zone for another athlete.
+  steps Json
+
+  // relationships
+  user   User @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  userId Int  @map("user_id")
+
+  // timestamps
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([userId])
+  @@map("workout_block")
+}

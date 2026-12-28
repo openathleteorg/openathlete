@@ -3,7 +3,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -35,10 +34,10 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import {
   Blocks,
+  BookmarkPlus,
   Copy,
   GripVertical,
   Keyboard,
-  LayoutTemplate,
   Minus,
   MoreHorizontal,
   Plus,
@@ -81,6 +80,7 @@ import {
 } from './builder-state';
 import { type Drop, INDENT, projectDrop } from './drop';
 import { parseLines } from './line-parse';
+import { PresetsMenu } from './presets-menu';
 import { ProfileChart } from './profile-chart';
 import { QuickAdd } from './quick-add';
 import { describeSteps } from './quick-add-text';
@@ -88,7 +88,6 @@ import { type AddableType, defaultStep } from './step-defaults';
 import { StepPanel } from './step-panel';
 import { StepRow } from './step-row';
 import { formatKm, formatTotal } from './step-summary';
-import { quickTemplates } from './templates';
 import { TextEditor } from './text-editor';
 import { useBuilderEnv } from './use-builder-env';
 import { replaceTargets } from './zone-type';
@@ -184,11 +183,13 @@ function RepeatHeader({
   step,
   selected,
   dispatch,
+  onSaveBlock,
   handleProps,
 }: {
   step: BuilderStep;
   selected: boolean;
   dispatch: (action: BuilderAction) => void;
+  onSaveBlock: () => void;
   handleProps: Record<string, unknown>;
 }) {
   const repetitions = step.repeatBlock?.repetitions ?? 1;
@@ -295,6 +296,9 @@ function RepeatHeader({
           >
             <Copy /> {m.builder_duplicate()}
           </DropdownMenuItem>
+          <DropdownMenuItem onSelect={onSaveBlock}>
+            <BookmarkPlus /> {m.builder_block_save()}
+          </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={() => dispatch({ type: 'unwrap', uid: step.uid })}
           >
@@ -361,6 +365,10 @@ export function SessionBuilder({
     }
   };
   const [editing, setEditing] = useState<string | null>(null);
+  // Steps being saved as a block, until they have a name
+  const [savingBlock, setSavingBlock] = useState<CreateWorkoutStepDto[] | null>(
+    null,
+  );
   // The step whose panel is open; a step added from the bar opens its own
   const [expanded, setExpanded] = useState<string | null>(null);
   const expandAdded = useRef(false);
@@ -394,9 +402,14 @@ export function SessionBuilder({
   const selectable = rows.filter((row) => row.kind !== 'end');
 
   const add = useCallback(
-    (added: CreateWorkoutStepDto[]) => {
+    (added: CreateWorkoutStepDto[], explicit?: boolean) => {
       if (added.length === 0) return;
-      dispatch({ type: 'insert', steps: added, after: state.selected });
+      dispatch({
+        type: 'insert',
+        steps: added,
+        after: state.selected,
+        explicit,
+      });
     },
     [state.selected],
   );
@@ -572,12 +585,8 @@ export function SessionBuilder({
       })),
     );
   };
-  const templates = quickTemplates(sport).filter(
-    (template) =>
-      !parseLines(template.text, env).issues.some(
-        (issue) => issue.severity === 'error',
-      ),
-  );
+  const saveBlock = (saved: BuilderStep[]) =>
+    setSavingBlock(withZoneReferences(withoutUids(saved), candidates));
 
   return (
     <div
@@ -638,35 +647,15 @@ export function SessionBuilder({
           ))}
         </div>
         <div className="ml-auto flex items-center gap-1">
-          {templates.length > 0 && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button type="button" variant="outline" size="sm">
-                  <LayoutTemplate />
-                  <span className="hidden sm:inline">
-                    {m.builder_templates()}
-                  </span>
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-72">
-                <DropdownMenuLabel>
-                  {m.builder_templates_hint()}
-                </DropdownMenuLabel>
-                {templates.map((template) => (
-                  <DropdownMenuItem
-                    key={template.text}
-                    onSelect={() => add(parseLines(template.text, env).steps)}
-                    className="flex-col items-start gap-0"
-                  >
-                    <span>{template.label()}</span>
-                    <span className="font-mono text-2xs text-muted-foreground">
-                      {template.text.replace(/\n/g, ' ; ')}
-                    </span>
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
+          <PresetsMenu
+            env={env}
+            onAdd={add}
+            onSaveSession={
+              state.steps.length > 0 ? () => saveBlock(state.steps) : undefined
+            }
+            saving={savingBlock}
+            onSavingDone={() => setSavingBlock(null)}
+          />
           <Popover>
             <PopoverTrigger asChild>
               <Button
@@ -821,6 +810,7 @@ export function SessionBuilder({
                               step={row.step}
                               selected={state.selected === row.id}
                               dispatch={dispatch}
+                              onSaveBlock={() => saveBlock([row.step])}
                               handleProps={handle}
                             />
                           )}
@@ -843,6 +833,7 @@ export function SessionBuilder({
                               selected={state.selected === row.id}
                               nested={row.parent !== null}
                               dispatch={dispatch}
+                              onSaveBlock={() => saveBlock([row.step])}
                               handleProps={handle}
                               editing={editing === row.id}
                               onEditingChange={(on) => {

@@ -23,6 +23,7 @@ function ObserveMetrics({ userId }: { userId: number }) {
   const { data } = useGarminPersonalMetricsStatus(
     userId,
     connection?.connected === true && connection.preferences.metrics === true,
+    true,
   );
   useEffect(() => {
     if (data && ['completed', 'partial'].includes(data.status))

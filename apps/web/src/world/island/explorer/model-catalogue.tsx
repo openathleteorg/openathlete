@@ -90,7 +90,7 @@ export default function ModelCatalogue() {
     const ground = new THREE.Mesh(
       new THREE.CircleGeometry(3000, 64).rotateX(-Math.PI / 2),
       new THREE.MeshStandardMaterial({
-        color: new THREE.Color().setHex(0x7cb444, THREE.SRGBColorSpace),
+        color: new THREE.Color().setHex(0x93a75a, THREE.SRGBColorSpace),
         roughness: 1,
       }),
     );
