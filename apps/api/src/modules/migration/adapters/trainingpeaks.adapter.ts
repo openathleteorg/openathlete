@@ -152,6 +152,8 @@ const COMMENT_LABELS: Record<UserLanguage, { coach: string; athlete: string }> =
     NL: { coach: 'Coach', athlete: 'Atleet' },
   };
 
+const poundsToKg = (v: number) => v * 0.45359237;
+
 /** TrainingPeaks' metric names, as the metrics CSV writes them */
 const METRICS: Record<
   string,
@@ -160,7 +162,8 @@ const METRICS: Record<
   weight: { type: MetricType.WEIGHT },
   'weight (kg)': { type: MetricType.WEIGHT },
   'weight kilograms': { type: MetricType.WEIGHT },
-  'weight (lbs)': { type: MetricType.WEIGHT, convert: (v) => v * 0.45359237 },
+  'weight (lbs)': { type: MetricType.WEIGHT, convert: poundsToKg },
+  'weight pounds': { type: MetricType.WEIGHT, convert: poundsToKg },
   pulse: { type: MetricType.HR_REST },
   'resting heart rate': { type: MetricType.HR_REST },
   // Garmin Connect titles its report exports in the account's language

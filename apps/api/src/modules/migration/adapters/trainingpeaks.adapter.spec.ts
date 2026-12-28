@@ -97,6 +97,22 @@ describe('readTrainingPeaks', () => {
     expect(bundle.metrics).toHaveLength(7);
   });
 
+  it.each(['Weight Pounds', 'Weight (lbs)'])(
+    'converts %s to kilograms',
+    (name) => {
+      const csv = `Timestamp,Type,Value\n2026-12-01 07:00:00,${name},150`;
+      const result = readTrainingPeaks([file('metrics.csv', csv)]);
+      expect(result.metrics).toEqual([
+        {
+          type: MetricType.WEIGHT,
+          date: '2026-12-01',
+          value: expect.closeTo(68.0388555, 6),
+        },
+      ]);
+      expect(result.warnings).toEqual([]);
+    },
+  );
+
   it('reports what it does not know without failing', () => {
     expect(bundle.warnings).toEqual(
       expect.arrayContaining([
