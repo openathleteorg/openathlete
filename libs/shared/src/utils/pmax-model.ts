@@ -11,6 +11,8 @@ import { RECORD_TYPE } from '../types/misc/core/record-type.enum';
  */
 const PMAX_MAX_DURATION_SECONDS = 60;
 
+export { PMAX_MAX_DURATION_SECONDS };
+
 /**
  * Estimate Pmax (maximal power, in watts) from short-duration power bests.
  *

@@ -21,7 +21,10 @@ import {
   FTP_MODEL_EFFORTS,
   FTP_MODEL_SPORTS,
   GetRecordEffortsQueryDto,
+  MAX_FIT_DURATION_SECONDS,
+  MIN_FIT_DURATION_SECONDS,
   ModeledMetricsDto,
+  PMAX_MAX_DURATION_SECONDS,
   PowerEffort,
   PowerEstimationDto,
   RECORD_TYPE,
@@ -370,6 +373,31 @@ export class RecordService {
     const estimation = powerEstimation(rows.map(toBestRecord));
     const round1 = (value: number): number => Math.round(value * 10) / 10;
     const pmax = estimation?.pmax ?? null;
+    // Review #378: the efforts behind each suggested value — the bests the
+    // CP/W' joint fit used (5-30 min window) and the short bests (≤ 60 s) the
+    // Pmax was read from, each with its date and activity. Empty without a
+    // suggestion.
+    const toSource = (row: BestRecordRow) => ({
+      duration: row.duration as number,
+      power: round1(row.value),
+      date: row.date,
+      activityName: row.activity_name,
+    });
+    const byDuration = (a: BestRecordRow, b: BestRecordRow): number =>
+      (a.duration as number) - (b.duration as number);
+    const fitSources = rows
+      .filter(
+        (r) =>
+          r.duration != null &&
+          r.duration >= MIN_FIT_DURATION_SECONDS &&
+          r.duration <= MAX_FIT_DURATION_SECONDS,
+      )
+      .sort(byDuration)
+      .map(toSource);
+    const pmaxSources = rows
+      .filter((r) => r.duration != null && r.duration <= PMAX_MAX_DURATION_SECONDS)
+      .sort(byDuration)
+      .map(toSource);
     return {
       from,
       days: FTP_MODEL_DAYS,
@@ -382,6 +410,15 @@ export class RecordService {
       reserveMargin:
         estimation === null ? null : round1(estimation.reserveMargin / 1000),
       efforts: estimation?.efforts.length ?? 0,
+      sources:
+        estimation === null
+          ? { critical: [], reserve: [], pmax: [] }
+          : {
+              critical: fitSources,
+              // CP and W' come from the same joint 2P fit — same efforts.
+              reserve: fitSources,
+              pmax: pmaxSources,
+            },
     };
   }
 

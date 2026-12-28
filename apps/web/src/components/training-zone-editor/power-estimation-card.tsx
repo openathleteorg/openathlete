@@ -119,6 +119,10 @@ export function PowerEstimationCard({
       month: 'short',
       year: 'numeric',
     });
+  const formatDuration = (seconds: number) =>
+    seconds < 60
+      ? m.power_estimation_duration_s({ seconds })
+      : m.power_estimation_duration_min({ minutes: Math.round(seconds / 60) });
   const currentSegments: string[] = [];
   const cpMetric = latestMetrics?.[METRIC_TYPE.CRITICAL_POWER_CYCLING];
   const wPrimeMetric = latestMetrics?.[METRIC_TYPE.W_PRIME_CYCLING];
@@ -154,6 +158,46 @@ export function PowerEstimationCard({
         <p className="mt-1 text-xs text-muted-foreground">
           {m.power_estimation_current({ values: currentSegments.join(' · ') })}
         </p>
+      )}
+      {(estimation.sources.critical.length > 0 ||
+        estimation.sources.pmax.length > 0) && (
+        <details className="mt-2 text-xs text-muted-foreground">
+          <summary className="cursor-pointer select-none">
+            {m.power_estimation_sources_title()}
+          </summary>
+          {estimation.sources.critical.length > 0 && (
+            <>
+              <p className="mt-1">{m.power_estimation_sources_fit()}</p>
+              <ul className="mt-0.5 list-disc space-y-0.5 pl-4">
+                {estimation.sources.critical.map((source, index) => (
+                  <li key={`fit-${index}`}>
+                    {m.power_estimation_source_item({
+                      duration: formatDuration(source.duration),
+                      power: source.power,
+                      date: formatDate(source.date.toISOString()),
+                    })}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {estimation.sources.pmax.length > 0 && (
+            <>
+              <p className="mt-2">{m.power_estimation_sources_pmax()}</p>
+              <ul className="mt-0.5 list-disc space-y-0.5 pl-4">
+                {estimation.sources.pmax.map((source, index) => (
+                  <li key={`pmax-${index}`}>
+                    {m.power_estimation_source_item({
+                      duration: formatDuration(source.duration),
+                      power: source.power,
+                      date: formatDate(source.date.toISOString()),
+                    })}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </details>
       )}
       <form
         className="mt-3 flex flex-wrap items-end gap-3"

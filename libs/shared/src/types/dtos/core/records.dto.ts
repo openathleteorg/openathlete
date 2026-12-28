@@ -145,6 +145,22 @@ export const modeledMetricsSchema = z.object({
 
 export type ModeledMetricsDto = z.infer<typeof modeledMetricsSchema>;
 
+/** One power best a suggested value was read from (review #378). */
+export const powerEstimationSourceSchema = z.object({
+  /** Effort duration, in seconds */
+  duration: z.number(),
+  /** Best power for that duration, in watts */
+  power: z.number(),
+  /** Day the effort was recorded */
+  date: z.coerce.date(),
+  /** Activity the effort comes from, when known */
+  activityName: z.string().nullable(),
+});
+
+export type PowerEstimationSourceDto = z.infer<
+  typeof powerEstimationSourceSchema
+>;
+
 /**
  * CP / W' / Pmax estimated from the cycling power bests of the recent days,
  * for the athlete to confirm and enter — never saved by the call that reads
@@ -169,6 +185,18 @@ export const powerEstimationSchema = z.object({
   reserveMargin: z.number().nullable(),
   /** Power bests the CP/W' fit used (5-30 min window) */
   efforts: z.number(),
+  /**
+   * The efforts each suggested value was read from, with their dates (review
+   * #378). Empty when there is no suggestion.
+   */
+  sources: z.object({
+    /** Bests the CP/W' joint fit used (5-30 min window) */
+    critical: z.array(powerEstimationSourceSchema),
+    /** Same joint-fit bests — W' is fitted together with CP */
+    reserve: z.array(powerEstimationSourceSchema),
+    /** Short bests (≤ 60 s) the Pmax was read from */
+    pmax: z.array(powerEstimationSourceSchema),
+  }),
 });
 
 export type PowerEstimationDto = z.infer<typeof powerEstimationSchema>;

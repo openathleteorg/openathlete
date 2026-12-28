@@ -4,22 +4,22 @@ import { T_95 } from './critical-model';
 import { estimatePmax } from './pmax-model';
 
 /**
- * Borne basse (secondes) de la fenêtre de fit CP/W' : 5 min. En dessous, la
- * contribution de W'/t devient trop faible et les efforts courts (sprint)
- * tirent W' vers le bas — modèle hyperbolique non valide là.
+ * Lower bound (seconds) of the CP/W' fit window: 5 min. Below, the W'/t
+ * contribution becomes too small and short efforts (sprints) drag W' down —
+ * the hyperbolic model is not valid there.
  */
-const MIN_FIT_DURATION_SECONDS = 300;
+export const MIN_FIT_DURATION_SECONDS = 300;
 
 /**
- * Borne haute (secondes) de la fenêtre de fit CP/W' : 30 min. Au-delà, les
- * bests « endurance » longs (1 h, 2 h) ne sont pas maxiaux et biaisent CP.
+ * Upper bound (seconds) of the CP/W' fit window: 30 min. Beyond, long
+ * "endurance" bests (1 h, 2 h) are not maximal and bias CP.
  *
- * Fenêtre 5–30 min validée empiriquement (calibration décembre 2026) : elle
- * colle à la fois au best 20 min et à la consommation réelle de W' en course.
- * Fitter sur le 20 min seul sous-estime W' ; la fenêtre 5–30 min l'ane sur la
- * bonne région.
+ * The 5-30 min window was validated empirically (December 2026 calibration):
+ * it matches both the 20 min best and the real W' use in a race. Fitting on
+ * the 20 min alone underestimates W'; the 5-30 min window anchors the fit on
+ * the right region.
  */
-const MAX_FIT_DURATION_SECONDS = 1800;
+export const MAX_FIT_DURATION_SECONDS = 1800;
 
 /** Nombre minimal de bests dans la fenêtre pour tenter le fit (2 paramètres). */
 const MIN_FIT_EFFORTS = 3;

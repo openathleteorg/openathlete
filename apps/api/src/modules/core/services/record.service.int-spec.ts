@@ -423,6 +423,15 @@ describe('RecordService (PostgreSQL)', () => {
       expect(est.reserveMargin).not.toBeNull();
       expect(est.pmax).not.toBeNull();
       expect(est.pmax!).toBeGreaterThan(700);
+      // Review #378: each suggested value carries its source efforts.
+      expect(est.sources.critical.map((s) => s.duration)).toEqual([
+        300, 600, 1200, 1800,
+      ]);
+      expect(est.sources.reserve).toEqual(est.sources.critical);
+      expect(est.sources.critical[0].power).toBe(317);
+      expect(est.sources.critical[0].date).toBeInstanceOf(Date);
+      expect(est.sources.pmax.map((s) => s.duration)).toEqual([30, 60]);
+      expect(est.sources.pmax[1].power).toBe(850);
     });
 
     it('returns nulls when too few efforts fall in the window', async () => {
@@ -434,6 +443,10 @@ describe('RecordService (PostgreSQL)', () => {
       expect(est.reserve).toBeNull();
       expect(est.pmax).toBeNull();
       expect(est.efforts).toBe(0);
+      // No suggestion -> no source efforts either.
+      expect(est.sources.critical).toEqual([]);
+      expect(est.sources.reserve).toEqual([]);
+      expect(est.sources.pmax).toEqual([]);
     });
 
     it('leaves out an excluded effort', async () => {
