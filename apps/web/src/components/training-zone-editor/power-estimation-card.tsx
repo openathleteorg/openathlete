@@ -1,0 +1,153 @@
+import { useGetMyAthleteQuery } from '@/api/athlete';
+import { useCreateMetricMutation } from '@/api/metric';
+import { invalidateMetricDependentQueries } from '@/api/metric/metric.keys';
+import { useGetPowerEstimationQuery } from '@/api/record';
+import { m } from '@/paraglide/messages';
+import { cn } from '@/utils/shadcn';
+import { useQueryClient } from '@tanstack/react-query';
+import { useId, useState } from 'react';
+import { toast } from 'sonner';
+
+import { METRIC_TYPE, isMetricValueAllowed } from '@openathlete/shared';
+
+import { Button } from '../ui/button';
+import { Input } from '../ui/input';
+import { Label } from '../ui/label';
+
+interface PowerEstimationCardProps {
+  athleteId?: number;
+  className?: string;
+}
+
+/**
+ * Suggests CP, W' and Pmax from the athlete's recent cycling bests and lets
+ * them confirm those values into their power metrics. Nothing is saved by the
+ * suggestion itself: the athlete reviews the pre-filled values and confirms,
+ * the same contract as the heart-rate setup card.
+ */
+export function PowerEstimationCard({
+  athleteId,
+  className,
+}: PowerEstimationCardProps) {
+  const id = useId();
+  const queryClient = useQueryClient();
+  const { data: me } = useGetMyAthleteQuery();
+  const own = athleteId === undefined || me?.athleteId === athleteId;
+  const { data: estimation } = useGetPowerEstimationQuery(athleteId, {
+    enabled: own,
+  });
+  const createMetric = useCreateMetricMutation();
+  const [typedCp, setTypedCp] = useState<string>();
+  const [typedWPrime, setTypedWPrime] = useState<string>();
+  const [typedPmax, setTypedPmax] = useState<string>();
+
+  const hasSuggestion = Boolean(
+    estimation?.critical || estimation?.reserve || estimation?.pmax,
+  );
+  if (!own || estimation == null || !hasSuggestion) return null;
+
+  const cp = typedCp ?? String(estimation.critical ?? '');
+  const wPrime = typedWPrime ?? String(estimation.reserve ?? '');
+  const pmax = typedPmax ?? String(estimation.pmax ?? '');
+  const cpValue = Number(cp);
+  const wPrimeValue = Number(wPrime);
+  const pmaxValue = Number(pmax);
+  const valid =
+    isMetricValueAllowed(METRIC_TYPE.CRITICAL_POWER_CYCLING, cpValue) &&
+    isMetricValueAllowed(METRIC_TYPE.W_PRIME_CYCLING, wPrimeValue) &&
+    isMetricValueAllowed(METRIC_TYPE.PMAX_CYCLING, pmaxValue);
+
+  const save = async () => {
+    try {
+      await createMetric.mutateAsync({
+        body: {
+          type: METRIC_TYPE.CRITICAL_POWER_CYCLING,
+          value: cpValue,
+          date: new Date(),
+        },
+      });
+      await createMetric.mutateAsync({
+        body: {
+          type: METRIC_TYPE.W_PRIME_CYCLING,
+          value: wPrimeValue,
+          date: new Date(),
+        },
+      });
+      await createMetric.mutateAsync({
+        body: {
+          type: METRIC_TYPE.PMAX_CYCLING,
+          value: pmaxValue,
+          date: new Date(),
+        },
+      });
+      toast.success(m.power_estimation_saved());
+      for (const delay of [90_000, 180_000]) {
+        setTimeout(
+          () => void invalidateMetricDependentQueries(queryClient),
+          delay,
+        );
+      }
+    } catch {
+      toast.error(m.power_estimation_failed());
+    }
+  };
+
+  return (
+    <section
+      data-power-estimation
+      className={cn('rounded-xl bg-muted px-4 py-3', className)}
+    >
+      <p className="text-sm font-medium text-pretty">
+        {m.power_estimation_suggestion({
+          efforts: estimation.efforts,
+          days: estimation.days,
+        })}
+      </p>
+      <form
+        className="mt-3 flex flex-wrap items-end gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
+        <div className="space-y-1">
+          <Label htmlFor={`${id}-cp`}>{m.power_estimation_cp()}</Label>
+          <Input
+            id={`${id}-cp`}
+            className="h-11 w-24 bg-background md:h-9"
+            inputMode="numeric"
+            value={cp}
+            onChange={(event) => setTypedCp(event.target.value)}
+          />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor={`${id}-wprime`}>{m.power_estimation_wprime()}</Label>
+          <Input
+            id={`${id}-wprime`}
+            className="h-11 w-24 bg-background md:h-9"
+            inputMode="numeric"
+            value={wPrime}
+            onChange={(event) => setTypedWPrime(event.target.value)}
+          />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor={`${id}-pmax`}>{m.power_estimation_pmax()}</Label>
+          <Input
+            id={`${id}-pmax`}
+            className="h-11 w-24 bg-background md:h-9"
+            inputMode="numeric"
+            value={pmax}
+            onChange={(event) => setTypedPmax(event.target.value)}
+          />
+        </div>
+        <Button
+          type="submit"
+          className="h-11 rounded-full md:h-9"
+          disabled={!valid || createMetric.isPending}
+        >
+          {m.power_estimation_confirm()}
+        </Button>
+      </form>
+    </section>
+  );
+}
