@@ -83,3 +83,5 @@ export * from './zone-models';
 export * from './threshold-zones';
 export * from './heart-rate-percentages';
 export * from './weather';
+export * from './heatmap';
+export * from './tile-explorer';

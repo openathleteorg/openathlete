@@ -876,3 +876,32 @@ body:has(> .app-left-screen[data-left-screen='below']) [data-app-shell] {
     opacity: 0;
   }
 }
+
+/* Base maps of the heatmap and tile explorer (map-appearance.ts): OSM's
+   tiles greyed, dark by default, so bright lines and shaded tiles read */
+.map-base-dark {
+  filter: grayscale(1) invert(1) brightness(0.75) contrast(0.85);
+}
+.map-base-light {
+  filter: grayscale(1) brightness(1.02) contrast(0.9);
+}
+.map-base-satellite {
+  filter: brightness(0.8) saturate(0.85);
+}
+/* The zoom buttons of the statistics maps, large enough for a finger */
+.stat-map .leaflet-bar a {
+  width: 44px;
+  height: 44px;
+  line-height: 44px;
+  font-size: 22px;
+}
+/* Behind the tiles while they load, in the tone of the map they show */
+.map-surface-dark {
+  background: #2b2b2b;
+}
+.map-surface-light {
+  background: #ececec;
+}
+.map-surface-satellite {
+  background: #1d2320;
+}

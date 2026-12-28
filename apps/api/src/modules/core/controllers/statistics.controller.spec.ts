@@ -6,6 +6,7 @@ import { FeatureAccessService } from 'src/modules/subscription/services/feature-
 
 import { LabTeaserService } from '../services/lab-teaser.service';
 import { StatisticsService } from '../services/statistics.service';
+import { TileExplorerService } from '../services/tile-explorer.service';
 import { TrainingCheckService } from '../services/training-check.service';
 import { StatisticsController } from './statistics.controller';
 
@@ -42,6 +43,7 @@ function build(lab: boolean) {
     features as unknown as FeatureAccessService,
     labTeaser as unknown as LabTeaserService,
     trainingCheck as unknown as TrainingCheckService,
+    { getTiles: jest.fn() } as unknown as TileExplorerService,
   );
   return { controller, statistics, features, labTeaser, trainingCheck };
 }
@@ -82,6 +84,15 @@ describe('StatisticsController and the Lab', () => {
     );
     await controller.getCheck(user, { athleteId: 3 });
     expect(trainingCheck.getCheck).toHaveBeenCalledWith(user, 3);
+  });
+
+  it('asks for the maps feature before answering either map', () => {
+    const { controller } = build(false);
+    for (const handler of [controller.getTiles, controller.getHeatmap]) {
+      expect(Reflect.getMetadata(REQUIRE_FEATURE_KEY, handler)).toBe(
+        Feature.ACTIVITY_MAPS,
+      );
+    }
   });
 
   it('keeps the efficiency of runs free: it moved to the Load view', async () => {
