@@ -1,11 +1,21 @@
 import { Queue } from 'bullmq';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable, Logger } from '@nestjs/common';
 
 import { ProviderAccount } from '@openathlete/database';
+import {
+  TrainingPlanApplyFailure,
+  TrainingPlanApplyJobStatus,
+  TrainingPlanApplyResult,
+  TrainingPlanApplyTarget,
+} from '@openathlete/shared';
 
+import type {
+  ApplyOptions,
+  PlanToApply,
+} from '../core/services/training-plan-library.service';
 import { ImportedActivity } from '../providers-sync/base/provider-import.interface';
 
 export interface ActivityImportJobData {
@@ -50,6 +60,12 @@ export type PolarNotificationJobData =
   | { kind: 'sync'; providerAccountId: number }
   | { kind: 'metrics'; providerAccountId: number };
 
+export interface Concept2NotificationJobData {
+  providerAccountId: number;
+  userId: string;
+  resultId: string;
+}
+
 /** COROS has no webhooks: its activities and metrics are polled */
 export type CorosSyncJobData =
   | { kind: 'sync'; providerAccountId: number }
@@ -75,6 +91,19 @@ export interface StravaDescriptionJobData {
   eventActivityId: number;
 }
 
+/** A library plan applied to several athletes, each in its own transaction */
+export interface TrainingPlanApplyJobData {
+  /** Who asked: only they can read the job */
+  userId: number;
+  plan: PlanToApply;
+  targets: TrainingPlanApplyTarget[];
+  options: ApplyOptions;
+  /** Filled as athletes are done, so a retry skips them */
+  results: TrainingPlanApplyResult[];
+  /** Athletes skipped for a lasting reason, such as a deleted race */
+  failures?: TrainingPlanApplyFailure[];
+}
+
 /** Sending a ride recorded in World to the athlete's Strava */
 export interface StravaUploadJobData {
   providerAccountId: number;
@@ -97,6 +126,17 @@ export interface TrainingLoadRecalcJobData {
    * enter their estimate, not the TRIMP of activities
    */
   plannedOnly?: boolean;
+  /**
+   * POWER_TSS of all an athlete's activities instead of TRIMP: setting,
+   * changing or removing an FTP invalidates what POWER_TSS was scored
+   * against (#256)
+   */
+  powerTss?: boolean;
+}
+
+/** Map tiles and lines of an athlete's history, for the statistics maps */
+export interface TilesBackfillJobData {
+  athleteId: number;
 }
 
 export interface ActivityProcessingJobData {
@@ -122,17 +162,61 @@ export class QueueService {
     private readonly suuntoNotificationQueue: Queue<SuuntoNotificationJobData>,
     @InjectQueue('polar-notification')
     private readonly polarNotificationQueue: Queue<PolarNotificationJobData>,
+    @InjectQueue('concept2-notification')
+    private readonly concept2NotificationQueue: Queue<Concept2NotificationJobData>,
     @InjectQueue('coros-sync')
     private readonly corosSyncQueue: Queue<CorosSyncJobData>,
     @InjectQueue('duplicate-activities')
     private readonly duplicateActivitiesQueue: Queue<DuplicateActivitiesJobData>,
     @InjectQueue('strava-description')
     private readonly stravaDescriptionQueue: Queue<StravaDescriptionJobData>,
+    @InjectQueue('training-plan-apply')
+    private readonly trainingPlanApplyQueue: Queue<TrainingPlanApplyJobData>,
     @InjectQueue('strava-upload')
     private readonly stravaUploadQueue: Queue<StravaUploadJobData>,
     @InjectQueue('training-load-recalc')
     private readonly trainingLoadRecalcQueue: Queue<TrainingLoadRecalcJobData>,
+    @InjectQueue('tiles-backfill')
+    private readonly tilesBackfillQueue: Queue<TilesBackfillJobData>,
   ) {}
+
+  async addTrainingPlanApplyJob(
+    data: Omit<TrainingPlanApplyJobData, 'results' | 'failures'>,
+  ): Promise<string> {
+    const job = await this.trainingPlanApplyQueue.add(
+      'apply',
+      { ...data, results: [], failures: [] },
+      // Not BullMQ's counter: it starts again if Redis loses its data, and
+      // a plan saved with an old id would then pass for this job's work
+      { jobId: randomUUID() },
+    );
+    return String(job.id);
+  }
+
+  /** Null when the job is unknown, or someone else's */
+  async getTrainingPlanApplyJob(
+    jobId: string,
+    userId: number,
+  ): Promise<TrainingPlanApplyJobStatus | null> {
+    // The state first: read after the data, it could say "completed" next to
+    // results that still miss the last athlete, and the app stops asking then
+    const state = await this.trainingPlanApplyQueue.getJobState(jobId);
+    const job = await this.trainingPlanApplyQueue.getJob(jobId);
+    if (!job || job.data.userId !== userId) return null;
+    return {
+      jobId,
+      state: (['waiting', 'active', 'completed', 'failed'] as const).includes(
+        state as 'waiting',
+      )
+        ? (state as TrainingPlanApplyJobStatus['state'])
+        : state === 'delayed' || state === 'prioritized'
+          ? 'waiting'
+          : 'unknown',
+      results: job.data.results,
+      failures: job.data.failures ?? [],
+      error: job.failedReason ?? null,
+    };
+  }
 
   /**
    * Waits a minute so that HR max and resting HR typed one after the other
@@ -155,6 +239,21 @@ export class QueueService {
     }
   }
 
+  /**
+   * The POWER_TSS of all an athlete's activities after their FTP changed.
+   * Same contract as addTrainingLoadRecalcJob: never throws, the metric is
+   * already saved when this runs.
+   */
+  async addTrainingLoadPowerTssRecalcJob(athleteId: number): Promise<void> {
+    try {
+      await this.queueTrainingLoadPowerTssRecalc(athleteId);
+    } catch (error) {
+      this.logger.error(
+        `Could not queue the POWER_TSS recalculation for athlete ${athleteId}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
   /** Read-only progress for clients following metric imports and their derived loads. */
   async isTrainingLoadRecalculationPending(
     athleteId: number,
@@ -162,6 +261,8 @@ export class QueueService {
     const ids = [
       `training-load-recalc-${athleteId}`,
       `training-load-recalc-${athleteId}-next`,
+      `training-load-power-tss-recalc-${athleteId}`,
+      `training-load-power-tss-recalc-${athleteId}-next`,
     ];
     const states = await Promise.all(
       ids.map(async (id) => {
@@ -207,6 +308,35 @@ export class QueueService {
     await this.trainingLoadRecalcQueue.add(
       'recalc',
       plannedOnly ? { athleteId, plannedOnly } : { athleteId },
+      { jobId: ids[free], delay: 60_000 },
+    );
+  }
+
+  private async queueTrainingLoadPowerTssRecalc(
+    athleteId: number,
+  ): Promise<void> {
+    // Own ids: a POWER_TSS recalculation must not collapse with a TRIMP one,
+    // and a TRIMP run under way must not absorb it
+    const ids = [
+      `training-load-power-tss-recalc-${athleteId}`,
+      `training-load-power-tss-recalc-${athleteId}-next`,
+    ];
+    const jobs = await Promise.all(
+      ids.map((id) => this.trainingLoadRecalcQueue.getJob(id)),
+    );
+    const states = await Promise.all(jobs.map((job) => job?.getState()));
+    const pending = states.findIndex(
+      (state) => state === 'delayed' || state === 'waiting',
+    );
+    if (pending !== -1) return; // already queued: FTP changes collapse into one
+    // A run under way reads the values it started with: the other id queues
+    // the next one. A finished run only holds its id, which is taken over
+    const free = states.findIndex((state) => state !== 'active');
+    if (free === -1) return;
+    await jobs[free]?.remove();
+    await this.trainingLoadRecalcQueue.add(
+      'recalc',
+      { athleteId, powerTss: true },
       { jobId: ids[free], delay: 60_000 },
     );
   }
@@ -280,6 +410,14 @@ export class QueueService {
       { kind: 'exercise', providerAccountId, exerciseId },
       { jobId: `polar-exercise-${exerciseId}` },
     );
+  }
+
+  async addConcept2NotificationJob(
+    data: Concept2NotificationJobData,
+  ): Promise<void> {
+    await this.concept2NotificationQueue.add('result-added', data, {
+      jobId: `concept2-${data.providerAccountId}-${data.resultId}`,
+    });
   }
 
   async addPolarSyncJob(providerAccountId: number, delayMs = 0): Promise<void> {
@@ -451,6 +589,29 @@ export class QueueService {
       { athleteId },
       { jobId },
     );
+  }
+
+  /**
+   * Queue the reading of an athlete's history for the maps. The app asks
+   * again every few seconds while it lasts: one job at a time.
+   *
+   * Never throws: the maps answer with what is read already.
+   */
+  async addTilesBackfillJob(athleteId: number): Promise<void> {
+    try {
+      const jobId = `tiles-backfill-${athleteId}`;
+      const existing = await this.tilesBackfillQueue.getJob(jobId);
+      if (existing) {
+        const state = await existing.getState();
+        if (state !== 'completed' && state !== 'failed') return;
+        await existing.remove();
+      }
+      await this.tilesBackfillQueue.add('read', { athleteId }, { jobId });
+    } catch (error) {
+      this.logger.error(
+        `Could not queue the reading of map tiles for athlete ${athleteId}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   private calculatePriority(startDate: string | Date): number {

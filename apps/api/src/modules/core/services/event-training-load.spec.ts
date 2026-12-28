@@ -103,6 +103,7 @@ describe('EventService.computeAndApplyPlannedTrainingLoad', () => {
       {} as never,
       {} as never,
       {} as never,
+      { getParameters: jest.fn().mockResolvedValue(null) } as never,
       {} as never,
       trainingLoadEstimationService as never,
       calendarWebSocketService as never,

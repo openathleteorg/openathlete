@@ -10,14 +10,17 @@ import {
 import {
   Athlete,
   MetricType,
+  SportType,
   TrainingLoadCalculationType,
 } from '@openathlete/database';
 import {
   CALENDAR_WELLNESS_METRICS,
   CalendarDayForm,
+  CalendarLoadSummary,
   CalendarWeekLoadSummary,
   CalendarWellnessMetric,
   CompressedActivityStream,
+  FTP_MODEL_SPORTS,
 } from '@openathlete/shared';
 
 import {
@@ -38,11 +41,13 @@ import { uncompressActivityStream } from '../helpers/activity-stream';
 import {
   HeartRateProfile,
   PLANNED_LOAD_METRICS,
+  TssMethod,
   activityDayStart,
   addUtcDays,
   advanceFitness,
   calculateTrimpFromAverage,
   calculateTrimpFromStream,
+  calculateTssFromStream,
   estimatePlannedSessionTrimp,
   getHeartRateProfile,
   getUtcWeekStart,
@@ -68,6 +73,10 @@ interface TrainingLoadMetadata {
   hrMax?: number;
   hrRest?: number;
   hrReserve?: number;
+  normalizedPower?: number; // watts the TSS was derived from (POWER_TSS)
+  ftp?: number; // functional threshold power (POWER_TSS)
+  intensityFactor?: number; // normalizedPower / ftp (POWER_TSS)
+  method?: TssMethod; // how the power figure was obtained (POWER_TSS)
   zones?: {
     zone: number;
     duration: number; // seconds
@@ -442,6 +451,14 @@ export class TrainingLoadService {
       calculationType,
     );
 
+    // The athlete's local calendar day (UTC midnight, the @db.Date shape of
+    // TrainingLoadEntry.date): buckets the entry so an evening session does
+    // not leak into the next UTC day, and is the day the POWER_TSS FTP lookup
+    // below reads — an FTP set on the activity's local day is the one valid
+    // for it (#246 review).
+    const startDate = new Date(event.startDate);
+    const activityDate = activityDayStart(startDate, athlete.user?.timeZone);
+
     let result: { value: number; metadata: TrainingLoadMetadata };
 
     switch (calculationType) {
@@ -497,6 +514,55 @@ export class TrainingLoadService {
         break;
       }
 
+      case 'POWER_TSS': {
+        // Measured-power gate (#256): POWER_TSS is scored only from a device
+        // watts channel — the power stream of an activity file. Sources
+        // counted: Garmin FIT uploads and Garmin Personal API activities,
+        // trainer/ERG files (MyWhoosh, Zwift), manual FIT imports, Suunto and
+        // Coros streams, and Strava activities that carry a watts stream
+        // (Strava only provides one for power-meter recordings). Sources not
+        // scored: Strava average/weighted-average watts without a power meter,
+        // platform-estimated running power, and averages-only imports — none
+        // of these can prove a device power channel.
+        const ftp = await this.getFtp(
+          athlete.athleteId,
+          activity.sport,
+          activityDate,
+        );
+        if (ftp == null) {
+          throw new Error(
+            'An FTP metric is required for POWER_TSS calculation; set your FTP first',
+          );
+        }
+
+        const stream = activity.stream
+          ? uncompressActivityStream(
+              activity.stream as CompressedActivityStream,
+            )
+          : null;
+
+        if (!stream?.watts?.length || !stream.time?.length) {
+          throw new Error(
+            'POWER_TSS requires a measured power stream; average watts without one (no power meter, estimated power) are not scored',
+          );
+        }
+
+        const tss = calculateTssFromStream(stream, ftp);
+
+        result = {
+          value: tss.value,
+          metadata: {
+            calculationType: 'POWER_TSS',
+            duration: tss.duration,
+            normalizedPower: tss.normalizedPower,
+            ftp: tss.ftp,
+            intensityFactor: tss.intensityFactor,
+            method: tss.method,
+          },
+        };
+        break;
+      }
+
       default:
         throw new Error(`Unknown calculation type: ${calculationType}`);
     }
@@ -510,11 +576,6 @@ export class TrainingLoadService {
         },
       },
     });
-
-    const startDate = new Date(event.startDate);
-    // Bucket on the athlete's local calendar day (UTC fallback) so an evening
-    // session doesn't leak into the next UTC day and shift the daily load.
-    const activityDate = activityDayStart(startDate, athlete.user?.timeZone);
 
     if (existingEntry) {
       return await this.prisma.trainingLoadEntry.update({
@@ -945,6 +1006,33 @@ export class TrainingLoadService {
   }
 
   /**
+   * The FTP used to score POWER_TSS: the latest one **valid on the activity's
+   * own date**, never one that did not exist yet (#256). Cycling only: running
+   * power depends on the device that estimates it, so a run keeps its heart
+   * rate load, as do sports without an FTP model (e-bikes, handcycles, swims).
+   * Null when there is none: POWER_TSS is then skipped.
+   */
+  async getFtp(
+    athleteId: number,
+    sport: SportType,
+    activityDate: Date,
+  ): Promise<number | null> {
+    const cyclingSports: readonly string[] = FTP_MODEL_SPORTS.cycling;
+    if (!cyclingSports.includes(sport)) return null;
+
+    const metric = await this.prisma.athleteMetric.findFirst({
+      where: {
+        athleteId,
+        type: MetricType.FTP_CYCLING,
+        date: { lte: activityDate },
+      },
+      orderBy: { date: 'desc' },
+    });
+
+    return metric?.value ?? null;
+  }
+
+  /**
    * Estimated load of every planned training and competition in the range.
    * The AI estimate wins when there is one; otherwise the load comes from
    * the planned duration and RPE, so it works without any AI key.
@@ -996,18 +1084,15 @@ export class TrainingLoadService {
     });
   }
 
-  /**
-   * Day by day load and form between two dates, projected over the planned
-   * sessions like the weekly summary, with the day's wellness measurements
-   * when asked for. Callers skip `wellness` when the athlete records none.
-   */
-  async getDailyForm(
+  /** Shared inputs for daily form and weekly summaries. */
+  private async loadCalendarRange(
     user: AuthUser,
     startDate: Date,
     endDate: Date,
-    athleteId: Athlete['athleteId'] | undefined,
-    wellness: boolean,
-  ): Promise<CalendarDayForm[]> {
+    athleteId: number | undefined,
+    fullWeeks: boolean,
+    wellness = false,
+  ) {
     const ability = await this.abilities.getFor({ user });
     const athlete = await this.prisma.athlete.findFirst({
       where: athleteId ? { athleteId } : { user: { userId: user.userId } },
@@ -1020,33 +1105,97 @@ export class TrainingLoadService {
       throw new ForbiddenException('Not allowed to access this athlete');
     }
 
-    const firstDay = addUtcDays(getUtcWeekStart(startDate), -42);
-    const warmupFrom = await this.fitnessStart(athlete.athleteId, firstDay);
-    const to = startOfUtcDay(endDate);
+    const normalizedStart = getUtcWeekStart(startDate);
+    const firstDay = addUtcDays(normalizedStart, -42);
+    const historyStart = await this.fitnessStart(athlete.athleteId, firstDay);
+    const dailyEnd = startOfUtcDay(endDate);
+    dailyEnd.setUTCHours(23, 59, 59, 999);
+    const to = fullWeeks ? addUtcDays(getUtcWeekStart(endDate), 6) : dailyEnd;
     to.setUTCHours(23, 59, 59, 999);
     const [entries, sessions, metrics] = await Promise.all([
-      this.getTrimpEntries(athlete.athleteId, warmupFrom, to),
-      // Only sessions still to do count: none lies before the period
+      this.getTrimpEntries(athlete.athleteId, historyStart, to),
       this.getPlannedSessionLoads(athlete.athleteId, firstDay, to),
       wellness
         ? this.prisma.athleteMetric.findMany({
             where: {
               athleteId: athlete.athleteId,
               type: { in: [...CALENDAR_WELLNESS_METRICS] as MetricType[] },
-              date: { gte: startOfUtcDay(startDate), lte: to },
+              date: { gte: startOfUtcDay(startDate), lte: dailyEnd },
             },
             select: { type: true, value: true, date: true },
             orderBy: { date: 'asc' },
           })
         : Promise.resolve([]),
     ]);
+    return {
+      timeZone: athlete.user?.timeZone ?? null,
+      normalizedStart,
+      historyStart,
+      to,
+      entries,
+      sessions,
+      metrics,
+      today: new Date(),
+    };
+  }
+
+  async getDailyForm(
+    user: AuthUser,
+    startDate: Date,
+    endDate: Date,
+    athleteId: number | undefined,
+    wellness: boolean,
+  ): Promise<CalendarDayForm[]> {
+    const inputs = await this.loadCalendarRange(
+      user,
+      startDate,
+      endDate,
+      athleteId,
+      false,
+      wellness,
+    );
+    return this.dailyFormFromInputs(inputs, startDate, endDate, wellness);
+  }
+
+  async getCalendarLoadSummary(
+    user: AuthUser,
+    startDate: Date,
+    endDate: Date,
+    athleteId: number | undefined,
+    wellness: boolean,
+  ): Promise<CalendarLoadSummary> {
+    const inputs = await this.loadCalendarRange(
+      user,
+      startDate,
+      endDate,
+      athleteId,
+      true,
+      wellness,
+    );
+    const daily = this.dailyFormFromInputs(
+      inputs,
+      startDate,
+      endDate,
+      wellness,
+    );
+    return { daily, weekly: this.weeklySummaryFromInputs(inputs) };
+  }
+
+  private dailyFormFromInputs(
+    inputs: Awaited<ReturnType<TrainingLoadService['loadCalendarRange']>>,
+    startDate: Date,
+    endDate: Date,
+    wellness: boolean,
+  ): CalendarDayForm[] {
+    const to = startOfUtcDay(endDate);
+    to.setUTCHours(23, 59, 59, 999);
 
     // Metrics are stored by date (no time): their UTC date is their day
     const byDay = new Map<
       string,
       Partial<Record<CalendarWellnessMetric, number>>
     >();
-    for (const metric of metrics) {
+    for (const metric of inputs.metrics) {
       const day = toUtcDateKey(metric.date);
       byDay.set(day, {
         ...byDay.get(day),
@@ -1056,13 +1205,13 @@ export class TrainingLoadService {
 
     const round = (value: number) => Math.round(value * 10) / 10;
     return buildDailyLoads({
-      warmupFrom,
+      warmupFrom: inputs.historyStart,
       from: startDate,
       to,
-      entries,
-      sessions,
-      today: new Date(),
-      timeZone: athlete.user?.timeZone ?? null,
+      entries: inputs.entries.filter((entry) => entry.date <= to),
+      sessions: inputs.sessions.filter((session) => session.startDate <= to),
+      today: inputs.today,
+      timeZone: inputs.timeZone,
     }).map(({ date, load, fitness, projected }) => {
       const key = toUtcDateKey(date);
       return {
@@ -1083,71 +1232,33 @@ export class TrainingLoadService {
     endDate: Date,
     athleteId?: Athlete['athleteId'],
   ): Promise<CalendarWeekLoadSummary[]> {
-    const ability = await this.abilities.getFor({ user });
-
-    let targetAthleteId: number;
-    let timeZone: string | null;
-
-    if (athleteId) {
-      const athlete = await this.prisma.athlete.findUnique({
-        where: { athleteId: athleteId },
-        include: { user: { select: { timeZone: true } } },
-      });
-
-      if (!athlete) {
-        throw new NotFoundException('Athlete not found');
-      }
-
-      if (!ability.can('read', subject('Athlete', athlete))) {
-        throw new ForbiddenException('Not allowed to access this athlete');
-      }
-
-      targetAthleteId = athleteId;
-      timeZone = athlete.user?.timeZone ?? null;
-    } else {
-      const athlete = await this.prisma.athlete.findFirst({
-        where: {
-          user: {
-            userId: user.userId,
-          },
-        },
-        include: { user: { select: { timeZone: true } } },
-      });
-
-      if (!athlete) {
-        throw new NotFoundException('Athlete not found');
-      }
-
-      targetAthleteId = athlete.athleteId;
-      timeZone = athlete.user?.timeZone ?? null;
-    }
-
-    const normalizedStart = getUtcWeekStart(startDate);
-    const normalizedEnd = addUtcDays(getUtcWeekStart(endDate), 6);
-    normalizedEnd.setUTCHours(23, 59, 59, 999);
-
-    // Six weeks of history warm up the recommendations
-    const extendedStart = addUtcDays(normalizedStart, -42);
-    const historyStart = await this.fitnessStart(
-      targetAthleteId,
-      extendedStart,
+    const inputs = await this.loadCalendarRange(
+      user,
+      startDate,
+      endDate,
+      athleteId,
+      true,
     );
+    return this.weeklySummaryFromInputs(inputs);
+  }
 
-    const [entries, sessions] = await Promise.all([
-      this.getTrimpEntries(targetAthleteId, historyStart, normalizedEnd),
-      this.getPlannedSessionLoads(
-        targetAthleteId,
-        extendedStart,
-        normalizedEnd,
-      ),
-    ]);
-
+  private weeklySummaryFromInputs({
+    normalizedStart,
+    to: normalizedEnd,
+    historyStart,
+    entries,
+    sessions,
+    today,
+    timeZone,
+  }: Awaited<
+    ReturnType<TrainingLoadService['loadCalendarRange']>
+  >): CalendarWeekLoadSummary[] {
     const sortedSummaries = buildWeeklyLoads({
       from: historyStart,
       to: normalizedEnd,
       entries,
       sessions,
-      today: new Date(),
+      today,
       timeZone,
     });
 
@@ -1289,6 +1400,112 @@ export class TrainingLoadService {
     }
 
     return { processed, errors };
+  }
+
+  /**
+   * The POWER_TSS of every activity of an athlete, computed again after their
+   * FTP changed (#256): entries are scored against the FTP valid on each
+   * activity's local day. Entries that can no longer be scored are deleted,
+   * not left stale (#246 review): activities whose watts stream is gone are
+   * removed in one set-based statement, activities whose FTP has since been
+   * removed lose their entry, and activities with a device watts channel are
+   * rescored — POWER_TSS being scored from measured power only. Every entry
+   * is overwritten, so a retry is safe. Returns `deleted` (stale + FTP-removed
+   * entries) and `skipped` (watts present but FTP absent at scoring time —
+   * their entry is deleted, not kept). For the recalculation job, without
+   * access check.
+   */
+  async recalculateAthletePowerTss(athleteId: number): Promise<{
+    processed: number;
+    errors: number;
+    skipped: number;
+    deleted: number;
+  }> {
+    const athlete = await this.prisma.athlete.findUnique({
+      where: { athleteId },
+      select: { userId: true, user: { select: { timeZone: true } } },
+    });
+    if (!athlete) {
+      return { processed: 0, errors: 0, skipped: 0, deleted: 0 };
+    }
+    const timeZone = athlete.user?.timeZone;
+
+    // Entries whose activity no longer carries a watts channel can no longer
+    // be scored: delete them in SQL rather than fetching every stream to find
+    // out in application code. A stream that is not a JSON object (legacy or
+    // corrupt) counts as gone — jsonb_typeof would otherwise raise on it.
+    const deletedStale = await this.prisma.$executeRaw`
+      DELETE FROM training_load_entry t
+      USING training_load_calculation c, event_activity ea, event e
+      WHERE t.calculation_id = c.training_load_calculation_id
+        AND t.activity_id = ea.event_activity_id
+        AND ea.event_id = e.event_id
+        AND c.athlete_id = ${athleteId}
+        AND c.type = 'POWER_TSS'
+        AND (ea.stream IS NULL OR jsonb_typeof(ea.stream::jsonb) <> 'object' OR NOT jsonb_exists(ea.stream::jsonb, 'watts'))`;
+
+    // Only the activities the filter keeps are fetched — the watts channel is
+    // filtered in SQL, and no stream data is selected: scoring re-reads the
+    // activity it needs.
+    const events = await this.prisma.$queryRaw<
+      {
+        eventId: number;
+        eventActivityId: number;
+        startDate: Date;
+        sport: SportType;
+      }[]
+    >`
+      SELECT e.event_id AS "eventId", ea.event_activity_id AS "eventActivityId",
+        e.start_date AS "startDate", ea.sport AS "sport"
+      FROM event e
+      JOIN event_activity ea ON ea.event_id = e.event_id
+      WHERE e.athlete_id = ${athleteId} AND e.type = 'ACTIVITY'
+        AND jsonb_typeof(ea.stream::jsonb) = 'object'
+        AND jsonb_exists(ea.stream::jsonb, 'watts')
+      ORDER BY e.start_date ASC`;
+
+    const user = { userId: athlete.userId } as AuthUser;
+    let processed = 0;
+    let errors = 0;
+    let skipped = 0;
+    let deletedFtp = 0;
+
+    for (const { eventId, eventActivityId, startDate, sport } of events) {
+      // An FTP valid on the activity's local day is required to score; one
+      // that has since been removed leaves the entry unscoreable — delete it.
+      // The entry's activity_id is the event_activity FK, not the event one.
+      const ftp = await this.getFtp(
+        athleteId,
+        sport,
+        activityDayStart(new Date(startDate), timeZone),
+      );
+      if (ftp == null) {
+        const removed = await this.prisma.trainingLoadEntry.deleteMany({
+          where: {
+            activityId: eventActivityId,
+            calculation: { athleteId, type: 'POWER_TSS' },
+          },
+        });
+        deletedFtp += removed.count;
+        skipped++;
+        continue;
+      }
+      try {
+        await this.calculateActivityLoad(
+          user,
+          eventId,
+          'POWER_TSS' as TrainingLoadCalculationType,
+        );
+        processed++;
+      } catch (error) {
+        this.logger.warn(
+          `POWER_TSS not recalculated for activity ${eventId}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        errors++;
+      }
+    }
+
+    return { processed, errors, skipped, deleted: deletedStale + deletedFtp };
   }
 
   /**

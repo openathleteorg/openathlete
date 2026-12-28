@@ -816,6 +816,7 @@ export class LifecycleEmailScheduler {
       // (CoachTrialScheduler) and the yearly renewals
       // (CustomerNoticeScheduler), which also answers Stripe's webhook
       case LifecycleEmailKind.PAYMENT_FAILED:
+      case LifecycleEmailKind.STORE_STILL_RENEWS:
       case LifecycleEmailKind.CHECKOUT_RECOVERY:
       case LifecycleEmailKind.SUPPORTER_RENEWAL_NOTICE:
       case LifecycleEmailKind.COACH_TRIAL_STARTED:

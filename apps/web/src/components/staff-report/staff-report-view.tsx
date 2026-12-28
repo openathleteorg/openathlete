@@ -338,7 +338,7 @@ function AthleteLink({ athlete }: { athlete: StaffReportAthleteDto }) {
   return (
     <Link
       to={`${getPath(['dashboard', 'monitoring', 'root'])}/${athlete.athleteId}`}
-      className="font-medium underline-offset-4 hover:underline"
+      className="relative inline-block font-medium underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-3 hover:underline"
       aria-label={m.staff_report_follow_up({ name })}
     >
       {name}

@@ -23,7 +23,20 @@ function setup(existing: Record<string, unknown> | null) {
     scheduleId: '77',
   };
   const prisma = {
-    athlete: { count: jest.fn().mockResolvedValue(0) },
+    athlete: {
+      count: jest.fn().mockResolvedValue(0),
+    },
+    trainingZone: {
+      findMany: jest.fn().mockResolvedValue([
+        {
+          trainingZoneId: 11,
+          type: 'HEARTRATE',
+          index: 1,
+          name: 'Threshold',
+          values: [{ sports: [] }],
+        },
+      ]),
+    },
     providerWorkoutExport: {
       findMany: jest.fn().mockResolvedValue([]),
       findUnique: jest.fn().mockResolvedValue(existing),
@@ -171,5 +184,87 @@ describe('ProviderExportService.upsertPlannedExport', () => {
         previousScheduleId: '77',
       }),
     );
+  });
+
+  describe('a step targeting a deleted zone', () => {
+    const zoneWorkout = (zoneReference: unknown) =>
+      ({
+        ...normalized,
+        steps: [
+          {
+            orderIndex: 0,
+            stepType: 'ACTIVE',
+            durationType: 'TIME',
+            durationValue: 600,
+            targets: [{ targetType: 'ZONE', targetValue: 99, zoneReference }],
+          },
+        ],
+      }) as unknown as NormalizedWorkout;
+
+    it('reports no loss when the zone of the same name takes over', async () => {
+      const { service, garmin } = setup(null);
+      const result = await service.upsertPlannedExport({
+        ...params,
+        normalized: zoneWorkout({ type: 'HEARTRATE', name: 'Threshold' }),
+      });
+
+      const sent = garmin.upsertPlannedWorkout.mock.calls[0][0].normalized;
+      expect(sent.steps[0].targets[0]).toEqual({
+        targetType: 'ZONE',
+        targetValue: 11,
+      });
+      expect(result.lostSteps).toBe(0);
+    });
+
+    it('reports lost steps after a successful export', async () => {
+      const { service } = setup(null);
+      const result = await service.upsertPlannedExport({
+        ...params,
+        normalized: zoneWorkout(null),
+      });
+
+      expect(result.lostSteps).toBe(1);
+    });
+
+    it('reports no loss for a skipped export', async () => {
+      const first = setup(null);
+      await first.service.upsertPlannedExport({
+        ...params,
+        normalized: zoneWorkout(null),
+      });
+      const contentHash =
+        first.prisma.providerWorkoutExport.upsert.mock.calls[0][0].create
+          .contentHash;
+
+      const again = setup({ status: 'success', contentHash, externalId: '55' });
+      const result = await again.service.upsertPlannedExport({
+        ...params,
+        normalized: zoneWorkout(null),
+      });
+
+      expect(result.lostSteps).toBeUndefined();
+    });
+
+    it('keeps the hash of a session whose zones all exist', async () => {
+      // COROS can't delete a workout: a new hash would leave a copy
+      const { service, prisma } = setup(null);
+      const reference = { type: 'HEARTRATE', name: 'Threshold' };
+      const workout = zoneWorkout(reference);
+      workout.steps[0].targets[0].targetValue = 11;
+      await service.upsertPlannedExport({ ...params, normalized: workout });
+
+      const { zoneReference: _, ...target } = workout.steps[0].targets[0];
+      const before = {
+        ...workout,
+        steps: [{ ...workout.steps[0], targets: [target] }],
+      };
+      expect(
+        prisma.providerWorkoutExport.upsert.mock.calls[0][0].create.contentHash,
+      ).toBe(
+        createHash('sha256')
+          .update(JSON.stringify({ date: params.date, normalized: before }))
+          .digest('hex'),
+      );
+    });
   });
 });

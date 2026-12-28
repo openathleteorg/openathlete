@@ -3,7 +3,9 @@ title: Export a planned cycling workout
 ---
 
 Open a saved cycling or virtual cycling session in the calendar and choose
-**Download ZWO**. Review the options, then download the file. Import it with the
+**Download ZWO** in a browser or **Share ZWO** in the iOS and Android apps.
+Review the options, then download or share the file. In the native apps, choose
+a destination or save the file using the system share sheet. Import it with the
 workout-file importer in ROUVY, Zwift or MyWhoosh. The file uses the receiving
 application's FTP; check that it matches the FTP you intended for the session.
 
@@ -28,8 +30,9 @@ of the current block, including blocks shorter than 15 seconds. Messages at the
 same instant are combined before estimating reading time. Receiving applications
 may use their own display timing.
 
-The export options let you choose linear ramps for explicit power ranges in
-warm-up and cool-down blocks. Otherwise, they use a constant midpoint. Sustained
+The workout profile and export use the same prescription: explicit power ranges
+in warm-up and cool-down blocks become linear ramps; power zones remain constant
+at their midpoint. Sustained
 power and cadence ranges use their midpoint, with the original range retained in
 the text.
 Export does not edit the saved session.
@@ -48,8 +51,9 @@ exceeded, the download button is disabled with a visible explanation. Saving the
 session is unaffected.
 Other unsupported targets are explained in the export dialog.
 
-ZWO export is available in the browser. It is separate from provider sync and from
-exporting a completed activity as FIT or GPX. ERG, MRC and planned-workout FIT export
+ZWO export is separate from provider sync and from exporting a completed
+activity as FIT or GPX. Completed activity files can also be shared using the
+system share sheet in the native apps. ERG, MRC and planned-workout FIT export
 are not part of this increment.
 
 [Zwift documents a 250-block limit](https://support.zwift.com/en_us/-ryGOTVEPs)

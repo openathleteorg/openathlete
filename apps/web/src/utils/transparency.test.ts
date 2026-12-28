@@ -20,4 +20,16 @@ describe('transparencyPageUrl', () => {
       'https://openathlete.org/transparency',
     );
   });
+
+  it('links Traditional Chinese to the English page, the website having none', () => {
+    expect(transparencyPageUrl('zh-Hant')).toBe(
+      'https://openathlete.org/transparency',
+    );
+  });
+
+  it('links Simplified Chinese to the English page, the website having none', () => {
+    expect(transparencyPageUrl('zh-Hans')).toBe(
+      'https://openathlete.org/transparency',
+    );
+  });
 });

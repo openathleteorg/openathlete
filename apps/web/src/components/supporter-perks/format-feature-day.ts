@@ -4,7 +4,8 @@ import { getLocale } from '@/paraglide/runtime';
 export function formatFeatureDay(day: string): string {
   return new Intl.DateTimeFormat(getLocale(), {
     day: 'numeric',
-    month: 'short',
+    // Written in full: "13 janv." would double the full stop of a sentence
+    month: 'long',
     timeZone: 'UTC',
   }).format(new Date(`${day}T00:00:00Z`));
 }

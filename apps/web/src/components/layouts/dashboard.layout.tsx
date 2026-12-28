@@ -12,7 +12,8 @@ import {
   DndContext,
   DragOverlay,
   KeyboardSensor,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   useSensor,
   useSensors,
 } from '@dnd-kit/core';
@@ -49,14 +50,18 @@ interface P {
   children: React.ReactNode;
 }
 
+// On a phone, the default zones (a fifth of the list at each end) cover whole
+// days: aiming at the first one scrolled past it
+const PHONE_AUTO_SCROLL = { threshold: { x: 0, y: 0.08 }, acceleration: 4 };
+
 function LayoutContent({ children }: P) {
   const { onDragStart, onDragEnd, activeItem } = useSharedDnd() || {};
   const isMobile = useIsMobile();
   const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: {
-        distance: 8,
-      },
+    useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
+    // A finger that moves at once scrolls; one that holds first picks up
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 250, tolerance: 8 },
     }),
     useSensor(KeyboardSensor),
   );
@@ -173,6 +178,7 @@ function LayoutContent({ children }: P) {
     <DndContext
       sensors={sensors}
       collisionDetection={calendarCollisionDetection}
+      autoScroll={isMobile ? PHONE_AUTO_SCROLL : true}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
     >

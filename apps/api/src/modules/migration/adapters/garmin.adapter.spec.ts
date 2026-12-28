@@ -137,6 +137,16 @@ describe('readGarmin', () => {
     expect(bundle.unreadable).toEqual([]);
   });
 
+  it('knows a folder of the export sent alone', () => {
+    const wellness = readGarmin([
+      {
+        path: 'DI-Connect-Wellness.zip/DI-Connect-Wellness/1_nutritionLogs.json',
+        bytes: json([]),
+      },
+    ]);
+    expect(wellness.unreadable).toEqual([]);
+  });
+
   it('sends files from elsewhere to review', () => {
     const other = readGarmin([
       { path: 'notes.json', bytes: json({}) },

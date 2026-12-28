@@ -16,6 +16,7 @@ const COPY = {
   ctl: ["fitness_ctl", "ctl"],
   atl: ["fatigue_atl", "atl"],
   tsb: ["tsb_balance", "tsb"],
+  acRatio: ["metric_ac_ratio_name", "ac_ratio"],
   intensityDistribution: ["statistics_section_intensity", "intensity"],
   efficiency: ["statistics_efficiency", "efficiency"],
   runEfficiency: ["statistics_run_efficiency", "run_efficiency"],
@@ -31,6 +32,7 @@ const COPY = {
   criticalSpeed: ["statistics_critical_speed", "critical_speed"],
   criticalSwimSpeed: ["statistics_critical_swim", "critical_swim"],
   criticalPower: ["statistics_critical_power", "critical_power"],
+  wbal: ["wbal", "wbal"],
   gap: ["gap", "gap"],
 };
 
@@ -71,8 +73,9 @@ description: What each derived figure is, how it is computed, and how far to tru
 
 Raw figures (time, distance, heart rate) are shown as recorded. Every figure
 derived from them has an entry here, and a figure without one is not shown.
-Ratios without support, such as the acute:chronic workload ratio, are left out
-on purpose.
+Figures without support are left out on purpose. A contested one, such as the
+acute:chronic workload ratio, is shown only as an estimate, with the critiques
+among its sources.
 
 - **Validated**: backed by the literature.
 - **Validated, with limits**: backed by the literature, within the limits given.

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { SportType, TrainingLoadCalculationType } from '@openathlete/database';
-import { metricUnitMap, painOutOf10 } from '@openathlete/shared';
+import { metricUnitMap } from '@openathlete/shared';
 
 import {
   addDaysToDateKey,
@@ -12,6 +12,7 @@ import { groupZoneSets } from 'src/modules/core/helpers/zone-sets';
 
 import { athleteIdInput, run } from '../context';
 import { daysBetween } from '../dates';
+import { injuriesSchema, toInjury } from '../injuries';
 import { HEALTH_METRICS, periodSchema, toPeriod } from '../presenters';
 import { READ_ONLY, ToolRegistrar, registerTool } from './deps';
 
@@ -30,16 +31,6 @@ const narrowedSports = (sports: SportType[]) =>
   ALL_SPORTS.every((sport) => sports.includes(sport)) ? [] : sports;
 
 const ZONE_UNITS = { HEARTRATE: 'bpm', POWER: 'W', PACE: 'min/km' } as const;
-
-const injuriesOutput = z.array(
-  z.object({
-    location: z.string(),
-    painScore: z.number().describe('0-10'),
-    status: z.string(),
-    reportedOn: z.string(),
-    context: z.string(),
-  }),
-);
 
 const baseContextOutput = z.object({
   athlete: z.object({
@@ -148,7 +139,7 @@ const contextOutput = (healthFree: boolean) => {
         'Current and coming periods: blocks, and times without training',
       ),
   });
-  return healthFree ? output : output.extend({ injuries: injuriesOutput });
+  return healthFree ? output : output.extend({ injuries: injuriesSchema() });
 };
 
 const listAthletesOutput = z.object({
@@ -182,11 +173,22 @@ export const registerAthleteTools: ToolRegistrar = (server, ctx, deps) => {
       description: ctx.healthFree
         ? "Start here. Everything needed to plan for the athlete in one call: today's date and time zone, latest metrics (HR max and rest, VMA, FTP, weight...), training zones with their ids, current fitness, fatigue and form, the last 4 weeks of training, coming races and periods without training."
         : "Start here. Everything needed to plan for the athlete in one call: today's date and time zone, latest metrics (HR max and rest, VMA, FTP, weight...), training zones with their ids, current fitness, fatigue and form, the last 4 weeks of training, coming races, periods without training (travel, illness, injury) and reported injuries.",
-      inputSchema: { athleteId: athleteIdInput },
+      inputSchema: {
+        athleteId: athleteIdInput,
+        // Without health data the profile carries no injury to resolve
+        ...(!ctx.healthFree && {
+          includeResolved: z
+            .boolean()
+            .optional()
+            .describe(
+              'Also return injuries whose status is RESOLVED, up to 20 instead of the 10 open ones: use it to read the history of a closed injury',
+            ),
+        }),
+      },
       outputSchema: context,
       annotations: READ_ONLY,
     },
-    ({ athleteId }) =>
+    ({ athleteId, includeResolved }) =>
       run(context, async () => {
         const scope = await ctx.athlete(athleteId);
         const id = scope.athleteId;
@@ -257,9 +259,12 @@ export const registerAthleteTools: ToolRegistrar = (server, ctx, deps) => {
           ctx.healthFree
             ? []
             : deps.prisma.athleteInjury.findMany({
-                where: { athleteId: id, status: { not: 'RESOLVED' } },
+                where: {
+                  athleteId: id,
+                  ...(includeResolved ? {} : { status: { not: 'RESOLVED' } }),
+                },
                 orderBy: { createdAt: 'desc' },
-                take: 10,
+                take: includeResolved ? 20 : 10,
               }),
           deps.prisma.providerAccount.findMany({
             where: { athleteId: id, status: 'active' },
@@ -392,13 +397,7 @@ export const registerAthleteTools: ToolRegistrar = (server, ctx, deps) => {
             toPeriod(period, localDay, ctx.healthFree),
           ),
           ...(!ctx.healthFree && {
-            injuries: injuries.map((injury) => ({
-              location: injury.location,
-              painScore: painOutOf10(injury.painScore),
-              status: injury.status,
-              reportedOn: localDay(injury.createdAt),
-              context: injury.context,
-            })),
+            injuries: injuries.map((injury) => toInjury(injury, localDay)),
           }),
           devices: [...new Set(devices.map((device) => device.provider))],
         };

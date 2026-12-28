@@ -11,6 +11,9 @@ export class InvitationService {
   ) {}
 
   async verifyInvitationToken(token: string) {
+    // A link opened without its token, or with two, is no invitation
+    if (typeof token !== 'string' || !token) return null;
+
     // Try athlete invitation first
     const athleteInvitation =
       await this.athleteInvitationService.verifyInvitationToken(token);

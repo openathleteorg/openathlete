@@ -17,6 +17,7 @@ import {
   GenerateEventResponseDto,
   ModifyEventDto,
   ModifyEventResponseDto,
+  TRAINING_OBJECTIVES,
   UpdateEventDto,
   WORKOUT_DURATION_TYPE,
   WORKOUT_STEP_TYPE,
@@ -69,6 +70,12 @@ export class AIFeaturesController {
             'Create a 45-minute interval run with 5x 3-minute intervals at threshold pace',
           minLength: 1,
           maxLength: 500,
+        },
+        locale: {
+          type: 'string',
+          description:
+            'The interface locale, used for Japanese until it can be saved on an account',
+          example: 'es',
         },
         date: {
           type: 'string',
@@ -130,6 +137,12 @@ export class AIFeaturesController {
           type: 'string',
           enum: Object.values(SportType),
           example: 'RUNNING',
+        },
+        objectives: {
+          type: 'array',
+          items: { type: 'string', enum: [...TRAINING_OBJECTIVES] },
+          description: 'Intended session objectives',
+          example: ['TEMPO', 'CLIMBING'],
         },
         goalDuration: {
           type: 'number',
@@ -264,6 +277,7 @@ export class AIFeaturesController {
         dto.prompt,
         athleteId,
         user.userId,
+        dto.locale,
       );
 
     const { startDate, endDate } = generatedEventWindow(
@@ -281,6 +295,7 @@ export class AIFeaturesController {
       startDate,
       endDate,
       sport: generatedEvent.sport,
+      objectives: generatedEvent.objectives ?? [],
       goalDuration: generatedEvent.goalDuration,
       athleteId,
       ...(transformedWorkout ? { workout: transformedWorkout } : {}),
@@ -338,6 +353,11 @@ export class AIFeaturesController {
               type: 'string',
               format: 'date-time',
               example: '2024-01-15T08:45:00.000Z',
+            },
+            objectives: {
+              type: 'array',
+              items: { type: 'string', enum: [...TRAINING_OBJECTIVES] },
+              description: 'Existing session objectives',
             },
             goalDuration: { type: 'number', nullable: true },
             goalDistance: { type: 'number', nullable: true },
@@ -425,6 +445,12 @@ export class AIFeaturesController {
           type: 'string',
           enum: Object.values(SportType),
           example: 'RUNNING',
+        },
+        objectives: {
+          type: 'array',
+          items: { type: 'string', enum: [...TRAINING_OBJECTIVES] },
+          description: 'Intended session objectives',
+          example: ['TEMPO', 'CLIMBING'],
         },
         goalDuration: {
           type: 'number',
@@ -568,6 +594,7 @@ export class AIFeaturesController {
       startDate,
       endDate,
       sport: modifiedEvent.sport,
+      objectives: modifiedEvent.objectives ?? dto.eventData.objectives,
       goalDuration: modifiedEvent.goalDuration ?? undefined,
       goalDistance: modifiedEvent.goalDistance ?? undefined,
       goalElevationGain: modifiedEvent.goalElevationGain ?? undefined,

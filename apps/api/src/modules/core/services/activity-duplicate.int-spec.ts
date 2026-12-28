@@ -45,6 +45,7 @@ describe('removing duplicate activities (PostgreSQL)', () => {
       {} as never,
       {} as never,
       {} as never,
+      { getParameters: jest.fn().mockResolvedValue(null) } as never,
       {} as never,
     );
     duplicates = new ActivityDuplicateService(prisma, events, {

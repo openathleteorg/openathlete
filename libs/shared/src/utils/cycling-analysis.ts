@@ -19,6 +19,7 @@ export const CYCLING_ANALYSIS_SPORTS = {
   intensity: pedalCycling,
   criticalPower: pedalCycling,
   modeledFtp: pedalCycling,
+  wbal: pedalCycling,
 } as const;
 
 export type CyclingAnalysis = keyof typeof CYCLING_ANALYSIS_SPORTS;

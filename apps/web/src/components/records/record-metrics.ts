@@ -82,6 +82,18 @@ export const RECORD_METRICS: RecordMetric[] = [
     format: (metres, _sport, unitSystem = 'METRIC') =>
       `${Math.round(unitSystem === 'IMPERIAL' ? metres * M_TO_FT : metres)}`,
   },
+  {
+    type: RECORD_TYPE.VERTICAL_SPEED,
+    axis: 'duration',
+    title: () => m.records_vertical_speed(),
+    unit: (_sport, unitSystem = 'METRIC') =>
+      unitSystem === 'IMPERIAL'
+        ? m.statistics_feet_per_hour()
+        : m.statistics_metres_per_hour(),
+    plotted: (record) => record.value,
+    format: (metresPerHour, _sport, unitSystem = 'METRIC') =>
+      `${Math.round(unitSystem === 'IMPERIAL' ? metresPerHour * M_TO_FT : metresPerHour)}`,
+  },
 ];
 
 /** Where a record sits on its axis: metres or seconds. */

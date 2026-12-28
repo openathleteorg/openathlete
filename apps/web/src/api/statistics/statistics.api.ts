@@ -9,12 +9,14 @@ import {
   StatisticsDurabilityDto,
   StatisticsEfficiencyDto,
   StatisticsFiltersDto,
+  StatisticsHeatmapDto,
   StatisticsIntensityDto,
   StatisticsLoadDto,
   StatisticsLongRunsDto,
   StatisticsOverviewDto,
   StatisticsRecoveryDto,
   StatisticsTerrainDto,
+  StatisticsTilesDto,
   StatisticsTrendsDto,
   StatisticsVolumeDto,
   statisticsFiltersSchema,
@@ -97,6 +99,22 @@ export class StatisticsAPI {
     params: StatisticsSectionParams,
   ): Promise<StatisticsEfficiencyDto> {
     const res = await client.get(routes.statistics.efficiency, { params });
+    return res.data;
+  }
+
+  /** The tile explorer: the map tiles visited. */
+  static async getTiles(
+    params: StatisticsSectionParams,
+  ): Promise<StatisticsTilesDto> {
+    const res = await client.get(routes.statistics.tiles, { params });
+    return res.data;
+  }
+
+  /** The heatmap: the recordings of the period as lines. */
+  static async getHeatmap(
+    params: StatisticsSectionParams,
+  ): Promise<StatisticsHeatmapDto> {
+    const res = await client.get(routes.statistics.heatmap, { params });
     return res.data;
   }
 

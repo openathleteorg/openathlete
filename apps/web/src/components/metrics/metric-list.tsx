@@ -132,7 +132,7 @@ function MetricRow({ type, history, selected, onSelect }: RowProps) {
           <span className="whitespace-nowrap text-[15px] font-semibold">
             {formatMetricValue(type, last.value, units.unitSystem)}
             {!hasOwnUnit(type) && (
-              <span className="ml-1 text-[11px] font-normal text-muted-foreground">
+              <span className="ml-1 text-2xs font-normal text-muted-foreground">
                 {getMetricUnit(type, units.unitSystem)}
               </span>
             )}

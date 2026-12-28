@@ -30,14 +30,14 @@ test('a repeated session is created, then edited and deleted from an occurrence 
   await signIn(page, athlete);
   const problems = trackPageProblems(page);
 
-  // Plan a training next Monday, repeated every week
+  // Plan a session next Monday, repeated every week
   await page.goto('/dashboard/calendar?view=week');
   await page.getByRole('button', { name: 'Next week' }).click();
   const monday = nextMonday();
   const day = page.locator(`[data-calendar-day="${dayKey(monday)}"]`);
   await day.hover();
   await day.locator('[data-calendar-day-plan]').click();
-  await page.getByRole('menuitem', { name: 'Plan a training' }).click();
+  await page.getByRole('menuitem', { name: 'Plan a session' }).click();
 
   const form = page.getByRole('dialog');
   await form.getByLabel('Event Name').fill('Weekly tempo');

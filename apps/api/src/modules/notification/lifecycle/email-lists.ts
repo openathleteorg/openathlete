@@ -39,6 +39,7 @@ export const LIST_OF_KIND: Record<LifecycleEmailKind, EmailList | null> = {
   COACH_QUESTION: 'tips',
   // About the subscription they pay for
   PAYMENT_FAILED: null,
+  STORE_STILL_RENEWS: null,
   // Commercial: only to those who asked for news
   CHECKOUT_RECOVERY: 'news',
   // The athlete's own figures, as the recap is: one setting for both

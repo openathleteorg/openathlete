@@ -31,8 +31,14 @@ export function EventHeading({
   return (
     <div className="flex flex-wrap items-center gap-2 grow text-sm md:text-base">
       {'sport' in event && event.sport && <SportIcon sport={event.sport} />}
-      {!hideName && <span className="break-words">{event.name}</span>}
-      <Badge className="text-xs">{eventTypeLabelMap[event.type]}</Badge>
+      {!hideName && (
+        <span className="break-words max-md:order-first max-md:w-full max-md:text-2xl max-md:leading-tight max-md:tracking-tight">
+          {event.name}
+        </span>
+      )}
+      {!hideName && (
+        <Badge className="text-xs">{eventTypeLabelMap[event.type]}</Badge>
+      )}
       {event.type === EVENT_TYPE.ACTIVITY && event.isRace && (
         <Badge variant="outline" className="text-xs" data-race-badge>
           <Trophy className="h-3 w-3" />

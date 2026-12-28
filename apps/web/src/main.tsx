@@ -12,6 +12,7 @@ import { initAnalytics } from './utils/analytics';
 import { isCapacitor } from './utils/capacitor';
 import { initChunkLoadRecovery } from './utils/chunk-recovery';
 import { initErrorMonitoring } from './utils/error-monitoring';
+import { initKeyboardInset } from './utils/keyboard-inset';
 import { holdPortrait } from './utils/orientation';
 import { initPwa } from './utils/pwa';
 import { captureSignupAttribution } from './utils/signup-attribution';
@@ -37,6 +38,7 @@ initErrorMonitoring();
 initAnalytics();
 initStatusBar();
 holdPortrait();
+initKeyboardInset();
 initChunkLoadRecovery();
 initPwa();
 

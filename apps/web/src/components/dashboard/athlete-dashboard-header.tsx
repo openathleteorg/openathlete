@@ -1,5 +1,5 @@
 import { useGetUpcomingCompetitionsQuery } from '@/api/event';
-import { AthleteMetric, useGetMetricsQuery } from '@/api/metric';
+import { useGetRecentlyUpdatedMetricsQuery } from '@/api/metric';
 import {
   useTrainingLoadHistoryQuery,
   useTrainingLoadMetrics,
@@ -19,6 +19,7 @@ import { InsightBanner } from '@/components/ui/insight-banner';
 import { MetricTile } from '@/components/ui/metric-tile';
 import { SectionLabel } from '@/components/ui/section-label';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useAcRatioShown } from '@/hooks/use-ac-ratio-shown';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
@@ -26,6 +27,7 @@ import { isCapacitor } from '@/utils/capacitor';
 import { metricTypeLabelMap } from '@/utils/label-map/core/metric-type.label-map';
 import { getDateLocale } from '@/utils/locales';
 import { getMetricUnit } from '@/utils/metric-unit';
+import { cn } from '@/utils/shadcn';
 import {
   FormStatus,
   formStatusLabel,
@@ -39,11 +41,16 @@ import {
   ctlStatusLabel,
   getCtlStatus,
 } from '@/utils/training-load-status';
+import { formatAcRatio } from '@/utils/training-ratio';
 import { startOfDay, subMonths } from 'date-fns';
 import { Calendar } from 'lucide-react';
 import { useMemo } from 'react';
 
-import { EVENT_TYPE, METRIC_TYPE } from '@openathlete/shared';
+import {
+  EVENT_TYPE,
+  METRIC_TYPE,
+  acuteChronicRatio,
+} from '@openathlete/shared';
 
 import { CoachAwaitsWatch } from './coach-awaits-watch';
 import { ModeledMetrics } from './modeled-metrics';
@@ -100,6 +107,8 @@ export function AthleteDashboardHeader({
     Boolean(trainingLoadMetrics) && !isMobile,
   );
 
+  const acRatioShown = useAcRatioShown(athleteId);
+
   const ctlStatus = useMemo(
     () =>
       trainingLoadMetrics && ctlHistory
@@ -108,37 +117,12 @@ export function AthleteDashboardHeader({
     [trainingLoadMetrics, ctlHistory],
   );
 
-  // Get all metrics to find recent updates
   const {
-    data: allMetrics = [],
+    data: recentlyUpdated = [],
     isLoading: isLoadingMetrics,
     isSuccess: metricsLoaded,
-  } = useGetMetricsQuery(undefined, athleteId);
-
-  // Get 2-3 most recent metrics with different types
-  const recentMetrics = useMemo(() => {
-    if (!allMetrics || allMetrics.length === 0) return [];
-
-    // Sort by updatedAt descending
-    const sorted = [...allMetrics].sort(
-      (a, b) =>
-        new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
-    );
-
-    // Take first 2-3 with different types
-    const seenTypes = new Set<METRIC_TYPE>();
-    const result: AthleteMetric[] = [];
-
-    for (const metric of sorted) {
-      if (!seenTypes.has(metric.type as METRIC_TYPE)) {
-        seenTypes.add(metric.type as METRIC_TYPE);
-        result.push(metric);
-        if (result.length >= 3) break;
-      }
-    }
-
-    return result;
-  }, [allMetrics]);
+  } = useGetRecentlyUpdatedMetricsQuery(athleteId);
+  const recentMetrics = recentlyUpdated.slice(0, 3);
 
   const getDaysUntil = (date: Date): string => {
     const now = new Date();
@@ -155,7 +139,7 @@ export function AthleteDashboardHeader({
 
   const awaiting = useCoachAwaitingWatch();
   const missingHeartRateProfile =
-    !asCoach && metricsLoaded && !hasHeartRateProfile(allMetrics);
+    !asCoach && metricsLoaded && !hasHeartRateProfile(recentlyUpdated);
 
   if (isMobile) {
     return null;
@@ -163,6 +147,10 @@ export function AthleteDashboardHeader({
   const form =
     trainingLoadMetrics && trainingLoadMetrics.ctl > 0
       ? trainingLoadMetrics.tsb
+      : null;
+  const acRatio =
+    trainingLoadMetrics && acRatioShown
+      ? acuteChronicRatio(trainingLoadMetrics.atl, trainingLoadMetrics.ctl)
       : null;
 
   return (
@@ -232,7 +220,7 @@ export function AthleteDashboardHeader({
                           />
                           <span className="truncate">{competition.name}</span>
                         </p>
-                        <p className="text-[10px] text-blue-700 dark:text-blue-300">
+                        <p className="text-2xs text-blue-700 dark:text-blue-300">
                           {getDaysUntil(competition.startDate)} •{' '}
                           {new Date(competition.startDate).toLocaleDateString(
                             getDateLocale(getLocale()),
@@ -256,7 +244,12 @@ export function AthleteDashboardHeader({
                   ))}
                 </div>
               ) : trainingLoadMetrics ? (
-                <div className="grid grid-cols-3 gap-2">
+                <div
+                  className={cn(
+                    'grid gap-2',
+                    acRatio === null ? 'grid-cols-3' : 'grid-cols-4',
+                  )}
+                >
                   <MetricTile
                     label="CTL"
                     value={Math.round(trainingLoadMetrics.ctl)}
@@ -280,6 +273,9 @@ export function AthleteDashboardHeader({
                       getFormStatus(trainingLoadMetrics.tsb)
                     ]()}
                   />
+                  {acRatio !== null && (
+                    <MetricTile label="A:C" value={formatAcRatio(acRatio)} />
+                  )}
                 </div>
               ) : (
                 <p className="text-xs text-muted-foreground">

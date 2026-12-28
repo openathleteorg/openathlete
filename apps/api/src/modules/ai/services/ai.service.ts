@@ -131,7 +131,10 @@ export class AiService {
 
   /**
    * Generates a value matching the schema. Models without native JSON output,
-   * and Claude, get the schema in the prompt instead; OpenAI's strict mode
+   * Claude, and the instance endpoint with AI_STRUCTURED_OUTPUT=json_prompt
+   * get the schema in the prompt instead (the instance endpoint's default,
+   * json_schema, asks the backend for JSON output and falls back to the
+   * prompt when it refuses); OpenAI's strict mode
    * stays off as it rejects recursive schemas (workout repeat blocks).
    */
   async generateObject<S extends z.ZodTypeAny>(
@@ -144,8 +147,15 @@ export class AiService {
     // Claude's native JSON output refuses recursive schemas (workout repeat
     // blocks): the schema goes in the prompt and the answer is validated
     // against it here
-    const native = model.provider === 'anthropic' ? true : 'auto';
-    const generate = (jsonPromptInjection: true | 'auto') =>
+    // The instance endpoint is asked as the administrator chose
+    // (AI_STRUCTURED_OUTPUT); other providers decide by themselves
+    const native =
+      model.provider === 'anthropic' || model.structuredOutput === 'json_prompt'
+        ? true
+        : model.structuredOutput === 'json_schema'
+          ? false
+          : 'auto';
+    const generate = (jsonPromptInjection: boolean | 'auto') =>
       this.run(model, () =>
         this.createAgent(spec, model.config).generate(toMessages(prompt), {
           ...callSettings(),
@@ -159,6 +169,8 @@ export class AiService {
           },
           providerOptions: {
             openai: { strictJsonSchema: false },
+            // The same, for the client of custom endpoints
+            openaiCompatible: { strictJsonSchema: false },
             ...anthropicOptions(model),
           },
         }),

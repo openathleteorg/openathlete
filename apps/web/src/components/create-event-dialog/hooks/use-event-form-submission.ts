@@ -51,6 +51,11 @@ export function useEventFormSubmission(
   /** Editing a repeated session: asks whether the following ones change too */
   chooseSeriesScope?: () => Promise<SeriesScope | null>,
   onSaved?: (event: Event) => void,
+  /**
+   * Completes the saved sessions. Awaited in the mutations' own onSuccess: the
+   * copies of a repeated session are made after it, so they have it too.
+   */
+  complete?: (saved: Event[]) => Promise<void>,
 ) {
   const edit = 'event' in props;
   const create = 'type' in props && 'date' in props;
@@ -58,7 +63,8 @@ export function useEventFormSubmission(
   const queryClient = useQueryClient();
 
   const updateSeriesMutation = useUpdateEventSeriesMutation({
-    onSuccess: (updated) => {
+    onSuccess: async (updated) => {
+      await complete?.(updated);
       toast.success(m.series_updated({ count: updated.length }));
       onClose();
     },
@@ -125,7 +131,8 @@ export function useEventFormSubmission(
   });
 
   const createEventMutation = useCreateEventMutation({
-    onSuccess: (created, variables) => {
+    onSuccess: async (created, variables) => {
+      await complete?.([created]);
       posthog?.capture('event_created', { event_type: variables.type });
       toast.success(m.event_created_successfully());
       onSaved?.(created);
@@ -137,7 +144,8 @@ export function useEventFormSubmission(
   });
 
   const updateEventMutation = useUpdateEventMutation({
-    onSuccess: (updated, variables) => {
+    onSuccess: async (updated, variables) => {
+      await complete?.([updated]);
       posthog?.capture('event_updated', { event_type: variables.body.type });
       toast.success(m.event_updated_successfully());
       onSaved?.(updated);

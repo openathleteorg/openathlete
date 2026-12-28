@@ -14,6 +14,9 @@ import {
   toFitTimestamp,
   toNumber,
 } from '../activity-parser.utils';
+import type { LapTotals } from '../activity-segment';
+import { buildDfaAlpha1Channel } from '../dfa-alpha1';
+import { fitRecordingMetadata } from '../fit-recording-metadata';
 
 const logger = new Logger('FitParserStrategy');
 
@@ -22,6 +25,7 @@ type BaseLapSegment = {
   startMs: number | null;
   endMs: number | null;
   durationSeconds: number | null;
+  totals: LapTotals;
   name?: string;
   order: number;
 };
@@ -72,9 +76,50 @@ function fitTimerPauses(
  */
 const MAX_SENSOR_GAP_SECONDS = 60;
 
+/**
+ * Bridges a short gap as fillSensorGaps does, but leaves a longer one as a
+ * null at its own index: the series keeps the length of time, so the channel
+ * survives, the chart draws nothing there — as Garmin Connect does while
+ * walking — and a metric skips the null.
+ */
+function bridgeShortGaps(
+  values: (number | null)[],
+  time: number[],
+  maxGapSeconds = MAX_SENSOR_GAP_SECONDS,
+): (number | null)[] | null {
+  if (values.length !== time.length) return null;
+  if (!values.some((value) => value !== null)) return null;
+  const filled = [...values];
+  const known = values.flatMap((value, index) =>
+    value === null ? [] : [index],
+  );
+  const first = known[0];
+  const last = known[known.length - 1];
+  for (let i = 0; i < first; i++) {
+    if (time[first] - time[i] <= maxGapSeconds) filled[i] = values[first];
+  }
+  for (let i = last + 1; i < values.length; i++) {
+    if (time[i] - time[last] <= maxGapSeconds) filled[i] = values[last];
+  }
+  for (let k = 1; k < known.length; k++) {
+    const a = known[k - 1];
+    const b = known[k];
+    if (b - a < 2) continue;
+    const span = time[b] - time[a];
+    // A walking pause stays a gap, not an invented contact time
+    if (span > maxGapSeconds) continue;
+    for (let i = a + 1; i < b; i++) {
+      const share = span > 0 ? (time[i] - time[a]) / span : 0;
+      filled[i] = values[a]! + (values[b]! - values[a]!) * share;
+    }
+  }
+  return filled;
+}
+
 function fillSensorGaps(
   values: (number | null)[],
   time: number[],
+  maxGapSeconds = MAX_SENSOR_GAP_SECONDS,
 ): number[] | null {
   const present = (series: (number | null)[]) =>
     series.filter((value): value is number => value !== null);
@@ -85,7 +130,7 @@ function fillSensorGaps(
   if (values.length !== time.length) return present(values);
   const filled = [...values];
   const bridgeable = (from: number, to: number) =>
-    time[to] - time[from] <= MAX_SENSOR_GAP_SECONDS;
+    time[to] - time[from] <= maxGapSeconds;
 
   const first = known[0];
   const last = known[known.length - 1];
@@ -146,6 +191,17 @@ export class FitParserStrategy implements ActivityParser {
       return { stream: {}, segments: [] };
     }
 
+    // FIT `hrv` messages carry no timestamp of their own, but they are interleaved
+    // with (timestamped) `record` messages in the stream. mesgListener exposes that
+    // ordered stream, so we anchor each hrv message to the last record timestamp —
+    // rebuilding a drift-free real-time axis and letting computeDfaAlpha1 cut out
+    // recording gaps (a pure cumulative-RR clock silently lags after a dropout).
+    let lastRecordMs: number | null = null;
+    const anchoredHrv: Array<{
+      time?: Array<number | null> | null;
+      anchorMs?: number | null;
+    }> = [];
+
     const { messages, errors } = decoder.read({
       applyScaleAndOffset: true,
       expandSubFields: true,
@@ -155,13 +211,29 @@ export class FitParserStrategy implements ActivityParser {
       includeUnknownData: false,
       mergeHeartRates: true,
       decodeMemoGlobs: false,
+      mesgListener: (mesgNum, mesg) => {
+        if (mesgNum === 20) {
+          // record — track the latest timestamp to anchor hrv messages.
+          // Reuse the shared FIT timestamp converter (Date → ms, or FIT seconds
+          // → ms) instead of re-implementing the conversion inline.
+          const ms = toFitTimestamp(
+            (mesg as unknown as { timestamp?: unknown }).timestamp,
+          );
+          if (ms !== null) lastRecordMs = ms;
+        } else if (mesgNum === 78) {
+          // hrv — anchor to the last record timestamp (hrv has none of its own).
+          const time = (
+            mesg as unknown as { time?: Array<number | null> | null }
+          ).time;
+          if (time && time.length > 0) {
+            anchoredHrv.push({ time, anchorMs: lastRecordMs });
+          }
+        }
+      },
     });
 
     if (errors && errors.length > 0) {
-      logger.warn(
-        `FIT file decode errors detected: ${errors.length} error(s)`,
-        errors,
-      );
+      logger.warn(`FIT file decode errors detected: ${errors.length} error(s)`);
     }
 
     if (!messages) {
@@ -174,6 +246,12 @@ export class FitParserStrategy implements ActivityParser {
       )?.[0]?.type,
       sessions: messages.sessionMesgs ?? [],
       decodeErrors: !!errors?.length,
+      ...fitRecordingMetadata(
+        (messages.fileIdMesgs ?? []) as Array<Record<string, unknown>>,
+        (messages.deviceInfoMesgs ?? []) as Array<Record<string, unknown>>,
+        Array.isArray(messages.barometerDataMesgs) &&
+          messages.barometerDataMesgs.length > 0,
+      ),
     };
     const records = (messages.recordMesgs ?? []) as Array<
       Record<string, unknown>
@@ -207,6 +285,14 @@ export class FitParserStrategy implements ActivityParser {
     const distance: number[] = [];
     const speed: (number | null)[] = [];
     const temp: number[] = [];
+    const verticalOscillation: (number | null)[] = [];
+    const stepLength: (number | null)[] = [];
+    const verticalRatio: (number | null)[] = [];
+    const respiration: (number | null)[] = [];
+    const stanceTime: (number | null)[] = [];
+    // Absolute timestamps (ms) of the records kept in the stream, for the
+    // native DFA alpha-1 channel (aligned 1:1 with `time` below).
+    const includedTimestamps: Array<number | null> = [];
 
     let previousLat: number | null = null;
     let previousLon: number | null = null;
@@ -225,6 +311,7 @@ export class FitParserStrategy implements ActivityParser {
       // thirty back: the copy is dropped so that time never goes backwards
       if (timestamp !== null && timestamp < latestTimestamp) continue;
       if (timestamp !== null) latestTimestamp = timestamp;
+      includedTimestamps.push(timestamp);
 
       const lat =
         typeof record.positionLat === 'number' ? record.positionLat : null;
@@ -314,6 +401,22 @@ export class FitParserStrategy implements ActivityParser {
 
       watts.push(power);
 
+      // A zero is a missing sample: 0 ms contact time cannot happen, and
+      // Garmin leaves the field out instead of writing one
+      stanceTime.push(
+        typeof record.stanceTime === 'number' && record.stanceTime > 0
+          ? record.stanceTime
+          : null,
+      );
+
+      const num = (v: unknown) =>
+        typeof v === 'number' && Number.isFinite(v) ? v : null;
+
+      verticalOscillation.push(num(record.verticalOscillation));
+      stepLength.push(num(record.stepLength));
+      verticalRatio.push(num(record.verticalRatio));
+      respiration.push(num(record.enhancedRespirationRate));
+
       if (
         typeof record.temperature === 'number' &&
         Number.isFinite(record.temperature)
@@ -344,6 +447,31 @@ export class FitParserStrategy implements ActivityParser {
     if (wattsSeries) {
       result.watts = wattsSeries;
     }
+    const verticalOscillationSeries = fillSensorGaps(verticalOscillation, time);
+    if (verticalOscillationSeries) {
+      result.verticalOscillation = verticalOscillationSeries;
+    }
+
+    const stepLengthSeries = fillSensorGaps(stepLength, time);
+    if (stepLengthSeries) {
+      result.stepLength = stepLengthSeries;
+    }
+
+    const verticalRatioSeries = fillSensorGaps(verticalRatio, time);
+    if (verticalRatioSeries) {
+      result.verticalRatio = verticalRatioSeries;
+    }
+
+    const respirationSeries = fillSensorGaps(respiration, time);
+    if (respirationSeries) {
+      result.respiration = respirationSeries;
+    }
+
+    const stanceTimeSeries = bridgeShortGaps(stanceTime, time);
+    if (stanceTimeSeries) {
+      result.stanceTime = stanceTimeSeries;
+    }
+
     if (hasDistance) {
       result.distance = distance;
     }
@@ -357,6 +485,33 @@ export class FitParserStrategy implements ActivityParser {
     // Only a complete series: a shorter one could not be aligned with time.
     if (temp.length && temp.length === time.length) {
       result.temp = temp;
+    }
+
+    // Native DFA alpha-1 (aerobic stability) from the Garmin HRV RR intervals
+    // already present in `messages.hrvMesgs`. Computed once at import (≈0.5 s);
+    // aligned 1:1 with the included records (`time`). Nulls mark records where
+    // alpha-1 could not be computed; the channel is omitted entirely when the
+    // file carries no HRV data (e.g. a MyWhoosh-only export).
+    const resolvedTimestamps: number[] = (() => {
+      let last = startTimestamp ?? 0;
+      return includedTimestamps.map((t) => {
+        if (t !== null) {
+          last = t;
+          return t;
+        }
+        return last;
+      });
+    })();
+    const dfaAlpha1 = buildDfaAlpha1Channel(
+      (anchoredHrv.length > 0
+        ? anchoredHrv
+        : (messages.hrvMesgs ?? undefined)) as Parameters<
+        typeof buildDfaAlpha1Channel
+      >[0],
+      resolvedTimestamps,
+    );
+    if (dfaAlpha1 && dfaAlpha1.length === time.length) {
+      result.dfaAlpha1 = dfaAlpha1;
     }
 
     const totalDurationSeconds =
@@ -394,14 +549,20 @@ export class FitParserStrategy implements ActivityParser {
         lap.startTime ?? lap.start_time ?? lap.start_time_ms,
       );
       const endMs = toFitTimestamp(lap.endTime ?? lap.end_time);
+      const timer = toNumber(lap.totalTimerTime ?? lap.total_timer_time);
+      const distance = toNumber(lap.totalDistance ?? lap.total_distance);
+      // The lap ends where the clock does, pauses included
       const durationSeconds =
-        toNumber(lap.totalTimerTime ?? lap.total_timer_time) ??
-        toNumber(lap.totalElapsedTime ?? lap.total_elapsed_time);
+        toNumber(lap.totalElapsedTime ?? lap.total_elapsed_time) ?? timer;
 
       return {
         startMs,
         endMs,
         durationSeconds,
+        totals: {
+          ...(timer !== null && timer > 0 && { movingTime: timer }),
+          ...(distance !== null && distance > 0 && { distance }),
+        },
         name:
           typeof lap.name === 'string' && lap.name.trim().length > 0
             ? lap.name.trim()
@@ -462,6 +623,7 @@ export class FitParserStrategy implements ActivityParser {
         endTimeSeconds: endSeconds,
         orderIndex: normalizedSegments.length,
         name: lap.name,
+        totals: lap.totals,
       });
     }
 

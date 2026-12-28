@@ -116,10 +116,26 @@ test('generates a workout on the user’s own AI key', async ({ request }) => {
 
   const generation = await generateEvent(request, athlete.accessToken);
   expect(generation.status(), await generation.text()).toBe(201);
-  expect(await generation.json()).toMatchObject({
+  const generated = await generation.json();
+  expect(generated).toMatchObject({
     type: 'TRAINING',
     name: 'Easy endurance run',
+    objectives: ['ENDURANCE'],
     workout: { steps: [{ stepType: 'STEADY', durationValue: 2700 }] },
+  });
+
+  const changed = await request.post(`${API_URL}/agent/ai/events/modify`, {
+    headers,
+    data: {
+      prompt: 'Shorten to 30 minutes without changing the objectives',
+      eventData: { ...generated, objectives: ['TEMPO', 'CLIMBING'] },
+    },
+  });
+  expect(changed.status(), await changed.text()).toBe(201);
+  expect(await changed.json()).toMatchObject({
+    objectives: ['TEMPO', 'CLIMBING'],
+    goalDuration: 1800,
+    workout: { steps: [{ stepType: 'STEADY', durationValue: 1800 }] },
   });
 
   // Counted for the user's information, never against an allowance

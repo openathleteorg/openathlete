@@ -19,6 +19,8 @@ for (const [browserLocale, locale, login] of [
   ['pl-PL', 'pl', 'Logowanie'],
   ['nl-BE', 'nl', 'Inloggen'],
   ['ja-JP', 'ja', 'ログイン'],
+  ['zh-TW', 'zh-Hant', '登入'],
+  ['zh-CN', 'zh-Hans', '登录'],
   ['ko-KR', 'en', 'Login'],
 ]) {
   test.describe(`first visit with ${browserLocale}`, () => {

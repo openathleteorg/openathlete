@@ -107,6 +107,43 @@ describe('readIntervalsIcu', () => {
 });
 
 describe('convertDoc', () => {
+  it('keeps an absolute pace as a pace target, not as seconds in the notes', () => {
+    const warnings: never[] = [];
+    const [run, swim, odd] = convertDoc(
+      {
+        steps: [
+          // 5:47-6:17 per km, as intervals.icu writes "- 65m 5:47-6:17/km Pace"
+          { duration: 3900, pace: { units: 'secs/km', start: 347, end: 377 } },
+          { distance: 400, pace: { units: 'secs/100m', value: 100 } },
+          { duration: 60, pace: { units: 'secs/km', value: 0 } },
+        ],
+      },
+      warnings,
+      'test',
+    );
+    expect(run.notes).toBeNull();
+    expect(run.targets).toEqual([
+      {
+        targetType: WORKOUT_TARGET_TYPE.PACE,
+        targetMin: 2.653,
+        targetMax: 2.882,
+        metricType: null,
+      },
+    ]);
+    expect(swim.targets).toEqual([
+      {
+        targetType: WORKOUT_TARGET_TYPE.PACE,
+        targetValue: 1,
+        metricType: null,
+      },
+    ]);
+    // No speed comes out of zero seconds: the words stay
+    expect(odd).toMatchObject({ targets: [], notes: '0 secs/km' });
+    expect(warnings.map((w: { code: string }) => w.code)).toEqual([
+      'unknown_element',
+    ]);
+  });
+
   it('writes out a repeat inside a repeat, and keeps unknown units as words', () => {
     const warnings: never[] = [];
     const steps = convertDoc(

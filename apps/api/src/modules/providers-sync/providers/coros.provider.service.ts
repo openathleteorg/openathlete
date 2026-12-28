@@ -25,6 +25,7 @@ import {
 } from '@openathlete/shared';
 
 import { streamUpdate } from 'src/modules/core/helpers/activity-corrections';
+import { fitRecordingFields } from 'src/modules/core/helpers/fit-recording-fields';
 
 import { ActivityFileParserService } from '../../core/helpers/activity-file-parser.service';
 import { ActivityParseResult } from '../../core/helpers/activity-parser.interface';
@@ -54,6 +55,7 @@ import {
   ProviderImportCapability,
 } from '../base/provider-import.interface';
 import { providerRedirectUri } from '../base/provider-urls';
+import { ActivityInProgressError } from '../errors/activity-in-progress.error';
 import { InvalidRefreshTokenError } from '../errors/invalid-refresh-token.error';
 import { ProviderRateLimitError } from '../errors/provider-rate-limit.error';
 import {
@@ -61,6 +63,7 @@ import {
   CorosMetricRecord,
   CorosSportRecord,
   corosExcerpt,
+  parseDailyRestingHeartRate,
   parseDailyValues,
   parseFitUrl,
   parseSleepOverview,
@@ -148,6 +151,14 @@ export function toolText(result: McpToolResult | undefined): string {
 }
 
 const isQuotaMessage = (text: string) => /quota|limit|exceed|额度/i.test(text);
+
+/**
+ * COROS lists an activity that the watch uploads while it records, but holds
+ * its file back: "This activity is still in progress; the FIT file is
+ * available after it ends."
+ */
+const isInProgressMessage = (text: string) =>
+  /activity is still in progress/i.test(text);
 
 /**
  * COROS also reports failures in a successful answer, without isError: a
@@ -441,6 +452,9 @@ export class CorosProviderService
       if (isQuotaMessage(text)) {
         throw new ProviderRateLimitError('COROS', QUOTA_RETRY_MS);
       }
+      if (isInProgressMessage(text)) {
+        throw new ActivityInProgressError('COROS', String(args.labelId));
+      }
       throw new Error(`COROS ${name} failed`);
     }
     return text;
@@ -620,6 +634,9 @@ export class CorosProviderService
         if (isQuotaMessage(text)) {
           throw new ProviderRateLimitError('COROS', QUOTA_RETRY_MS);
         }
+        if (isInProgressMessage(text)) {
+          throw new ActivityInProgressError('COROS', record.labelId);
+        }
         throw new CorosFormatError('no FIT file address');
       }
       // A temporary address to COROS' storage, which takes no token
@@ -630,7 +647,12 @@ export class CorosProviderService
       });
       return await this.activityFileParserService.parseByFileType(data, 'FIT');
     } catch (error) {
-      if (error instanceof ProviderRateLimitError) throw error;
+      if (
+        error instanceof ProviderRateLimitError ||
+        error instanceof ActivityInProgressError
+      ) {
+        throw error;
+      }
       this.logger.warn(
         `COROS recording of activity ${record.labelId} unavailable: ${error instanceof Error ? error.message : String(error)}`,
       );
@@ -641,6 +663,8 @@ export class CorosProviderService
   /**
    * The file comes first: past the daily quota the job fails, and the next
    * sync queues the activity again rather than leaving it without recording.
+   * One still being recorded isn't saved either: a known activity is never
+   * read again, so its totals so far would stay.
    */
   async importActivity(
     account: ProviderAccount,
@@ -684,6 +708,7 @@ export class CorosProviderService
           data: {
             eventId: event.eventId,
             provider: ConnectorProvider.COROS,
+            ...fitRecordingFields(parsed),
             externalId: activity.externalId,
             distance: roundDistance(distance) ?? 0,
             movingTime: Math.round(duration),
@@ -746,29 +771,28 @@ export class CorosProviderService
       (text: string) => CorosMetricRecord[],
     ][] = [
       ['querySleepOverview', days, parseSleepOverview],
-      [
-        'queryRestingHeartRate',
-        days,
-        (text) => parseDailyValues(text, MetricType.HR_REST, 'bpm'),
-      ],
+      ['queryDailyHealthData', days, parseDailyRestingHeartRate],
       [
         'querySleepHrv',
         days,
         (text) => parseDailyValues(text, MetricType.HRV_LAST_NIGHT_AVG, 'ms'),
       ],
-      [
-        'queryFitnessAssessmentOverview',
-        {},
-        (text) => parseVo2Max(text, today),
-      ],
+      ['queryEvoLab', {}, (text) => parseVo2Max(text, today)],
     ];
 
     const metrics: CorosMetricRecord[] = [];
     const failures: unknown[] = [];
     for (const [tool, args, parse] of sources) {
       try {
-        const found = parse(await this.callTool(account, tool, args));
-        if (found.length === 0) {
+        const text = await this.callTool(account, tool, args);
+        const found = parse(text);
+        if (found.length === 0 && tool === 'queryDailyHealthData') {
+          // Its format is undocumented: the labels, digits masked, are what
+          // a parser fix needs
+          this.logger.warn(
+            `COROS ${tool}: nothing read for ${providerAccountId}: ${corosExcerpt(text).replace(/\d/g, '0')}`,
+          );
+        } else if (found.length === 0) {
           this.logger.debug(`COROS ${tool}: nothing for ${providerAccountId}`);
         }
         metrics.push(...found);

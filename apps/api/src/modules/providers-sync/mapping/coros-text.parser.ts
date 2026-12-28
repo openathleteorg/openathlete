@@ -180,7 +180,7 @@ export function parseSleepOverview(text: string): CorosMetricRecord[] {
   return metrics;
 }
 
-/** One value per day, such as `queryRestingHeartRate` in bpm */
+/** One value per day, such as `querySleepHrv` in ms */
 export function parseDailyValues(
   text: string,
   type: MetricType,
@@ -193,7 +193,39 @@ export function parseDailyValues(
   });
 }
 
-/** `queryFitnessAssessmentOverview` gives today's estimate */
+/**
+ * `queryDailyHealthData`, which replaced `queryRestingHeartRate` on
+ * 2026-12-17. Days open with `--- 20261218 ---`. Only the line COROS labels
+ * as resting counts: the day's and the night's averages sit beside it, and
+ * the header gives a current value that belongs to no day.
+ */
+// shortcut: format read from third-party captures, not from a COROS account; adapt from the worker's "nothing read" excerpt if it differs
+export function parseDailyRestingHeartRate(text: string): CorosMetricRecord[] {
+  const marks = [
+    ...text.matchAll(/^-{3}\s*(\d{4})(\d{2})(\d{2})\s*-{3}\s*$/gm),
+  ];
+  return marks.flatMap((mark, index) => {
+    const block = text.slice(
+      mark.index,
+      marks[index + 1]?.index ?? text.length,
+    );
+    const value = firstNumber(
+      /\b(?:Test RHR|Resting (?:HR|Heart Rate)):\s*(\d+)\s*bpm/i,
+      block,
+    );
+    return value
+      ? [
+          {
+            type: MetricType.HR_REST,
+            date: utcDay(`${mark[1]}-${mark[2]}-${mark[3]}`),
+            value,
+          },
+        ]
+      : [];
+  });
+}
+
+/** `queryEvoLab` gives today's estimate in its overview */
 export function parseVo2Max(text: string, today: string): CorosMetricRecord[] {
   const value = firstNumber(/VO2max:\s*([\d.]+)/i, text);
   return value ? [{ type: MetricType.VO2MAX, date: utcDay(today), value }] : [];

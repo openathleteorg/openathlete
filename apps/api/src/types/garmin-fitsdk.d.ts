@@ -4,6 +4,24 @@ declare module '@garmin/fitsdk' {
     isFIT(): boolean;
     checkIntegrity(): boolean;
     read(options?: {
+      /**
+       * Callback invoked for each decoded message, in stream order. A FIT `hrv`
+       * message carries no timestamp of its own, so consumers anchor it to the
+       * preceding `record` message via this ordered stream. (The SDK runtime
+       * supports this — see decoder.js — but the shipped .d.ts is shadowed by
+       * this ambient shim, which is why the option is declared here too.)
+       */
+      mesgListener?: (mesgNum: number, mesg: Record<string, unknown>) => void;
+      /** Callback invoked for each decoded message definition. */
+      mesgDefinitionListener?: (
+        mesgDefinition: Record<string, unknown>,
+      ) => void;
+      /** Callback invoked for each developer field description. */
+      fieldDescriptionListener?: (
+        key: number,
+        developerDataIdMesg: Record<string, unknown>,
+        fieldDescriptionMesg: Record<string, unknown>,
+      ) => void;
       applyScaleAndOffset?: boolean;
       expandSubFields?: boolean;
       expandComponents?: boolean;

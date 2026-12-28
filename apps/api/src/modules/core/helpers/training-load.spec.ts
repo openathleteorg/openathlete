@@ -13,8 +13,11 @@ import {
   activityDayStart,
   addUtcDays,
   advanceFitness,
+  calculateNormalizedPower,
   calculateTrimpFromAverage,
   calculateTrimpFromStream,
+  calculateTss,
+  calculateTssFromStream,
   estimatePlannedSessionTrimp,
   estimatePlannedTrimp,
   getHeartRateProfile,
@@ -109,6 +112,99 @@ describe('calculateTrimpFromStream', () => {
     expect(() =>
       calculateTrimpFromStream({ time: [0, 1] }, HR_MAX, HR_REST),
     ).toThrow('Heart rate or time data not available');
+  });
+});
+
+describe('calculateNormalizedPower', () => {
+  it('returns the power itself for a constant effort', () => {
+    const watts = Array.from({ length: 3600 }, () => 200);
+    expect(calculateNormalizedPower(watts)).toBeCloseTo(200, 5);
+  });
+
+  it('over-weights hard efforts above the average power', () => {
+    // 29.5 min at 100 W then a 30 s sprint at 400 W: NP must exceed the mean.
+    const watts = [
+      ...Array.from({ length: 1770 }, () => 100),
+      ...Array.from({ length: 30 }, () => 400),
+    ];
+    const average = watts.reduce((sum, w) => sum + w, 0) / watts.length;
+    expect(calculateNormalizedPower(watts)).toBeGreaterThan(average);
+  });
+
+  it('holds the 30 s window on a non-1 Hz stream when time is given', () => {
+    const watts = Array.from({ length: 7200 }, () => 200);
+    const time = watts.map((_, i) => i * 0.5);
+    expect(calculateNormalizedPower(watts, time)).toBeCloseTo(200, 5);
+  });
+
+  it('keeps the sample exactly 30 s old in the window (closed span)', () => {
+    // Boundary pin (review leftover): the time-based window is the CLOSED
+    // interval [t - 30 s, t] — a sample exactly 30 s old is still in it — so
+    // a 1 Hz stream holds 31 samples across the 30 s span. With the 400 W
+    // spike at t = 30 s the last window averages (30 × 100 + 400) / 31, not
+    // the 30 samples the sample-count fallback would keep.
+    const time = Array.from({ length: 31 }, (_, i) => i);
+    const watts = time.map(() => 100);
+    watts[30] = 400;
+    const lastWindowMean = (30 * 100 + 400) / 31;
+    const expected = ((30 * 100 ** 4 + lastWindowMean ** 4) / 31) ** 0.25;
+    expect(calculateNormalizedPower(watts, time)).toBeCloseTo(expected, 6);
+  });
+
+  it('returns 0 for an empty stream', () => {
+    expect(calculateNormalizedPower([])).toBe(0);
+  });
+});
+
+describe('calculateTss', () => {
+  it('computes IF² × hours × 100', () => {
+    expect(calculateTss(240, 240, 3600)).toEqual({
+      value: 100,
+      intensityFactor: 1,
+    });
+    expect(calculateTss(200, 250, 3600).value).toBeCloseTo(64, 5);
+  });
+
+  it('returns 0 for unusable inputs instead of throwing', () => {
+    expect(calculateTss(200, 0, 3600).value).toBe(0);
+    expect(calculateTss(0, 240, 3600).value).toBe(0);
+    expect(calculateTss(200, 240, 0).value).toBe(0);
+    expect(calculateTss(Number.NaN, 240, 3600).value).toBe(0);
+  });
+});
+
+describe('calculateTssFromStream', () => {
+  it('scores a constant hour at FTP to 100 TSS', () => {
+    const time = Array.from({ length: 3601 }, (_, i) => i);
+    const watts = time.map(() => 240);
+    const result = calculateTssFromStream({ watts, time }, 240);
+    expect(result.value).toBeCloseTo(100, 3);
+    expect(result).toMatchObject({
+      normalizedPower: expect.closeTo(240, 3),
+      ftp: 240,
+      intensityFactor: expect.closeTo(1, 3),
+      duration: 3600,
+      method: 'STREAM',
+    });
+  });
+
+  it('leaves a stop out of the duration', () => {
+    // An hour at the café between 30 s and 3630 s
+    const time = [0, 10, 20, 30, 3630, 3640, 3650];
+    const watts = time.map(() => 200);
+    const result = calculateTssFromStream({ watts, time }, 200);
+    // The sample before the stop still stands for 15 s, as in the records
+    expect(result.duration).toBe(65);
+    expect(result.method).toBe('STREAM');
+  });
+
+  it('throws without power or time data', () => {
+    expect(() => calculateTssFromStream({ time: [0, 1] }, 240)).toThrow(
+      'Power or time data not available',
+    );
+    expect(() => calculateTssFromStream({ watts: [], time: [] }, 240)).toThrow(
+      'Power or time data not available',
+    );
   });
 });
 
@@ -217,6 +313,44 @@ describe('estimatePlannedSessionTrimp', () => {
     expect(result?.value).toBeCloseTo(
       3 * calculateTrimpFromAverage(150, 300, HR_MAX, HR_REST).value,
     );
+  });
+
+  it('reads an open easiest zone at its top and caps an open hardest zone at HR max', () => {
+    const inZone = (min: number, max: number) =>
+      estimatePlannedSessionTrimp({
+        profile,
+        sport: 'RUNNING',
+        zones: [
+          {
+            trainingZoneId: 1,
+            type: 'HEARTRATE',
+            values: [{ min, max, sports: [] }],
+          },
+        ],
+        workout: {
+          steps: [
+            {
+              durationType: 'TIME',
+              durationValue: 600,
+              targets: [{ targetType: 'ZONE', targetValue: 1 }],
+            },
+          ],
+        },
+      })?.value;
+    const at = (hr: number) =>
+      calculateTrimpFromAverage(hr, 600, HR_MAX, HR_REST).value;
+    // The zones of the models, 0 to 250, and the default ones, 0 to 220
+    expect(inZone(0, 142)).toBeCloseTo(at(142));
+    expect(inZone(0, 131)).toBeCloseTo(at(131));
+    expect(inZone(HR_REST, 142)).toBeCloseTo(at(142));
+    expect(inZone(180, 250)).toBeCloseTo(at(185));
+    expect(inZone(164, 220)).toBeCloseTo(at(177));
+    // A zone within the athlete's range keeps its middle
+    expect(inZone(161, HR_MAX)).toBeCloseTo(at(175.5));
+    // Open on both sides, or out of reach: no effort to read
+    expect(inZone(0, 250)).toBeUndefined();
+    expect(inZone(0, 40)).toBeUndefined();
+    expect(inZone(195, 250)).toBeUndefined();
   });
 
   it('supports HR targets expressed as a fraction of HR max or reserve', () => {
@@ -383,7 +517,7 @@ describe('estimatePlannedSessionTrimp', () => {
           {
             trainingZoneId: 1,
             type: 'HEARTRATE',
-            values: [{ min: 180, max: 220, sports: ['RUNNING'] }],
+            values: [{ min: 195, max: 220, sports: ['RUNNING'] }],
           },
         ],
         workout: outOfRangeStep({ targetType: 'ZONE', targetValue: 1 }),
@@ -664,6 +798,10 @@ describe('estimatePlannedSessionTrimp with pace targets', () => {
     HR_REST +
     Math.min(1, (((168 - HR_REST) / (HR_MAX - HR_REST)) * speed) / (18 / 3.6)) *
       (HR_MAX - HR_REST);
+  /** The same line read the other way: the speed a heart rate brings */
+  const speedAt = (hr: number) =>
+    ((18 / 3.6) * ((hr - HR_REST) / (HR_MAX - HR_REST))) /
+    ((168 - HR_REST) / (HR_MAX - HR_REST));
   const MILE = 1609.34;
   const perMile = (minutes: number, seconds: number) =>
     Math.round((MILE / (minutes * 60 + seconds)) * 10000) / 10000;
@@ -696,8 +834,18 @@ describe('estimatePlannedSessionTrimp with pace targets', () => {
       expect(result!.value / reference).toBeLessThan(1.1);
     });
 
-    it('still cannot time a distance at a heart rate', () => {
-      expect(estimate("- 6x(1mi Z4 / 2' Z1)")).toBeNull();
+    it('times a distance at a heart rate at the pace that heart rate brings', () => {
+      // Z4 is 145-160 bpm, Z1 95-120
+      const result = estimate("- 6x(1mi Z4 / 2' Z1)");
+      expect(result?.method).toBe('WORKOUT_PACE_TARGETS');
+      expect(result?.value).toBeCloseTo(
+        6 * (trimp(152.5, MILE / speedAt(152.5)) + trimp(107.5, 120)),
+        6,
+      );
+      // Close to the same repeats set in pace and in time
+      const reference = estimate("- 6x(6'10 Z4 / 2' Z1)")!.value;
+      expect(result!.value / reference).toBeGreaterThan(0.9);
+      expect(result!.value / reference).toBeLessThan(1.1);
     });
 
     it('reads an absolute pace in m/s', () => {
@@ -752,6 +900,29 @@ describe('estimatePlannedSessionTrimp with pace targets', () => {
     });
   });
 
+  it('reads a session planned in distances with heart rate warm-up and cool-down', () => {
+    // Z2 is 121-130 bpm
+    const work = 1000 / 330;
+    expect(estimate('- 2km Z2\n- 8km 5:30/km\n- 2km Z2')).toEqual({
+      value: expect.closeTo(
+        2 * trimp(125.5, 2000 / speedAt(125.5)) +
+          trimp(hrAt(work), 8000 / work),
+        3,
+      ),
+      method: 'WORKOUT_PACE_TARGETS',
+    });
+  });
+
+  it('times a distance at a heart rate from VMA without a threshold pair', () => {
+    const vmaOnly = { ...profile, paceThreshold: undefined };
+    const atVma = (hr: number) =>
+      ((20.5 / 3.6) * (hr - HR_REST)) / (HR_MAX - HR_REST);
+    expect(estimate('- 10km Z2', { profile: vmaOnly })?.value).toBeCloseTo(
+      trimp(125.5, 10000 / atVma(125.5)),
+      6,
+    );
+  });
+
   it('reads the middle of a range of paces or shares', () => {
     expect(estimate("- 10' 4:30-4:40/km")?.value).toBeCloseTo(
       trimp(hrAt((1000 / 270 + 1000 / 280) / 2), 600),
@@ -788,6 +959,7 @@ describe('estimatePlannedSessionTrimp with pace targets', () => {
       "- 10' 4:30/km",
       "- 10' Z4pace",
       "- 6x(1mi 6:10/mi / 2' 9:00/mi)",
+      '- 1mi Z4',
     ]) {
       expect(estimate(text, { profile: none })).toBeNull();
     }
@@ -812,6 +984,8 @@ describe('estimatePlannedSessionTrimp with pace targets', () => {
 
   it('reads paces in running only', () => {
     expect(estimate("- 10' 4:30/km", { sport: SPORT_TYPE.CYCLING })).toBeNull();
+    // A heart rate gives no running speed on a bike
+    expect(estimate('- 20km Z2', { sport: SPORT_TYPE.CYCLING })).toBeNull();
     expect(
       estimate('- 400m 1:40/100m', { sport: SPORT_TYPE.SWIMMING }),
     ).toBeNull();

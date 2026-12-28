@@ -23,6 +23,9 @@ const EMAIL_LANGUAGE_BY_LOCALE: Record<SupportedLocale, EmailLanguage> = {
   nl: 'NL',
   // No Japanese emails yet: Japanese users get the English ones.
   ja: 'EN',
+  // No Chinese emails yet: Chinese users get the English ones.
+  'zh-Hant': 'EN',
+  'zh-Hans': 'EN',
 };
 
 /** Converts a Paraglide locale to the code stored by the API. */

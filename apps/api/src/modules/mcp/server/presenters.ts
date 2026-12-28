@@ -474,7 +474,7 @@ export const equipmentItemSchema = () =>
   z.object({
     equipmentId: z.number(),
     name: z.string(),
-    type: z.enum(['SHOE', 'BIKE']),
+    type: z.enum(['SHOE', 'BIKE', 'CHAIN', 'CASSETTE']),
     sports: z.array(z.string()),
     isDefault: z
       .boolean()

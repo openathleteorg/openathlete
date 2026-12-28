@@ -148,7 +148,7 @@ describe('linking an activity to a session', () => {
       '[aria-label="session_objectives"] [data-slot="badge"]',
     );
     expect([...badges].map((el) => el.textContent)).toEqual([
-      'endurance',
+      'objective_endurance',
       'objective_climbing',
     ]);
     await render({ ...session(), objectives: [] }, []);

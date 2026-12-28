@@ -695,6 +695,9 @@ export class StatisticsService {
     const sportFilter = this.sportFilter(sport, group);
     // Planned sessions have no load by sport: the curve then stops today
     const allSports = !sport && !group;
+    // The curve reports TRIMP load and session RPE only: POWER_TSS is its own
+    // scale (#256) and gets named readers with the POWER_TSS reader PRs — it
+    // must never be summed into the session-RPE bucket below.
     const [loads, races, first] = await Promise.all([
       this.prisma.$queryRaw<{ date: string; type: string; value: number }[]>`
         SELECT t.date::text AS date, c.type::text AS type,
@@ -703,7 +706,8 @@ export class StatisticsService {
         JOIN training_load_calculation c
           ON c.training_load_calculation_id = t.calculation_id
         JOIN event_activity a ON a.event_activity_id = t.activity_id
-        WHERE c.athlete_id = ${athleteId} AND t.date <= ${to} ${sportFilter}
+        WHERE c.athlete_id = ${athleteId} AND t.date <= ${to}
+          AND c.type IN ('TRIMP', 'FOSTER_RPE') ${sportFilter}
         GROUP BY 1, 2`,
       this.prisma.$queryRaw<{ date: string }[]>`
         SELECT DISTINCT ${this.bucketOf('day', timeZone)} AS date

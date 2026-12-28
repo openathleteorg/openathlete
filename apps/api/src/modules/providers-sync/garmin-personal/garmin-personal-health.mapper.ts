@@ -3,7 +3,14 @@ import { z } from 'zod';
 import { MetricType } from '@openathlete/database';
 
 export type PersonalHealthDataset =
-  'sleep' | 'heartRate' | 'hrv' | 'bodyBattery' | 'daily' | 'maxmet';
+  | 'sleep'
+  | 'heartRate'
+  | 'hrv'
+  | 'bodyBattery'
+  | 'daily'
+  | 'maxmet'
+  | 'weight'
+  | 'fitnessAge';
 export interface PersonalHealthMetric {
   type: MetricType;
   value: number;
@@ -132,6 +139,39 @@ const maxmet = z.array(
       .optional(),
   }),
 );
+
+// Garmin's weight service returns a flat array of weigh-in entries, newest
+// first, each stamped with an epoch-millisecond timestamp (`timestampGMT`, with
+// a `date` mirror). Weight is reported in grams. Only weight and BMI are
+// mapped — the body-composition percentages come back null in every real
+// response we have (no compatible scale), and nothing unproven ships; they are
+// two lines to re-add once a real capture exists. Muscle and bone mass are
+// intentionally NOT mapped from the Personal API either: the flat entries lack
+// the explicit gram-suffixed fields the official Garmin connector relies on,
+// and their units are unverifiable without a compatible scale.
+const weight = z.array(
+  z.object({
+    calendarDate: day,
+    weight: measurement,
+    bmi: measurement,
+    bodyFat: measurement,
+    bodyWater: measurement,
+    timestampGMT: z.number().nullable().optional(),
+    date: z.number().nullable().optional(),
+  }),
+);
+
+// The fitnessage endpoint returns the fitness age for a single calendar day
+// (the date is in the path). Only fitnessAge is mapped: chronologicalAge is a
+// static demographic attribute, previousFitnessAge is the prior value, and the
+// components are Garmin's internal inputs (rhr/bmi already come from the
+// heartRate and weight datasets). Garmin reports years as a float; the
+// official Garmin connector stores an integer, so round to whole years to keep
+// both sources in agreement.
+const fitnessage = z.object({
+  fitnessAge: number,
+  lastUpdated: z.string().nullable().optional(),
+});
 
 /** A night belongs to the Garmin calendar day on which it ends, not a UTC timestamp. */
 export function mapPersonalHealth(
@@ -311,6 +351,50 @@ export function mapPersonalHealth(
       dto.pulseOx.minValue <= 100
     )
       add(MetricType.PULSE_OX_MIN, dto.pulseOx.minValue, 1, 0);
+  }
+  if (dataset === 'weight') {
+    const parsed = weight.safeParse(payload);
+    if (!parsed.success) return invalid();
+    // Garmin can return several weigh-ins for one day and does NOT guarantee
+    // array order (entries arrive newest-first). The official mapper keeps the
+    // most recent, so select the entry with the greatest per-entry timestamp
+    // (`timestampGMT`, falling back to `date`, then array order) rather than the
+    // last array position.
+    let latest: (typeof parsed.data)[number] | null = null;
+    let latestTs = -Infinity;
+    for (const item of parsed.data) {
+      // Defensive leniency for a start=end range query: skip entries stamped on
+      // another day (timezone/boundary artifacts) instead of failing the whole
+      // day. If every entry is foreign the day maps to no metrics ('missing'),
+      // which the service treats as a soft gap rather than a hard invalidation.
+      if (!sameDay(item.calendarDate)) continue;
+      const ts = item.timestampGMT ?? item.date ?? 0;
+      if (ts > latestTs) {
+        latest = item;
+        latestTs = ts;
+      }
+    }
+    if (latest) {
+      if (latest.weight != null && latest.weight > 0)
+        push(MetricType.WEIGHT, Math.round((latest.weight / 1000) * 100) / 100);
+      if (latest.bmi != null && latest.bmi > 0)
+        push(MetricType.BMI, latest.bmi);
+    }
+  }
+  if (dataset === 'fitnessAge') {
+    const parsed = fitnessage.safeParse(payload);
+    if (!parsed.success) return invalid();
+    const dto = parsed.data;
+    // The endpoint is date-specific. Garmin recomputes the fitness age daily,
+    // so `lastUpdated` is the day the value was computed — not the day the
+    // athlete's profile changed. Garmin stamps its timestamps in GMT/UTC, so
+    // the date portion taken here is the GMT day; in practice it matches the
+    // requested day, and a rare mismatch (clock/timezone boundary) is treated
+    // as no data for that day rather than a hard failure.
+    const updatedDay = dto.lastUpdated ? dto.lastUpdated.slice(0, 10) : null;
+    if (!sameDay(updatedDay)) return { metrics, invalid: false };
+    if (dto.fitnessAge != null && dto.fitnessAge > 0)
+      push(MetricType.FITNESS_AGE, Math.round(dto.fitnessAge));
   }
   return { metrics, invalid: false };
 }

@@ -14,6 +14,20 @@ export interface ActivityStream {
   temp?: number[];
   gap?: number[]; // grade-adjusted speed (m/s)
   norm?: number[]; // normalized speed (m/s) accounting for slope, weather, altitude, etc.
+  /** Vertical oscillation in mm */
+  verticalOscillation?: number[];
+  /** Step length in mm */
+  stepLength?: number[];
+  /** Vertical ratio in % */
+  verticalRatio?: number[];
+  /** Respiration rate in breaths per minute */
+  respiration?: number[];
+  /** Ground contact time in ms; null where the watch recorded none (walking) */
+  stanceTime?: (number | null)[];
+  /** DFA alpha-1 (aerobic stability) per record, computed natively from the Garmin HRV RR intervals. Null where not computable. */
+  dfaAlpha1?: (number | null)[];
+  /** W'bal (J), computed on the fly from `watts` + the athlete's CP/W'. Never stored. */
+  wbal?: number[];
 }
 
 export type CompressedActivityStreamUnit =
@@ -33,5 +47,11 @@ export interface CompressedActivityStream {
   watts?: CompressedActivityStreamUnit[];
   temp?: CompressedActivityStreamUnit[];
   gap?: CompressedActivityStreamUnit[]; // grade-adjusted speed (m/s)
-  norm?: CompressedActivityStreamUnit[]; // normalized speed (m/s)
+  norm?: CompressedActivityStreamUnit[]; // normalized speed (m/s) accounting for slope, weather, altitude, etc.
+  verticalOscillation?: CompressedActivityStreamUnit[];
+  stepLength?: CompressedActivityStreamUnit[];
+  verticalRatio?: CompressedActivityStreamUnit[];
+  respiration?: CompressedActivityStreamUnit[];
+  stanceTime?: CompressedActivityStreamUnit[];
+  dfaAlpha1?: CompressedActivityStreamUnit[];
 }

@@ -123,13 +123,25 @@ export function hostedCallCostMicroUsd(
   return Math.ceil(Math.round(cost * 1000) / 1000);
 }
 
+/**
+ * The model the administrator set for a task (its own variable, else
+ * AI_MODEL_DEFAULT), or undefined. Used with the instance endpoint, where the
+ * built-in defaults name models the gateway may not have.
+ */
+export function configuredHostedModelFor(
+  task: AiFeatureTask,
+  env: Record<string, string | undefined>,
+): string | undefined {
+  const configured = HOSTED_MODEL_ENV_VARS[task]
+    .map((name) => env[name])
+    .find(Boolean);
+  return configured || env.AI_MODEL_DEFAULT || undefined;
+}
+
 /** Hosted model for a task, from the environment or the defaults above. */
 export function hostedModelFor(
   task: AiFeatureTask,
   env: Record<string, string | undefined>,
 ): string {
-  const configured = HOSTED_MODEL_ENV_VARS[task]
-    .map((name) => env[name])
-    .find(Boolean);
-  return configured || env.AI_MODEL_DEFAULT || DEFAULT_HOSTED_MODELS[task];
+  return configuredHostedModelFor(task, env) || DEFAULT_HOSTED_MODELS[task];
 }

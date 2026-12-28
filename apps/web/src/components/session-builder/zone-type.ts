@@ -7,6 +7,7 @@ import {
   TRAINING_ZONE_TYPE,
   WORKOUT_TARGET_TYPE,
   defaultZoneType,
+  workoutTargetVariable,
 } from '@openathlete/shared';
 
 import type { ZonesByType } from '../workout/workout-profile';
@@ -75,35 +76,52 @@ export function storeZoneType(sport: SPORT_TYPE, type: TRAINING_ZONE_TYPE) {
 export function toggleZoneTarget(
   targets: CreateWorkoutStepTarget[],
   zoneId: number,
+  zones: WorkoutTextZone[],
 ): CreateWorkoutStepTarget[] {
   const had = targets.some(
     (target) =>
       target.targetType === WORKOUT_TARGET_TYPE.ZONE &&
       target.targetValue === zoneId,
   );
-  const rest = targets.filter(
-    (target) =>
-      target.targetType !== WORKOUT_TARGET_TYPE.ZONE &&
-      target.targetType !== WORKOUT_TARGET_TYPE.OPEN,
-  );
   return had
-    ? rest
-    : [{ targetType: WORKOUT_TARGET_TYPE.ZONE, targetValue: zoneId }, ...rest];
+    ? targets.filter(
+        (target) =>
+          target.targetType !== WORKOUT_TARGET_TYPE.ZONE &&
+          target.targetType !== WORKOUT_TARGET_TYPE.OPEN,
+      )
+    : replaceTargets(
+        targets,
+        [{ targetType: WORKOUT_TARGET_TYPE.ZONE, targetValue: zoneId }],
+        zones,
+      );
 }
 
-/**
- * Targets typed for a step replace those of the same kind it had: a new
- * pace replaces the old pace, a zone the zone, and the rest stays.
+/** Keep complementary variables, replacing the same variable even if it was
+ * entered as a zone. The existing single-zone selector still replaces a zone
+ * with the newly selected zone.
  */
 export function replaceTargets(
   targets: CreateWorkoutStepTarget[],
   added: CreateWorkoutStepTarget[],
+  zones: WorkoutTextZone[],
 ): CreateWorkoutStepTarget[] {
-  const kinds = new Set(added.map((target) => target.targetType));
-  const kept = targets.filter(
-    (target) =>
-      !kinds.has(target.targetType) &&
-      target.targetType !== WORKOUT_TARGET_TYPE.OPEN,
+  const kinds = new Set(
+    added.map((target) => workoutTargetVariable(target, zones)),
   );
-  return [...kept, ...added];
+  const hasZone = added.some(
+    (target) => target.targetType === WORKOUT_TARGET_TYPE.ZONE,
+  );
+  const isKept = (target: CreateWorkoutStepTarget) =>
+    !kinds.has(workoutTargetVariable(target, zones)) &&
+    target.targetType !== WORKOUT_TARGET_TYPE.OPEN &&
+    !(hasZone && target.targetType === WORKOUT_TARGET_TYPE.ZONE);
+  const kept = targets.filter(isKept);
+  if (hasZone) return [...added, ...kept];
+  // In the place of the first one replaced: watches follow the first target
+  const replaced = targets.findIndex((target) => !isKept(target));
+  const at =
+    replaced === -1
+      ? kept.length
+      : targets.slice(0, replaced).filter(isKept).length;
+  return [...kept.slice(0, at), ...added, ...kept.slice(at)];
 }

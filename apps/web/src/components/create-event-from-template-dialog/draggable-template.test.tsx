@@ -28,6 +28,7 @@ const template = {
     type: EVENT_TYPE.TRAINING,
     sport: SPORT_TYPE.RUNNING,
     name: 'Long run with progressive tempo finish',
+    objectives: ['ENDURANCE', 'CLIMBING'],
   },
 } as EventTemplate;
 
@@ -64,6 +65,9 @@ describe('DraggableTemplate', () => {
       ),
     );
 
+    expect(
+      container.querySelector('[aria-label="session_objectives"]')?.textContent,
+    ).toBe('objective_endurance · objective_climbing');
     expect(nameOf('button[data-template-drag]')).toBe('builder_drag');
     expect(nameOf('button[data-template-edit]')).toBe('edit_template');
     expect(nameOf('button[data-template-delete]')).toBe('delete_template');

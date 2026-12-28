@@ -18,9 +18,19 @@ vi.mock('@/paraglide/runtime', () => ({
   getLocale: () => paraglide.locale,
   setLocale: paraglide.setLocale,
   isLocale: (value: unknown) =>
-    ['en', 'fr', 'it', 'es', 'pt-BR', 'de', 'pl', 'nl', 'ja'].includes(
-      value as string,
-    ),
+    [
+      'en',
+      'fr',
+      'it',
+      'es',
+      'pt-BR',
+      'de',
+      'pl',
+      'nl',
+      'ja',
+      'zh-Hant',
+      'zh-Hans',
+    ].includes(value as string),
 }));
 
 /** A device that already had this language before the app started */
@@ -122,6 +132,14 @@ describe('alignLanguage', () => {
 
   it('sends Japanese users the English emails', async () => {
     await alignLanguage('FR', '?lang=ja');
+    expect(api.updateLanguage).toHaveBeenCalledWith('EN');
+  });
+
+  it('sends Chinese users the English emails', async () => {
+    await alignLanguage('FR', '?lang=zh-Hant');
+    expect(api.updateLanguage).toHaveBeenCalledWith('EN');
+    api.updateLanguage.mockClear();
+    await alignLanguage('FR', '?lang=zh-Hans');
     expect(api.updateLanguage).toHaveBeenCalledWith('EN');
   });
 

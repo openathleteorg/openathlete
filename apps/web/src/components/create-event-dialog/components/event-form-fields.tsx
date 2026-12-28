@@ -5,7 +5,12 @@ import { m } from '@/paraglide/messages';
 import { sportTypeLabelMap } from '@/utils/label-map/core';
 import { UseFormSetValue } from 'react-hook-form';
 
-import { EVENT_TYPE, SPORT_TYPE, formatSpeed } from '@openathlete/shared';
+import {
+  EQUIPMENT_TYPE,
+  EVENT_TYPE,
+  SPORT_TYPE,
+  formatSpeed,
+} from '@openathlete/shared';
 
 import { formatCompactDuration } from '../../calendar/utils/week-summary';
 import {
@@ -221,11 +226,17 @@ function ActivityEquipmentSelect() {
   return (
     <RHFSelect name="equipment" label={m.equipment()}>
       <SelectItem value={NO_EQUIPMENT}>{m.no_equipment()}</SelectItem>
-      {equipment.map((item) => (
-        <SelectItem key={item.equipmentId} value={String(item.equipmentId)}>
-          {item.name}
-        </SelectItem>
-      ))}
+      {equipment
+        .filter(
+          (item) =>
+            item.type === EQUIPMENT_TYPE.SHOE ||
+            item.type === EQUIPMENT_TYPE.BIKE,
+        )
+        .map((item) => (
+          <SelectItem key={item.equipmentId} value={String(item.equipmentId)}>
+            {item.name}
+          </SelectItem>
+        ))}
     </RHFSelect>
   );
 }

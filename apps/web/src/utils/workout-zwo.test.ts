@@ -1,7 +1,15 @@
 // @vitest-environment jsdom
+import {
+  buildZonesByType,
+  flattenSteps,
+} from '@/components/workout/workout-profile';
 import { describe, expect, it } from 'vitest';
 
-import type { Event } from '@openathlete/shared';
+import {
+  type Event,
+  SPORT_TYPE,
+  type WorkoutStepDto,
+} from '@openathlete/shared';
 
 import { workoutZwo, workoutZwoFileName } from './workout-zwo';
 
@@ -167,15 +175,6 @@ describe('planned workout ZWO', () => {
     );
     expect(output.xml).toContain('RPE 2–3/10');
     expect(output.hasRanges).toBe(true);
-  });
-  it('lets the user keep warm-up and cooldown at range midpoints', () => {
-    const result = workoutZwo(
-      event([step({ stepType: 'COOLDOWN', targets: [power(0.3, 0.4)] })]),
-      { ramps: false },
-    );
-    expect(result.xml).toContain('SteadyState');
-    expect(result.xml).toContain('Power="0.35"');
-    expect(result.xml).toContain('30–40% FTP');
   });
   it('does not invent cadence or power for an RPE-only segment', () => {
     const result = workoutZwo(
@@ -373,12 +372,64 @@ describe('ZWO configured zones and compact intervals', () => {
     targetValue: 36,
     zoneReference: { type: 'POWER', name: 'Zona 1' },
   };
+  it('exports the actual profile endpoints for ranges, watts and zones', () => {
+    const steps = [
+      step({ stepType: 'WARMUP', targets: [power(0.28, 0.56)] }),
+      step({
+        orderIndex: 1,
+        stepType: 'COOLDOWN',
+        targets: [power(0.28, 0.56)],
+      }),
+      step({ orderIndex: 2, stepType: 'WARMUP', targets: [target] }),
+      step({
+        orderIndex: 3,
+        stepType: 'COOLDOWN',
+        targets: [{ targetType: 'POWER', targetMin: 50, targetMax: 100 }],
+      }),
+      step({ orderIndex: 4, stepType: 'STEADY', targets: [power(0.6, 0.8)] }),
+      step({ orderIndex: 5, stepType: 'WARMUP', targets: [power(0.5)] }),
+    ];
+    const ftp = 200;
+    const chart = flattenSteps(
+      steps as unknown as WorkoutStepDto[],
+      buildZonesByType(
+        zones as unknown as Parameters<typeof buildZonesByType>[0],
+        SPORT_TYPE.VIRTUAL_RIDE,
+      ),
+      { FTP_CYCLING: { value: ftp } },
+      SPORT_TYPE.VIRTUAL_RIDE,
+    );
+    const xml = parse(workoutZwo(event(steps), { ftp, zones }).xml);
+    const blocks = [...xml.querySelectorAll('workout > *')];
+    expect(blocks).toHaveLength(chart.length);
+    expect(chart.map((segment) => segment.powerProfile)).toEqual([
+      { start: 0.28, end: 0.56 },
+      { start: 0.56, end: 0.28 },
+      { start: 0.255, end: 0.255 },
+      { start: 0.5, end: 0.25 },
+      { start: 0.7, end: 0.7 },
+      { start: 0.5, end: 0.5 },
+    ]);
+    for (const [index, block] of blocks.entries()) {
+      const profile = chart[index].powerProfile!;
+      expect(
+        Number(block.getAttribute('PowerLow') ?? block.getAttribute('Power')),
+      ).toBeCloseTo(profile.start, 4);
+      expect(
+        Number(block.getAttribute('PowerHigh') ?? block.getAttribute('Power')),
+      ).toBeCloseTo(profile.end, 4);
+      expect(block.tagName === 'Warmup' || block.tagName === 'Cooldown').toBe(
+        chart[index].isWarmup || chart[index].isCooldown,
+      );
+    }
+  });
+
   it.each(['WARMUP', 'COOLDOWN'] as const)(
-    'exports a %s zone at its midpoint even with ramps enabled',
+    'exports a %s zone at its midpoint',
     (stepType) => {
       const workout = event([step({ stepType, targets: [target] })]);
       const original = structuredClone(workout);
-      const result = workoutZwo(workout, { zones, ftp: 185, ramps: true });
+      const result = workoutZwo(workout, { zones, ftp: 185 });
       const doc = parse(result.xml);
       expect(doc.querySelector('Warmup, Cooldown')).toBeNull();
       const block = doc.querySelector('SteadyState');

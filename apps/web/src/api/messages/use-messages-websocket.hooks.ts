@@ -86,7 +86,15 @@ export function useMessagesWebSocket({
             if (oldMessages.some((m) => m.messageId === newMessage.messageId)) {
               return oldMessages;
             }
-            return [...oldMessages, newMessage];
+            return [
+              // The copy shown while it was being sent (see MessagesPage)
+              ...oldMessages.filter(
+                (message) =>
+                  message.messageId > 0 ||
+                  message.content !== newMessage.content,
+              ),
+              newMessage,
+            ];
           },
         );
 

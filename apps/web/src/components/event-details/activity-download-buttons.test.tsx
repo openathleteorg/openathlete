@@ -14,6 +14,8 @@ const state = vi.hoisted(() => ({
   getEventGpx: vi.fn(),
   getEventFit: vi.fn(),
   downloadFile: vi.fn(),
+  shareFile: vi.fn(),
+  toastError: vi.fn(),
   streamQuery: vi.fn(),
 }));
 vi.mock('@/api/event', () => ({
@@ -27,6 +29,8 @@ vi.mock('@/api/event/event.api', () => ({
 }));
 vi.mock('@/utils/capacitor', () => ({ isCapacitor: () => state.native }));
 vi.mock('@/utils/csv', () => ({ downloadFile: state.downloadFile }));
+vi.mock('@/utils/share-file', () => ({ shareFile: state.shareFile }));
+vi.mock('sonner', () => ({ toast: { error: state.toastError } }));
 // Every message renders as its key
 vi.mock('@/paraglide/messages', () => ({
   m: new Proxy({}, { get: (_target, key) => () => String(key) }),
@@ -54,6 +58,7 @@ describe('ActivityDownloadButtons', () => {
     state.native = false;
     state.stream = undefined;
     vi.clearAllMocks();
+    state.shareFile.mockResolvedValue('shared');
   });
 
   afterEach(() => {
@@ -86,12 +91,46 @@ describe('ActivityDownloadButtons', () => {
     expect(keys).toContain('latlng');
   });
 
-  it('stays out of the native apps', () => {
+  it('shares GPX and FIT through the native share sheet', async () => {
     state.native = true;
     state.stream = { time: [0], latlng: [[47.6, 11.2]] };
+    state.getEventGpx.mockResolvedValue(
+      new Blob(['<gpx/>'], { type: 'application/gpx+xml' }),
+    );
+    state.getEventFit.mockResolvedValue(
+      new Blob([new Uint8Array([14])], { type: 'application/octet-stream' }),
+    );
+    render();
+    expect(state.streamQuery.mock.calls[0][3]).not.toBe(false);
+    for (const [control, name, type] of [
+      [button(), '2026-10-14-Morning-Run.gpx', 'application/gpx+xml'],
+      [fitButton(), '2026-10-14-Morning-Run.fit', 'application/octet-stream'],
+    ] as const) {
+      await act(async () => (control as HTMLButtonElement).click());
+      expect(state.shareFile).toHaveBeenLastCalledWith(
+        expect.objectContaining({ name, type }),
+        { title: name },
+      );
+      expect(control?.getAttribute('aria-label')).toBe('share_file_format');
+    }
+    expect(state.downloadFile).not.toHaveBeenCalled();
+    expect(state.getEventGpx).toHaveBeenCalledWith(7);
+    expect(state.getEventFit).toHaveBeenCalledWith(7);
+  });
+
+  it('keeps native FIT available without GPS and permits retry after share failure', async () => {
+    state.native = true;
+    state.stream = { time: [0], watts: [200] };
+    state.getEventFit.mockResolvedValue(new Blob([new Uint8Array([14])]));
+    state.shareFile.mockRejectedValueOnce(new Error('Share failed'));
     render();
     expect(button()).toBeNull();
-    expect(state.streamQuery.mock.calls[0][3]).toBe(false);
+    await act(async () => (fitButton() as HTMLButtonElement).click());
+    expect(state.toastError).toHaveBeenCalledWith('file_export_failed');
+    expect((fitButton() as HTMLButtonElement).disabled).toBe(false);
+    state.shareFile.mockResolvedValueOnce('cancelled');
+    await act(async () => (fitButton() as HTMLButtonElement).click());
+    expect(state.toastError).toHaveBeenCalledTimes(1);
   });
 
   it('saves the track under the day and name of the activity', async () => {

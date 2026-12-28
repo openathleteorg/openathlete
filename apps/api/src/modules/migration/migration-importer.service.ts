@@ -1,7 +1,9 @@
-import { HttpException, Injectable, Logger } from '@nestjs/common';
+import { HttpException, Injectable, Logger, Optional } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import {
   EventType,
+  MetricType,
   MigrationItemKind,
   MigrationSource,
   Prisma,
@@ -18,6 +20,7 @@ import {
 import { Language } from 'src/common/constants/languages.constant';
 import { SPORT_LABELS } from 'src/common/constants/sport-labels.constant';
 import { validTimeZone, zonedInstant } from 'src/common/utils/time-zone';
+import { FtpChangedEvent, PlannedLoadInputsChangedEvent } from 'src/events';
 import type { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { EventService } from 'src/modules/core/services/event.service';
 import { ManualFitImportService } from 'src/modules/core/services/manual-fit-import.service';
@@ -65,6 +68,7 @@ export class MigrationImporterService {
     private readonly prisma: PrismaService,
     private readonly events: EventService,
     private readonly recordings: ManualFitImportService,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
 
   /** What importing would do, without writing anything */
@@ -207,6 +211,23 @@ export class MigrationImporterService {
         );
       }
       await this.importMetrics(target, bundle, report);
+      // The sessions above were estimated before these thresholds existed,
+      // and the rows are written without MetricService: estimate them again
+      if (report.created.metrics > 0) {
+        this.eventEmitter?.emit(
+          PlannedLoadInputsChangedEvent.SLUG,
+          new PlannedLoadInputsChangedEvent({ athleteId: target.athleteId }),
+        );
+      }
+      if (
+        report.created.metrics > 0 &&
+        bundle.metrics.some((metric) => metric.type === MetricType.FTP_CYCLING)
+      ) {
+        this.eventEmitter?.emit(
+          FtpChangedEvent.SLUG,
+          new FtpChangedEvent({ athleteId: target.athleteId }),
+        );
+      }
       await this.importActivities(target, bundle, files, known, report);
     }
     return report;
@@ -243,6 +264,13 @@ export class MigrationImporterService {
     const folderIds = items
       .map((item) => item.eventTemplateFolderId)
       .filter((id): id is number => id !== null);
+    const ftp = await this.prisma.athleteMetric.findFirst({
+      where: {
+        athleteMetricId: { in: metricIds },
+        type: MetricType.FTP_CYCLING,
+      },
+      select: { athleteId: true },
+    });
 
     await this.prisma.$transaction(
       async (tx) => {
@@ -266,6 +294,12 @@ export class MigrationImporterService {
       },
       { timeout: 120_000 },
     );
+    if (ftp) {
+      this.eventEmitter?.emit(
+        FtpChangedEvent.SLUG,
+        new FtpChangedEvent({ athleteId: ftp.athleteId }),
+      );
+    }
     return items.length;
   }
 

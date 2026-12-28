@@ -2,10 +2,11 @@ import { MeshoptSimplifier } from 'meshoptimizer';
 import * as THREE from 'three';
 
 import { indexedDbStore, modelCache, modelsKept } from './model-cache';
+import { preparePeople } from './people';
 
 /**
- * How much of the rider and the bike is drawn. The models are always
- * built at full detail, from their sculptures and sweeps: that is their
+ * How much of the rider and the bike is drawn. What is built here (the
+ * bike, the helmets, the shoes) always is at full detail, from their sculptures and sweeps: that is their
  * source, the one to improve. Each mesh is then reduced to its budget
  * below, as the last step, so a better source gives a better reduced
  * model with nothing to redo.
@@ -25,24 +26,26 @@ export type Detail = 'full' | 'high' | 'low' | 'game';
 
 /** Triangles each part may keep, at each detail */
 export const BUDGETS = {
-  // The rider
-  // In the world the rider is seen from behind: the head is mostly under
-  // the helmet; the back, the legs, the shoes and the helmet's shell are
-  // what is looked at
-  head: { high: 22000, low: 7000, game: 2200 },
-  body: { high: 16000, low: 6000, game: 5000 },
-  hand: { high: 3000, low: 800, game: 500 },
-  shoe: { high: 2500, low: 900, game: 700 },
-  // The gear is built coarser instead (see FINENESS), then reduced only in
-  // the world, where merging its pieces does not show
-  helmet: { high: Infinity, low: Infinity, game: 3800 },
-  glasses: { high: Infinity, low: Infinity, game: 900 },
+  // The rider's shoes; the body, the head and the hair come from their
+  // files at each detail (see people.ts)
+  shoe: { high: 6500, low: 1100, game: 950 },
+  // The gear is built coarser instead (see FINENESS), never reduced
+  helmet: { high: Infinity, low: Infinity, game: Infinity },
+  glasses: { high: Infinity, low: Infinity, game: Infinity },
   // The bike: the moulded frame and fork, each material's merged parts
   frame: { high: 16000, low: 5000, game: 2200 },
-  fork: { high: 3500, low: 1200, game: 500 },
-  tyre: { high: 3500, low: 1000, game: 500 },
-  wheel: { high: 4000, low: 1500, game: 700 },
-  parts: { high: 3500, low: 1200, game: 500 },
+  fork: { high: 5000, low: 1200, game: 500 },
+  tyre: { high: 5000, low: 1000, game: 500 },
+  // (Its knobs take their share: the casing keeps its edge on the rim)
+  gravel: { high: 14000, low: 1000, game: 500 },
+  wheel: { high: 6800, low: 1500, game: 700 },
+  // (Close up, one bike fills the screen: its chain's links, its levers)
+  parts: { high: 11000, low: 1200, game: 500 },
+  // The forged and moulded pieces, each: the cockpit, a crank arm; a hood;
+  // a derailleur's body
+  forged: { high: 5000, low: 900, game: 340 },
+  mech: { high: 2600, low: 420, game: 150 },
+  hood: { high: 2200, low: 420, game: 170 },
 } as const satisfies Record<string, Record<Exclude<Detail, 'full'>, number>>;
 
 export type Budgeted = keyof typeof BUDGETS;
@@ -87,14 +90,6 @@ export const TOLERANCE: Record<Detail, number> = {
   game: 0.0015,
 };
 
-/** Of the hair's and the beard's cards, how many are kept */
-export const CARDS: Record<Detail, number> = {
-  full: 1,
-  high: 1,
-  low: 0.75,
-  game: 0.38,
-};
-
 /** An eyeball's rings and segments round it */
 export const EYE_SEGMENTS: Record<Detail, [number, number]> = {
   full: [40, 28],
@@ -128,6 +123,7 @@ export function prepareDetail(): Promise<void> {
         : Promise.resolve(),
       // The meshes built before, read back (see model-cache.ts)
       modelCache.prepare(),
+      preparePeople(),
     ]).then(() => undefined);
   }
   return loading;
@@ -143,7 +139,7 @@ export const budgetOf = (part: Budgeted, detail: Detail) =>
         // Never the helmet: merged on a grid its shell comes out torn, and
         // it is the nearest thing to the camera all ride long. It keeps
         // what its coarser sheets give (see FINENESS), some 12,000
-        sloppy: detail === 'game' && part !== 'helmet',
+        sloppy: detail === 'game' && part !== 'helmet' && part !== 'shoe',
       };
 
 /**
@@ -311,7 +307,8 @@ export function reduce(
     const data = new Typed(order.length * size);
     for (let i = 0; i < order.length; i += 1)
       for (let k = 0; k < size; k += 1)
-        data[i * size + k] = attribute.getComponent(order[i], k);
+        // (As stored: a compact attribute read by its value would be cut to 0)
+        data[i * size + k] = attribute.array[order[i] * size + k];
     out.setAttribute(
       name,
       new THREE.BufferAttribute(data, size, attribute.normalized),

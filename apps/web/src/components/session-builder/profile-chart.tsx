@@ -4,7 +4,11 @@ import { useMemo, useState } from 'react';
 
 import type { WORKOUT_STEP_TYPE, WorkoutStepDto } from '@openathlete/shared';
 
-import { flattenSteps } from '../workout/workout-profile';
+import {
+  flattenSteps,
+  segmentLevels,
+  workoutPowerScale,
+} from '../workout/workout-profile';
 import type { BuilderStep } from './builder-state';
 import { STEP_TONE, formatClock } from './step-summary';
 import type { BuilderEnv } from './use-builder-env';
@@ -77,6 +81,7 @@ export function ProfileChart({
   const anySelected = segments.some((_, index) => isSelected(index));
   const hover = hovered !== null ? segments[hovered] : null;
   const ticks = [0, total / 2, total];
+  const powerScale = workoutPowerScale(segments);
 
   return (
     <div className={cn('relative select-none', className)} data-profile-chart>
@@ -99,14 +104,19 @@ export function ProfileChart({
         {segments.map((segment, index) => {
           const x = (segment.startTime / total) * WIDTH;
           const width = Math.max((segment.duration / total) * WIDTH - 1.5, 1);
-          const level = Math.max(MIN_LEVEL, Math.min(segment.intensity / 5, 1));
-          const height = level * (HEIGHT - 6);
+          const levels = segmentLevels(segment, 5, powerScale, MIN_LEVEL);
+          const height =
+            Math.max(MIN_LEVEL, levels.start, levels.end) * (HEIGHT - 6);
           const ramp = segment.isWarmup || segment.isCooldown;
           const y = HEIGHT - height;
-          // A warm-up rises and a cool-down falls, as they are run
-          const points = segment.isWarmup
-            ? `${x},${HEIGHT} ${x},${HEIGHT - height * 0.45} ${x + width},${y} ${x + width},${HEIGHT}`
-            : `${x},${HEIGHT} ${x},${y} ${x + width},${HEIGHT - height * 0.45} ${x + width},${HEIGHT}`;
+          const endpoint = (level: number) =>
+            HEIGHT -
+            (segment.powerProfile
+              ? level * (HEIGHT - 6)
+              : level === 0
+                ? height * 0.45
+                : height);
+          const points = `${x},${HEIGHT} ${x},${endpoint(levels.start)} ${x + width},${endpoint(levels.end)} ${x + width},${HEIGHT}`;
           const dim = anySelected && !isSelected(index);
           // Without a target, the step's own tone, as on its row below
           const fill =
@@ -150,7 +160,7 @@ export function ProfileChart({
           );
         })}
       </svg>
-      <div className="mt-1 flex justify-between text-[10px] tabular-nums text-muted-foreground">
+      <div className="mt-1 flex justify-between text-2xs tabular-nums text-muted-foreground">
         {ticks.map((tick) => (
           <span key={tick}>{formatClock(tick)}</span>
         ))}

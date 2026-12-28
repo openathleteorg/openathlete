@@ -37,6 +37,19 @@ describe('WsJwtAuthGuard', () => {
     expect(client.data.user).toEqual(user);
   });
 
+  it('refuses a token issued before the password was reset', async () => {
+    jest.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+      ...user,
+      passwordChangedAt: new Date(Date.now() + 5000),
+    } as never);
+    const client = socketWith(await tokenExpiringIn(3600, user));
+
+    await expect(guard.canActivate(contextFor(client))).rejects.toThrow(
+      new WsException('Unauthorized: Invalid token'),
+    );
+    expect(client.data.user).toBeUndefined();
+  });
+
   // The client tells the expiry from this message to refresh and reconnect
   it('rejects an expired token as a routine condition, not an error', async () => {
     const error = jest.spyOn(Logger.prototype, 'error');

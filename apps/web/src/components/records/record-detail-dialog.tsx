@@ -1,4 +1,6 @@
 import { useGetRecordEffortsQuery } from '@/api/record';
+import { useHasGarminData } from '@/components/garmin-attribution/garmin-source';
+import { shareImageCard } from '@/components/statistics/year-card';
 import { Button } from '@/components/ui/button';
 import { ChartContainer } from '@/components/ui/chart';
 import {
@@ -11,6 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { cn } from '@/utils/shadcn';
+import { Share2 } from 'lucide-react';
 import { useState } from 'react';
 import {
   CartesianGrid,
@@ -20,6 +23,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { toast } from 'sonner';
 
 import {
   CreateRecordExclusionDto,
@@ -124,6 +128,8 @@ export function RecordDetailDialog({
   const [picked, setPicked] = useState<number | null>(null);
   const title = `${metric.title(sport)} · ${formatRecordPosition(metric, position, units.unitSystem)}`;
 
+  const hasGarminData = useHasGarminData(athleteId);
+
   const eligible = efforts?.filter((effort) => effort.exclusionId === null);
   const record = eligible?.[0];
   const shown = new Set(eligible?.slice(0, EFFORTS_SHOWN));
@@ -131,6 +137,25 @@ export function RecordDetailDialog({
   const listed = efforts?.filter(
     (effort) => effort.exclusionId !== null || shown.has(effort),
   );
+
+  const share = (best: RecordEffortDto) => {
+    const { value, unit } = formatRecordValue(
+      metric,
+      best,
+      sport,
+      units.unitSystem,
+    );
+    shareImageCard({
+      name: 'openathlete-record',
+      title: formatRecordPosition(metric, position, units.unitSystem),
+      lines: [
+        [m.records_record(), value],
+        [metric.title(sport), unit],
+        [m.date(), dateFormat.format(new Date(best.date))],
+      ],
+      attribution: hasGarminData ? m.garmin_attribution_insights() : undefined,
+    }).catch(() => toast.error(m.year_review_share_failed()));
+  };
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -146,6 +171,27 @@ export function RecordDetailDialog({
           <Skeleton className="h-[170px] w-full" />
         ) : (
           <div className="flex min-w-0 flex-col gap-3">
+            {record && (
+              <div className="flex items-center gap-3" data-record-best>
+                <p className="min-w-0 flex-1 text-4xl font-semibold tracking-tight tabular-nums">
+                  {
+                    formatRecordValue(metric, record, sport, units.unitSystem)
+                      .value
+                  }
+                </p>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="size-11 rounded-full"
+                  aria-label={m.statistics_review_share()}
+                  title={m.statistics_review_share()}
+                  onClick={() => share(record)}
+                  data-record-share
+                >
+                  <Share2 />
+                </Button>
+              </div>
+            )}
             <ProgressChart metric={metric} sport={sport} efforts={efforts} />
             <h3 className="text-sm font-semibold">
               {m.records_best_efforts()}

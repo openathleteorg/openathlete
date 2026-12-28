@@ -1,7 +1,11 @@
 import { cn } from '@/utils/shadcn';
-import { LatLng, LatLngBounds } from 'leaflet';
+import {
+  LatLng,
+  LatLngBounds,
+  type Polyline as LeafletPolyline,
+} from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import {
   CircleMarker,
   MapContainer,
@@ -32,6 +36,8 @@ interface P extends Track {
   focusRange?: [number, number];
   pins?: number[][];
   highlights?: MapHighlight[];
+  /** Draws the track from its start to its end on arrival */
+  drawTrack?: boolean;
 }
 
 const MAX_GPS_GAP_SECONDS = 10;
@@ -95,7 +101,9 @@ export function Map({
   focusRange,
   pins,
   highlights,
+  drawTrack,
 }: P) {
+  const line = useRef<LeafletPolyline>(null);
   const track = useMemo(
     () => ({ polyline, time, timerPaused }),
     [polyline, time, timerPaused],
@@ -129,17 +137,26 @@ export function Map({
       // (`_leaflet_pos`); lists of maps unmount them while they settle
       zoomAnimation={false}
     >
-      <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+      <TileLayer
+        url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+        attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'
+        // OpenStreetMap answers requests without a Referer with a "403 Access
+        // blocked" tile. Set here, a stricter policy of the page or of a proxy
+        // in front of it does not remove the header
+        referrerPolicy="strict-origin-when-cross-origin"
+      />
       <FitToSelection
         polylineBounds={polylineBounds}
         focusPolyline={focusPoints}
       />
       {polyline && (
         <Polyline
+          ref={line}
           positions={convertedPolyline}
           pathOptions={{ color: 'black' }}
         />
       )}
+      {drawTrack && <DrawTrack line={line} />}
       {highlights?.map((highlight) => (
         <Polyline
           key={highlight.key}
@@ -174,6 +191,33 @@ export function Map({
         ))}
     </MapContainer>
   );
+}
+
+/** After FitToSelection: the length to draw is the one on screen */
+function DrawTrack({
+  line,
+}: {
+  line: React.RefObject<LeafletPolyline | null>;
+}) {
+  useEffect(() => {
+    const path = line.current?.getElement();
+    if (
+      !(path instanceof SVGPathElement) ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
+    }
+    const length = path.getTotalLength();
+    const drawing = path.animate(
+      [
+        { strokeDasharray: length, strokeDashoffset: length },
+        { strokeDasharray: length, strokeDashoffset: 0 },
+      ],
+      { duration: 1600, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' },
+    );
+    return () => drawing.cancel();
+  }, [line]);
+  return null;
 }
 
 function FitToSelection({

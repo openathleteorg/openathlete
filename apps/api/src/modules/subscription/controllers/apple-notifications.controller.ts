@@ -18,6 +18,7 @@ import {
 import { ApiBody, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 
+import { BillingProvider } from '@openathlete/database';
 import {
   AppleNotificationDto,
   appleNotificationDtoSchema,
@@ -117,7 +118,8 @@ export class AppleNotificationsController {
         );
       }
       const event = APPLE_EVENTS[notification.notificationType ?? ''];
-      if (subscription && event) {
+      // A Coach plan taken on the web since: nothing of it changed
+      if (subscription?.provider === BillingProvider.apple && event) {
         this.analytics?.send(
           subscription.userId,
           event,

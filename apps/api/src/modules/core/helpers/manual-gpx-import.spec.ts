@@ -155,10 +155,10 @@ describe('prepareManualGpx', () => {
     expect(prepareManualGpx(gpx([points])).activity.maxSpeed).toBeLessThan(5);
   });
 
-  it('leaves out a sensor missing on more than a tenth of the points', () => {
+  it('leaves out a heart rate missing on more than half of the points', () => {
     const points = run(0, 10).map((p, i) => ({
       ...p,
-      hr: i < 5 ? 150 : undefined,
+      hr: i < 4 ? 150 : undefined,
     }));
     const result = prepareManualGpx(gpx([points]));
     expect(uncompressActivityStream(result.details.stream).heartrate).toBe(

@@ -3,7 +3,11 @@ import { GarminPersonalAPI } from '@/api/garmin-personal/garmin-personal.api';
 import { garminPersonalKeys } from '@/api/garmin-personal/garmin-personal.keys';
 import { metricKeys } from '@/api/metric/metric.keys';
 import { trainingLoadKeys } from '@/api/training-load/training-load.keys';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  QueryClient,
+  QueryClientProvider,
+  focusManager,
+} from '@tanstack/react-query';
 import { act } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -123,6 +127,49 @@ describe('Garmin import observer outside Settings', () => {
       });
     });
     await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(3));
+  });
+  it('polls idle wellness on the dashboard every five minutes and active imports every three seconds', async () => {
+    vi.useFakeTimers();
+    focusManager.setFocused(true);
+    try {
+      const completed = {
+        ...running,
+        status: 'completed' as const,
+        completed: 1,
+      };
+      vi.mocked(GarminPersonalAPI.metricsStatus).mockResolvedValue(completed);
+      await act(async () => {
+        root.render(
+          <QueryClientProvider client={cache}>
+            <GarminPersonalSyncObserver />
+          </QueryClientProvider>,
+        );
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(50);
+      });
+      expect(GarminPersonalAPI.metricsStatus).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000);
+      });
+      expect(GarminPersonalAPI.metricsStatus).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(240_000);
+      });
+      expect(GarminPersonalAPI.metricsStatus).toHaveBeenCalledTimes(2);
+      vi.mocked(GarminPersonalAPI.metricsStatus).mockResolvedValue(running);
+      await act(async () => {
+        cache.setQueryData(garminPersonalKeys.metricsStatus(1), running);
+        await vi.advanceTimersByTimeAsync(10);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3000);
+      });
+      expect(GarminPersonalAPI.metricsStatus).toHaveBeenCalledTimes(3);
+    } finally {
+      focusManager.setFocused(undefined);
+      vi.useRealTimers();
+    }
   });
   it('does not call personal endpoints when the instance has the feature disabled', async () => {
     state.enabled = false;

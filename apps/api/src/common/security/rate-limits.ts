@@ -25,6 +25,8 @@ export const RATE_LIMITS = {
   tokenRefresh: { default: { limit: 60, ttl: MINUTE } },
   /** Routes that reveal whether an account or invitation exists */
   accountLookup: { default: { limit: 30, ttl: MINUTE } },
+  /** Place names searched while typing: each one may call the geocoder */
+  placeSearch: { default: { limit: 30, ttl: MINUTE } },
   /** Unauthenticated routes that write to the database */
   publicWrite: { default: { limit: 20, ttl: 60 * MINUTE } },
   /** Explicit provider catch-up imports can enqueue substantial downloads. */

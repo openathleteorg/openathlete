@@ -23,7 +23,11 @@ import {
 } from '@openathlete/shared';
 
 import { maskEmail } from 'src/common/utils/mask-email';
-import { CheckoutRecoverableEvent, PaymentFailedEvent } from 'src/events';
+import {
+  CheckoutRecoverableEvent,
+  PaymentFailedEvent,
+  StoreStillRenewsEvent,
+} from 'src/events';
 import {
   AnalyticsService,
   stableUuid,
@@ -39,6 +43,7 @@ import { buildCheckoutRecoveryEmail } from '../emails/templates/lifecycle/checko
 import { LifecycleEmail } from '../emails/templates/lifecycle/common';
 import { buildPaymentFailedEmail } from '../emails/templates/lifecycle/payment-failed.template';
 import { buildRenewalNoticeEmail } from '../emails/templates/lifecycle/renewal-notice.template';
+import { buildStoreStillRenewsEmail } from '../emails/templates/lifecycle/store-still-renews.template';
 import { buildTermsUpdatedEmail } from '../emails/templates/lifecycle/terms-updated.template';
 import { EmailTransportService } from '../services/email-transport.service';
 import { campaignLink } from './campaign-link';
@@ -401,6 +406,51 @@ export class CustomerNoticeScheduler {
           subscriptionUrl: link(
             `${this.appUrl()}/dashboard/settings?tab=subscription`,
           ),
+        }),
+    );
+  }
+
+  /**
+   * A store set to charge Supporter again to someone on a Coach plan: they
+   * would pay twice, and only they can stop it. Once per renewal date.
+   */
+  @OnEvent(StoreStillRenewsEvent.SLUG)
+  async onStoreStillRenews(
+    { payload }: StoreStillRenewsEvent,
+    now = new Date(),
+  ): Promise<boolean> {
+    if (!this.transport.isEnabled()) return false;
+    const user = await this.prisma.user.findUnique({
+      where: { userId: payload.userId },
+      select: {
+        userId: true,
+        email: true,
+        firstName: true,
+        language: true,
+        subscription: {
+          select: {
+            plan: true,
+            cancelAtPeriodEnd: true,
+            currentPeriodEnd: true,
+          },
+        },
+      },
+    });
+    if (!user?.subscription) return false;
+    const { cancelAtPeriodEnd, currentPeriodEnd } = user.subscription;
+    const plan = PLAN_NAMES[user.subscription.plan];
+    return this.send(
+      user,
+      LifecycleEmailKind.STORE_STILL_RENEWS,
+      `${payload.store}:${renewalRef(payload.renewsAt)}`,
+      now,
+      (base) =>
+        buildStoreStillRenewsEmail({
+          ...base,
+          plan,
+          store: payload.store,
+          renewsOn: payload.renewsAt,
+          planEndsOn: cancelAtPeriodEnd ? currentPeriodEnd : null,
         }),
     );
   }

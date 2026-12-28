@@ -1,7 +1,11 @@
 import { Injectable } from '@nestjs/common';
 
-import { AiTask } from '@openathlete/shared';
+import { AiTask, type GenerateEventDto } from '@openathlete/shared';
 
+import {
+  LANGUAGE_NAMES,
+  type Language,
+} from 'src/common/constants/languages.constant';
 import { eventGenerationAgent } from 'src/mastra/agents';
 import { AiModelResolverService, AiService } from 'src/modules/ai';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
@@ -14,6 +18,7 @@ import {
   buildZonesContext,
   convertWorkoutPaceTargetsToMs,
   createZoneIdMap,
+  defaultOutputLanguageInstruction,
   fetchAthleteMetrics,
   fetchAthleteZones,
   formatZonesByType,
@@ -59,6 +64,8 @@ export class EventGenerationService {
       select: {
         user: {
           select: {
+            userId: true,
+            language: true,
             practicedSports: true,
             trainingGoal: true,
             weeklyTrainingHours: true,
@@ -71,6 +78,10 @@ export class EventGenerationService {
       : '';
     return {
       zones,
+      language: athlete
+        ? LANGUAGE_NAMES[athlete.user.language as Language]
+        : undefined,
+      isOwnAthlete: athlete?.user.userId === userId,
       zoneIdMap: createZoneIdMap(zones),
       text: `ATHLETE CONTEXT:
 ${zonesContext ? `TRAINING ZONES:\n${zonesContext}` : 'No training zones configured'}
@@ -107,8 +118,18 @@ ${profileContext ? `\nTRAINING PROFILE (told by the athlete):\n${profileContext}
     prompt: string,
     athleteId: number,
     userId: number,
+    locale?: GenerateEventDto['locale'],
   ): Promise<GeneratedTrainingSession> {
     const context = await this.athleteContext(athleteId, userId);
+    const account = context.language
+      ? undefined
+      : await this.prismaService.user.findUnique({
+          where: { userId },
+          select: { language: true },
+        });
+    const language =
+      context.language ??
+      (account ? LANGUAGE_NAMES[account.language as Language] : undefined);
 
     const fullPrompt = `
 
@@ -117,7 +138,7 @@ Generate a training event based on this request: ${prompt}
 ${context.text}
 
 CRITICAL REQUIREMENTS:
-- Return a complete training event with workout structure
+${defaultOutputLanguageInstruction(locale, language, context.isOwnAthlete)}- Return a complete training event with workout structure
 - For intervals (e.g., "10x 30s/30s"), create ONE REPEAT step with repeatBlock
 - Use proper step types: WARMUP, STEADY, INTERVAL_ACTIVE, INTERVAL_REST, COOLDOWN, REPEAT
 - Return session content only; the server assigns startDate and endDate from the calendar day

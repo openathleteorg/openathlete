@@ -263,7 +263,7 @@ describe('AiUsageService (PostgreSQL)', () => {
     allow(1);
 
     // 60 seconds of Whisper: $0.006
-    await service.recordTranscription(userId, 60, WEDNESDAY);
+    await service.recordTranscription(userId, 60, false, WEDNESDAY);
 
     await expect(prisma.aiUsage.findFirstOrThrow()).resolves.toMatchObject({
       task: 'VOICE_TRANSCRIPTION',

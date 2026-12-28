@@ -5,6 +5,7 @@ export * from './geoposition';
 export * from './date';
 export * from './metric-unit.map';
 export * from './ftp-model';
+export * from './vdot';
 export * from './cycling-analysis';
 export * from './running-economy';
 export * from './training-check';
@@ -48,6 +49,7 @@ export {
 export { formatTarget } from './workout.formatters';
 export {
   zoneForTarget,
+  workoutTargetVariable,
   zoneValueForSport,
   zoneAppliesTo,
   zoneNameKey,
@@ -72,6 +74,8 @@ export * from './workout-text';
 export * from './strength';
 export * from './questionnaire';
 export * from './critical-model';
+export * from './race-prediction';
+export * from './wbal-model';
 export * from './capacity-profile';
 export * from './browser-noise';
 export * from './monitoring';
@@ -79,3 +83,6 @@ export * from './zone-colors';
 export * from './zone-models';
 export * from './threshold-zones';
 export * from './heart-rate-percentages';
+export * from './weather';
+export * from './heatmap';
+export * from './tile-explorer';

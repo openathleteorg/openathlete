@@ -174,11 +174,18 @@ export default function IslandExplorer() {
   const [island, setIsland] = useState<IslandData | null>(null);
   const [nature, setNature] = useState<NatureSet | null | 'loading'>('loading');
   useEffect(() => {
+    // React runs this twice in development: a second island would build a
+    // second renderer, and dropping the first loses the canvas's context
+    let cancelled = false;
     // The rider's simplifier first, as the game loads it: reduced riders
     void Promise.all([loadIsland(SEED), prepareDetail()]).then(([data]) => {
+      if (cancelled) return;
       window.__island = data;
       setIsland(data);
     });
+    return () => {
+      cancelled = true;
+    };
   }, []);
   const view = useRef<IslandRenderer | null>(null);
   const controls = useRef<FlyControls | null>(null);
@@ -197,6 +204,7 @@ export default function IslandExplorer() {
     fog: true,
     post: true,
     pixelRatio: 1.5,
+    reach: 1,
     riders: 10,
   });
   const optionsRef = useRef(options);
@@ -441,7 +449,7 @@ export default function IslandExplorer() {
   };
 
   const toggle = (
-    key: keyof Omit<RenderOptions, 'pixelRatio' | 'riders'>,
+    key: keyof Omit<RenderOptions, 'pixelRatio' | 'riders' | 'reach'>,
     label: string,
   ) => (
     <label className="flex items-center justify-between gap-3 text-sm">

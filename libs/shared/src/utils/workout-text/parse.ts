@@ -9,6 +9,7 @@ import {
   WORKOUT_TARGET_TYPE,
 } from '../../types/misc';
 import type { SPORT_TYPE } from '../../types/misc/core/sport-type.enum';
+import { workoutTargetVariable } from '../workout-targets';
 import { inferChildType, inferTopLevelType } from './infer';
 import {
   type ParsedDuration,
@@ -364,8 +365,10 @@ function parseStepText(
           draft.node.step.targets?.some(
             (other) =>
               other.targetType === resolved?.targetType ||
-              (other.targetType === WORKOUT_TARGET_TYPE.ZONE &&
-                resolved?.targetType === WORKOUT_TARGET_TYPE.ZONE),
+              (scope.context.exclusiveTargetVariables &&
+                resolved &&
+                workoutTargetVariable(other, zones) ===
+                  workoutTargetVariable(resolved, zones)),
           )
         ) {
           fail('duplicate_target', token, draft);

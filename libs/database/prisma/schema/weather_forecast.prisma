@@ -1,0 +1,38 @@
+// ============================================================================
+// Weather forecast under the calendar's days
+// ============================================================================
+// One row per grid cell and day, shared by every athlete whose place falls
+// into the cell: a town is one set of rows and one Open-Meteo call. No athlete
+// owns a row, so nothing here is personal data; the scheduler drops the days
+// that are over.
+// ============================================================================
+
+/// One day of forecast in a 0.02° grid cell.
+model WeatherForecastDay {
+  // primary key
+  weatherForecastDayId Int @id @default(autoincrement()) @map("weather_forecast_day_id")
+
+  // fields
+  /// The cell's coordinates, rounded as weatherCell() does, and what
+  /// Open-Meteo was asked with
+  cellLatitude  Float    @map("cell_latitude")
+  cellLongitude Float    @map("cell_longitude")
+  /// Local date at the place of the forecast, stored as UTC midnight
+  date          DateTime @db.Date
+  /// Highest temperature of the day, in Celsius
+  tempMaxC      Float?   @map("temp_max_c")
+  /// Lowest temperature of the day, in Celsius
+  tempMinC      Float?   @map("temp_min_c")
+  /// WMO weather code of the day (0 clear sky ... 99 thunderstorm); what the icon shows
+  weatherCode   Int?     @map("weather_code")
+  /// Weather data provider name ("openmeteo")
+  provider      String?
+
+  // timestamps
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  /// Every calendar read asks for one cell over a date range
+  @@unique([cellLatitude, cellLongitude, date])
+  @@map("weather_forecast_day")
+}

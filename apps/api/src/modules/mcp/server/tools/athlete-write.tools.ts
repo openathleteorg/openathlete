@@ -332,7 +332,7 @@ export const registerAthleteWriteTools: ToolRegistrar = (server, ctx, deps) => {
       title: 'Add a period',
       description: ctx.healthFree
         ? 'Marks days on the calendar: a training block (base, build, peak, taper...) or a time without training (travel, or unavailable). Returns the sessions still planned inside it: adapt them next (move_sessions, update_session to lighten, delete_sessions).'
-        : 'Marks days on the calendar: a training block (base, build, peak, taper...) or a time without training (travel, illness, injury, or unavailable). Returns the sessions still planned inside it: adapt them next (move_sessions, update_session to lighten, delete_sessions). Record an illness or injury as soon as the athlete reports it.',
+        : 'Marks days on the calendar: a training block (base, build, peak, taper...) or a time without training (travel, illness, injury, or unavailable). Returns the sessions still planned inside it: adapt them next (move_sessions, update_session to lighten, delete_sessions). Record an illness or injury as soon as the athlete reports it. A period is the time off drawn on the calendar (cycle.kind = INJURY); log_injury is the entry in the athlete injury log, with the body part, the pain score and a status. The two are independent; a real injury usually wants both: create_period blocks the sessions, log_injury records what hurts.',
       inputSchema: {
         athleteId: athleteIdInput,
         kind: z.enum(kinds),

@@ -12,7 +12,7 @@ import {
 import { TrackKey } from './tracks';
 
 // Temperature duplicates the weather tab: off until asked for
-const DEFAULT_HIDDEN: TrackKey[] = ['temperature'];
+const DEFAULT_HIDDEN: TrackKey[] = ['temperature', 'stepLength'];
 
 /** The tracks the athlete hid, per sport, saved with their account */
 export function useHiddenTracks(sport: SPORT_TYPE) {

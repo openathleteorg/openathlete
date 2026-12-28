@@ -4,6 +4,7 @@ import {
   useGetEventStreamQuery,
   useGetEventWeatherQuery,
 } from '@/api/event';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { m } from '@/paraglide/messages';
 import { useState } from 'react';
 
@@ -14,6 +15,7 @@ import { ActivityFeedbackOverlay } from '../activity-feedback/activity-feedback-
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 import { ActivityDownloadButtons } from './activity-download-buttons';
 import { ActivityNormalizationCard } from './activity-normalization-card';
+import { ActivityRecordingMetadata } from './activity-recording-metadata';
 import {
   ACTIVITY_STREAM_KEYS,
   ACTIVITY_STREAM_RESOLUTION,
@@ -43,6 +45,28 @@ export function ActivityDetails({ event }: P) {
   const { data: normalization } = useGetEventNormalizationQuery(event.eventId);
   // What slowed the athlete down, or helped: weather and normalisation
   const hasConditions = !!weather || !!normalization?.factors.length;
+  const isMobile = useIsMobile();
+  const conditions = hasConditions && (
+    <>
+      <ActivityNormalizationCard event={event} />
+      {weather && <ActivityDetailsWeatherTab data={weather} stream={stream} />}
+    </>
+  );
+  const overview = (
+    <>
+      <ActivityDetailsOverviewTab
+        event={event}
+        stream={stream}
+        conditions={isMobile && conditions}
+        isMyActivity={isMyActivity}
+        onAnswerFeedback={() => setFeedbackMode('answer')}
+        onEditFeedback={() => setFeedbackMode('edit')}
+        onReopenFeedback={() => setFeedbackMode('edit')}
+      />
+      {/* Last: where the numbers come from, once they are read */}
+      <ActivityRecordingMetadata event={event} />
+    </>
+  );
 
   return (
     <>
@@ -55,7 +79,8 @@ export function ActivityDetails({ event }: P) {
         />
       )}
 
-      {!(isMyActivity && feedbackMode) && (
+      {!(isMyActivity && feedbackMode) && isMobile && overview}
+      {!(isMyActivity && feedbackMode) && !isMobile && (
         <Tabs defaultValue="overview" className="flex flex-col gap-4">
           {/* Comparing and the track's download sit here, not in the title:
             both the calendar dialog and the activity page show these details */}
@@ -68,27 +93,15 @@ export function ActivityDetails({ event }: P) {
                 </TabsTrigger>
               </TabsList>
             )}
-            <div className="ml-auto flex shrink-0 gap-2">
+            <div className="ml-auto flex flex-wrap justify-end gap-2">
               <CompareActivityButton event={event} />
               <ActivityDownloadButtons event={event} />
             </div>
           </div>
-          <TabsContent value="overview">
-            <ActivityDetailsOverviewTab
-              event={event}
-              stream={stream}
-              isMyActivity={athlete?.athleteId === event.athleteId}
-              onAnswerFeedback={() => setFeedbackMode('answer')}
-              onEditFeedback={() => setFeedbackMode('edit')}
-              onReopenFeedback={() => setFeedbackMode('edit')}
-            />
-          </TabsContent>
+          <TabsContent value="overview">{overview}</TabsContent>
           {hasConditions && (
             <TabsContent value="conditions" className="space-y-4">
-              <ActivityNormalizationCard event={event} />
-              {weather && (
-                <ActivityDetailsWeatherTab data={weather} stream={stream} />
-              )}
+              {conditions}
             </TabsContent>
           )}
         </Tabs>

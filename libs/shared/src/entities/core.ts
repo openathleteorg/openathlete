@@ -26,6 +26,7 @@ import {
 } from '@openathlete/database';
 
 import type { CompetitionLink } from '../types/dtos/core/competition-details.dto';
+import type { RecordingMetadata } from '../types/dtos/core/recording-metadata.dto';
 import {
   EQUIPMENT_TYPE,
   EVENT_TYPE,
@@ -150,11 +151,17 @@ export type ActivityEvent = Omit<
   PrismaEvent,
   'type' | 'activity' | 'training' | 'competition' | 'note' | 'questionnaire'
 > &
-  Omit<PrismaEventActivity, 'event' | 'sport'> & {
+  Omit<PrismaEventActivity, 'event' | 'sport' | 'recordingMetadata'> & {
+    recordingMetadata?: RecordingMetadata | null;
     type: EVENT_TYPE.ACTIVITY;
     sport: SPORT_TYPE;
     records?: Record[];
     equipment?: Equipment;
+    /** Every equipment carried by the activity, when read with the include */
+    equipmentAssignments?: {
+      equipmentId: number;
+      equipment: Pick<Equipment, 'equipmentId' | 'name' | 'type'>;
+    }[];
     segments?: ActivitySegment[];
     feedbackQuestions?: ActivityFeedbackQuestion[];
     extractedInjuries?: ActivityInjuryNote[];

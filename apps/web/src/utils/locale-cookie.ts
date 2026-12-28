@@ -2,7 +2,19 @@
 export const APP_LOCALE_COOKIE = 'OA_LOCALE';
 
 const LEGACY_COOKIE = 'PARAGLIDE_LOCALE';
-const LOCALES = ['en', 'fr', 'it', 'es', 'pt-BR', 'de', 'pl', 'nl', 'ja'];
+const LOCALES = [
+  'en',
+  'fr',
+  'it',
+  'es',
+  'pt-BR',
+  'de',
+  'pl',
+  'nl',
+  'ja',
+  'zh-Hant',
+  'zh-Hans',
+];
 const MAX_AGE = 34560000; // 400 days, as Paraglide sets it
 
 /**

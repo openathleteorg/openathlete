@@ -5,9 +5,14 @@ import {
   formatForm,
   getFormStatus,
 } from '@/utils/training-form';
+import { formatAcRatio } from '@/utils/training-ratio';
 import { Gauge, Heart, HeartPulse, LucideIcon, Moon } from 'lucide-react';
 
-import { CalendarDayForm, METRIC_TYPE } from '@openathlete/shared';
+import {
+  CalendarDayForm,
+  METRIC_TYPE,
+  acuteChronicRatio,
+} from '@openathlete/shared';
 
 export type WellnessItem = {
   key: string;
@@ -25,11 +30,38 @@ const formatHours = (hours: number) => {
   return `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, '0')}`;
 };
 
-/** The day's measurements, in the order athletes check them in the morning */
+/** The A:C ratio the day ends on, once there is a fitness to compare to */
+function acRatioItem(form: CalendarDayForm): WellnessItem | null {
+  const ratio = acuteChronicRatio(form.atl, form.ctl);
+  if (ratio === null) return null;
+  const value = formatAcRatio(ratio);
+  return {
+    key: 'ac-ratio',
+    text: `A:C ${value}`,
+    label: form.projected
+      ? m.calendar_wellness_ac_ratio_projected({ value })
+      : m.calendar_wellness_ac_ratio({ value }),
+    className: cn(form.projected && 'italic'),
+  };
+}
+
+/**
+ * The day's measurements, in the order athletes check them in the morning,
+ * then the form and, when asked for, the A:C ratio. Turning the measurements
+ * off keeps the ratio, which the athlete chose on its own.
+ */
 export function wellnessItems(
   form: CalendarDayForm | undefined,
+  { measurements = true, acRatio = false } = {},
 ): WellnessItem[] {
   if (!form) return [];
+  const items = measurements ? measurementItems(form) : [];
+  const ratio = acRatio ? acRatioItem(form) : null;
+  if (ratio) items.push(ratio);
+  return items;
+}
+
+function measurementItems(form: CalendarDayForm): WellnessItem[] {
   const wellness = form.wellness ?? {};
   const items: WellnessItem[] = [];
   const sleep = wellness[METRIC_TYPE.SLEEP_DURATION];

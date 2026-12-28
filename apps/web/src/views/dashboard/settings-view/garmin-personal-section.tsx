@@ -24,6 +24,7 @@ import {
   garminPersonalSyncSchema,
 } from '@openathlete/shared';
 
+import { GarminPersonalIncidents } from './garmin-personal-incidents';
 import { SettingsPanel, SettingsSection } from './settings-section';
 
 function statusLabel(status: GarminPersonalStatus['status']) {
@@ -146,7 +147,8 @@ function PersonalConnection({
   });
   const sync = useMutation({
     mutationFn: GarminPersonalAPI.sync,
-    onSuccess: () => {
+    onSuccess: ({ queued }) => {
+      if (!queued) toast.error(m.garmin_personal_activity_already_running());
       status.restartPolling();
       void cache.invalidateQueries({ queryKey: key });
     },
@@ -406,6 +408,7 @@ function PersonalConnection({
                       : ''}
                   </p>
                 )}
+                <GarminPersonalIncidents userId={userId} running={running} />
                 {selected.metrics && (
                   <div className="space-y-2" aria-live="polite">
                     <p>{m.garmin_personal_metrics_title()}</p>

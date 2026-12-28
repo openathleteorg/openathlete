@@ -19,11 +19,11 @@ describe('metric dependent cache refresh', () => {
     const keys = [
       metricKeys.getMetrics,
       metricKeys.getLatestMetrics,
+      metricKeys.getRecentlyUpdatedMetrics,
       metricKeys.getMetricHistory,
       metricKeys.calculateMetric,
       statisticsKeys.recovery,
       statisticsKeys.load,
-      trainingLoadKeys.getDailyForm,
       trainingZoneKeys.getAllForAthlete,
       athleteKeys.getMyAthlete,
       eventKeys.getEvent,

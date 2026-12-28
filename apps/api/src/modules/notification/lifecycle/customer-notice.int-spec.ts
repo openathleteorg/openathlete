@@ -356,6 +356,43 @@ describe('Notices owed to paying customers (PostgreSQL)', () => {
     });
   });
 
+  it('tells someone on a Coach plan that their store still renews, once per renewal', async () => {
+    const user = await customer({ plan: 'COACH_PRO' });
+    const renews = (store: 'apple' | 'google', renewsAt = inDays(40)) => ({
+      payload: { userId: user.userId, store, renewsAt },
+    });
+
+    expect(await job.onStoreStillRenews(renews('apple'), NOW)).toBe(true);
+    expect(await job.onStoreStillRenews(renews('apple'), inDays(1))).toBe(
+      false,
+    );
+    const [email] = sent();
+    expect(sent()).toHaveLength(1);
+    expect(email.subject).toBe('vous risquez de payer deux abonnements');
+    expect(email.text).toContain('plan Coach Pro');
+    expect(email.text).toContain('App Store');
+    expect(email.text).toContain('20 octobre 2027');
+    expect(email.text).toContain('iPhone');
+    expect(email.headers).toBeUndefined();
+    expect(await kindsOf(user.userId)).toEqual([
+      'STORE_STILL_RENEWS:apple:2027-10-20',
+    ]);
+
+    expect(await job.onStoreStillRenews(renews('google'), NOW)).toBe(true);
+    expect(sent()[1].text).toContain('Google Play');
+    expect(sent()[1].text).not.toContain('prévu pour s’arrêter');
+
+    // Set to end: going back to Supporter may be what they want
+    await prisma.subscription.update({
+      where: { userId: user.userId },
+      data: { cancelAtPeriodEnd: true },
+    });
+    expect(
+      await job.onStoreStillRenews(renews('apple', inDays(400)), NOW),
+    ).toBe(true);
+    expect(sent()[2].text).toContain('prévu pour s’arrêter');
+  });
+
   describe('a payment page left unpaid', () => {
     const URL = 'https://buy.stripe.com/r/abc';
     const left = (userId: number) => ({

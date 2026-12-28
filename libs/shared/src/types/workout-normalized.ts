@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { zoneReferenceSchema } from './dtos/core/workout.dto';
 import {
   WORKOUT_DURATION_TYPE,
   WORKOUT_STEP_TYPE,
@@ -15,6 +16,8 @@ export const normalizedWorkoutStepTargetSchema = z.object({
   targetMax: z.number().nullable().optional(),
   targetValue: z.number().nullable().optional(),
   metricType: z.string().nullable().optional(),
+  /** Finds the zone by name when its id no longer exists; never sent */
+  zoneReference: zoneReferenceSchema.nullable().optional(),
 });
 
 export type NormalizedWorkoutStepTarget = z.infer<

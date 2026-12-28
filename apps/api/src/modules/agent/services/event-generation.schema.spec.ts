@@ -37,6 +37,21 @@ describe('generated training session dates', () => {
     expect(output.workout?.steps).toHaveLength(1);
   });
 
+  it('retains valid session objectives and rejects invalid or repeated values', () => {
+    expect(
+      generatedTrainingSessionSchema.parse({
+        ...session,
+        objectives: ['ENDURANCE', 'CLIMBING'],
+      }).objectives,
+    ).toEqual(['ENDURANCE', 'CLIMBING']);
+    for (const objectives of [['UNKNOWN'], ['TEMPO', 'TEMPO']]) {
+      expect(
+        generatedTrainingSessionSchema.safeParse({ ...session, objectives })
+          .success,
+      ).toBe(false);
+    }
+  });
+
   it('still rejects an invalid sport or workout step', () => {
     expect(
       generatedTrainingSessionSchema.safeParse({ ...session, sport: 'INVALID' })

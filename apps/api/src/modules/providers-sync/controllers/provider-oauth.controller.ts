@@ -66,7 +66,11 @@ import {
   garminLegacyUntil,
   isGarminLegacyAccount,
 } from '../garmin-legacy';
-import { CorosProviderService, SuuntoProviderService } from '../providers';
+import {
+  Concept2ProviderService,
+  CorosProviderService,
+  SuuntoProviderService,
+} from '../providers';
 import {
   GarminProviderService,
   garminSharesHistory,
@@ -97,6 +101,7 @@ export class ProviderOAuthController {
     private readonly suuntoProviderService: SuuntoProviderService,
     private readonly corosProviderService: CorosProviderService,
     private readonly polarProviderService: PolarProviderService,
+    private readonly concept2ProviderService: Concept2ProviderService,
     private readonly prisma: PrismaService,
     @Inject(forwardRef(() => QueueService))
     private readonly queueService: QueueService,
@@ -218,6 +223,8 @@ export class ProviderOAuthController {
         );
       case ConnectorProvider.POLAR:
         return { uri: this.polarProviderService.getAuthorizationUri() };
+      case ConnectorProvider.CONCEPT2:
+        return { uri: this.concept2ProviderService.getAuthorizationUri() };
       default:
         throw new BadRequestException(`Provider ${provider} not supported`);
     }
@@ -319,6 +326,14 @@ export class ProviderOAuthController {
     const providerEnum = provider.toUpperCase() as ConnectorProvider;
 
     const athlete = await this.getAthleteForUser(user);
+    if (providerEnum === ConnectorProvider.CONCEPT2) {
+      this.assertConfigured(providerEnum);
+      if (typeof code !== 'string' || !code.trim()) {
+        throw new BadRequestException(
+          'Concept2 authorization code is required',
+        );
+      }
+    }
 
     try {
       switch (providerEnum) {
@@ -388,6 +403,18 @@ export class ProviderOAuthController {
             code,
             athlete.athleteId,
           );
+        }
+        case ConnectorProvider.CONCEPT2: {
+          const account = await this.concept2ProviderService.connect(
+            code,
+            athlete.athleteId,
+          );
+          return {
+            providerAccountId: account.providerAccountId,
+            provider: account.provider,
+            status: account.status,
+            athleteId: account.athleteId,
+          };
         }
         default:
           throw new Error(`Provider ${provider} not supported`);
@@ -487,6 +514,10 @@ export class ProviderOAuthController {
         status: 'revoked',
         // No "your sync stopped" email for this one
         disconnectedByUser: true,
+        ...(providerEnum === ConnectorProvider.CONCEPT2 && {
+          accessToken: '',
+          refreshToken: null,
+        }),
       },
     });
 
@@ -905,7 +936,7 @@ export class ProviderOAuthController {
   @ApiOperation({
     summary: 'Trigger full historical activity import',
     description:
-      'Queues a full historical import of all activities from a connected provider and returns immediately: the worker lists the history and imports activities progressively, and fullImportCompletedAt is set once every activity is queued. Only providers that support full import (Strava, Garmin, Suunto, COROS) can use this endpoint. COROS serves 50 activity files a day, so its history then arrives over days. Activity import must be enabled for the provider. If a full import is already in progress (requested less than 24 hours ago), the request is rejected. If a full import was already completed, returns success without re-importing. Some providers may request a backfill, in which case the import completion date is set to null until backfill completes.',
+      'Queues a historical activity import and returns immediately. Concept2 is limited to the last 31 days; other providers may offer longer histories. The worker lists the history and imports activities progressively. Activity import must be enabled and concurrent historical imports are refused.',
   })
   @ApiParam({
     name: 'provider',
@@ -1019,9 +1050,12 @@ export class ProviderOAuthController {
     });
     try {
       await this.queueService.addFullImportJob(account.providerAccountId, {
-        since: body?.months
-          ? new Date(Date.now() - body.months * MONTH_MS)
-          : undefined,
+        since:
+          providerEnum === ConnectorProvider.CONCEPT2
+            ? new Date(Date.now() - 31 * 24 * 60 * 60 * 1000)
+            : body?.months
+              ? new Date(Date.now() - body.months * MONTH_MS)
+              : undefined,
       });
     } catch (error) {
       await this.prisma.providerAccount.update({
@@ -1203,6 +1237,28 @@ export class ProviderOAuthController {
       [path ?? []].flat().join('/').split('/')[0] ===
       GARMIN_LEGACY_WEBHOOK_SEGMENT;
     await this.garminProviderService.handleWebhook(body, legacy);
+    return { success: true };
+  }
+
+  @SkipThrottle()
+  @Post('concept2/webhook/:secret')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Concept2 result notification',
+    description:
+      'Queues new Concept2 results for import. The webhook URL must contain the configured secret.',
+  })
+  @ApiResponse({ status: 200, description: 'Notification accepted' })
+  @ApiResponse({ status: 400, description: 'Invalid notification' })
+  @ApiResponse({ status: 401, description: 'Missing or wrong secret' })
+  async concept2Webhook(
+    @Param('secret') secret: string,
+    @Body() body: unknown,
+  ) {
+    if (!this.concept2ProviderService.verifyWebhookSecret(secret)) {
+      throw new UnauthorizedException();
+    }
+    await this.concept2ProviderService.handleWebhook(body);
     return { success: true };
   }
 

@@ -1,5 +1,6 @@
 import type { AgentSpec } from 'src/modules/ai';
 
+import { TRAINING_OBJECTIVES_INSTRUCTIONS } from './training-objectives.prompt';
 import { WORKOUT_DURATIONS_INSTRUCTIONS } from './workout-durations.prompt';
 
 export const eventGenerationAgent: AgentSpec = {
@@ -13,7 +14,9 @@ YOUR ROLE:
 Generate complete, ready-to-use training events that match the athlete's request.
 
 LANGUAGE:
-- Match the language of the user's prompt
+- If the user explicitly requests an output language, use it.
+- Otherwise use the default output language supplied with the request, or match the user's own wording if no default is supplied.
+- Use that language for the session title, description, and names and notes of all workout steps, including repeated steps.
 - Technical enum values (stepType, durationType) remain in English
 
 WORKOUT STRUCTURE:
@@ -69,6 +72,9 @@ REPEAT BLOCKS:
   They CANNOT be REPEAT steps with a repeatBlock.
 
 ${WORKOUT_DURATIONS_INSTRUCTIONS}
+
+${TRAINING_OBJECTIVES_INSTRUCTIONS}
+- Use an empty objectives array when the session purpose cannot be determined.
 
 WORKOUT TARGETS:
 - Each workout step can have targets to specify intensity/pace/power/heartrate/etc.

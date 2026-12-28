@@ -1,3 +1,12 @@
+export interface StravaLap {
+  name?: string;
+  start_date: string;
+  /** Seconds, pauses included */
+  elapsed_time: number;
+  moving_time?: number;
+  distance?: number;
+}
+
 export interface StravaSummaryActivity {
   id: number;
   resource_state: number;
@@ -45,6 +54,8 @@ export interface StravaSummaryActivity {
   manual: boolean;
   // Detailed activity only, 1-10; absent from the activity list
   perceived_exertion?: number | null;
+  // Detailed activity only
+  laps?: StravaLap[];
   private: boolean;
   flagged: boolean;
   gear_id: string;

@@ -76,7 +76,7 @@ test('an imperial athlete plans and logs in miles, stored in metres', async ({
   ).toContainText('5 mi');
 
   // A session typed in miles and per-mile paces, with 400 m track reps
-  form = await openDay(10, 'Plan a training');
+  form = await openDay(10, 'Plan a session');
   const quick = form.locator('[data-quick-add]');
   for (const line of ["15' Z2", "4x(1mi 7:30/mi / 2' Z1)", "4x(400m / 1')"]) {
     await quick.fill(line);

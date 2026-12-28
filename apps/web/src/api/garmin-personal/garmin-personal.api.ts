@@ -2,6 +2,7 @@ import client from '@/utils/axios';
 
 import {
   ConnectGarminPersonal,
+  GarminPersonalIncidents,
   GarminPersonalMetricsStatus,
   GarminPersonalPreferences,
   GarminPersonalStatus,
@@ -11,6 +12,10 @@ import {
 
 const path = '/provider/garmin-personal';
 export const GarminPersonalAPI = {
+  incidents: (page: number) =>
+    client
+      .get<GarminPersonalIncidents>(`${path}/incidents`, { params: { page } })
+      .then((r) => r.data),
   metricsStatus: () =>
     client
       .get<GarminPersonalMetricsStatus>(`${path}/metrics`)

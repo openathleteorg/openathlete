@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
+import type { WorkoutDto } from '../types/dtos/core/workout.dto';
+import { SPORT_TYPE } from '../types/misc/core/sport-type.enum';
 import {
   mapPrismaWorkoutToDto,
   mapWorkoutDtoToPrisma,
   normalizeWorkoutForCreate,
+  normalizeWorkoutForExport,
 } from './workout.mappers';
 
 // A strength workout as Prisma reads it: a superset of two exercises
@@ -193,6 +196,33 @@ describe('workout mappers', () => {
       expect(create.steps.create[0].targets.create[0]).not.toHaveProperty(
         'zoneReference',
       );
+    });
+  });
+});
+
+describe('normalizeWorkoutForExport', () => {
+  it('keeps the zone reference that finds a deleted zone by name', () => {
+    const zoneReference = { type: 'HEARTRATE', name: 'Threshold' };
+    const workout = {
+      steps: [
+        {
+          orderIndex: 0,
+          stepType: 'ACTIVE',
+          durationType: 'TIME',
+          durationValue: 600,
+          targets: [{ targetType: 'ZONE', targetValue: 11, zoneReference }],
+        },
+      ],
+    } as unknown as WorkoutDto;
+
+    const { steps } = normalizeWorkoutForExport({
+      sport: SPORT_TYPE.RUNNING,
+      workout,
+    });
+
+    expect(steps[0].targets[0]).toMatchObject({
+      targetValue: 11,
+      zoneReference,
     });
   });
 });

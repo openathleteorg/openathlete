@@ -815,7 +815,7 @@ export function OnboardingView() {
             <Button
               variant="ghost"
               size="icon"
-              className="size-11 shrink-0"
+              className="size-11 shrink-0 disabled:invisible"
               onClick={goBack}
               disabled={!canGoBack}
               aria-label={m.onboarding_back()}
@@ -870,9 +870,9 @@ export function OnboardingView() {
         <AnimatePresence mode="wait" initial={false}>
           <motion.main
             key={current}
-            initial={reduceMotion ? false : { opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={reduceMotion ? undefined : { opacity: 0, y: -8 }}
+            initial={reduceMotion ? false : { opacity: 0, x: 24 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={reduceMotion ? undefined : { opacity: 0, x: -16 }}
             transition={{ duration: 0.22 }}
             className="flex flex-1 flex-col gap-5 pt-2 pb-4 lg:flex-none lg:gap-6"
           >

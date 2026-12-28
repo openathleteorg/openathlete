@@ -5,6 +5,14 @@ import { signIn } from '../../support/browser';
 import { API_URL } from '../../support/env';
 import { trackPageProblems } from '../../support/page-health';
 
+// The instance advertises Personal API through a mocked response in these
+// tests, while the real connector is disabled in the E2E stack.
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/provider/garmin-personal/incidents?*', (route) =>
+    route.fulfill({ json: { incidents: [], total: 0, pageSize: 25 } }),
+  );
+});
+
 for (const terminal of ['completed', 'failed'] as const) {
   for (const initial of ['queued', 'running'] as const) {
     test(`locks Personal API preferences while ${initial} and unlocks after ${terminal}`, async ({
@@ -161,8 +169,41 @@ test('imports historical wellness independently with the activity date range and
       },
     }),
   );
+  await page.route('**/api/provider/garmin-personal/incidents?*', (route) =>
+    route.fulfill({
+      json: {
+        incidents: [
+          {
+            id: 1,
+            externalId: '123',
+            name: 'Synthetic ride',
+            windowStart: '2020-01-01',
+            windowEnd: '2020-01-02',
+            stage: 'parse',
+            reason: 'fit_invalid',
+            occurrences: 1,
+            firstSeenAt: '2020-01-03T00:00:00Z',
+            lastSeenAt: '2020-01-03T00:00:00Z',
+            resolvedAt: null,
+          },
+        ],
+        total: 1,
+        pageSize: 25,
+      },
+    }),
+  );
   await page.goto('/dashboard/settings?tab=connectors');
   await expect(page.locator('#garmin-personal-metrics')).toBeChecked();
+  await page
+    .locator('summary')
+    .filter({ hasText: 'Activity import incidents (1)' })
+    .click();
+  await expect(
+    page.getByText('Synthetic ride', { exact: false }),
+  ).toBeVisible();
+  await expect(
+    page.getByText('FIT validation failed', { exact: false }),
+  ).toBeVisible();
   await page.locator('#garmin-personal-start').fill('2020-01-01');
   await page.locator('#garmin-personal-end').fill('2020-01-02');
   await page

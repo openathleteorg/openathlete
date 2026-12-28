@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { SPORT_TYPE } from '@openathlete/shared';
+import { EQUIPMENT_TYPE, SPORT_TYPE } from '@openathlete/shared';
 
 import {
   ACTIVITY_STAT_KEYS,
@@ -62,6 +62,26 @@ describe('getActivityStatKeys', () => {
       'averageCadence',
       'equipment',
     ]);
+  });
+
+  it('shows parts carried without a bike', () => {
+    expect(
+      getActivityStatKeys(
+        activity({
+          sport: SPORT_TYPE.CYCLING,
+          equipmentAssignments: [
+            {
+              equipmentId: 4,
+              equipment: {
+                equipmentId: 4,
+                name: 'Chain',
+                type: EQUIPMENT_TYPE.CHAIN,
+              },
+            },
+          ],
+        }),
+      ),
+    ).toContain('equipment');
   });
 
   it('leaves out what the device did not record', () => {

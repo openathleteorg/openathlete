@@ -84,7 +84,8 @@ export function useAiTaskAvailable(task: Exclude<AiTask, AiTask.DEFAULT>): {
 } {
   const { data, isLoading } = useAiAccessQuery();
   return {
-    available: Boolean(data?.tasks[task].available && data.dataSharingConsent),
+    // An older server (self-hosted, not yet updated) does not know every task
+    available: Boolean(data?.tasks[task]?.available && data.dataSharingConsent),
     isLoading,
   };
 }
@@ -100,7 +101,8 @@ export function athleteAiTaskUsable(
 ): boolean | undefined {
   if (!access) return undefined;
   return (
-    access.tasks[task].available && access.athleteDataSharingConsent !== false
+    Boolean(access.tasks[task]?.available) &&
+    access.athleteDataSharingConsent !== false
   );
 }
 

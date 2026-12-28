@@ -22,7 +22,10 @@ import {
   RequestAiInsightDto,
 } from '@openathlete/shared';
 
-import { Language } from 'src/common/constants/languages.constant';
+import {
+  LANGUAGE_NAMES,
+  Language,
+} from 'src/common/constants/languages.constant';
 import { AiModelResolverService } from 'src/modules/ai';
 import { AiNotConfiguredException } from 'src/modules/ai/ai.errors';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
@@ -37,7 +40,6 @@ import {
   InsightBuilder,
   InsightException,
   InsightSubject,
-  LANGUAGE_NAMES,
 } from './insight-builder';
 
 export const AI_INSIGHT_QUEUE = 'ai-insight';

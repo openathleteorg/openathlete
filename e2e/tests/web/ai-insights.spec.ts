@@ -96,7 +96,7 @@ test('explains a planned session, written by the worker and kept', async ({
   expect(problems).toEqual([]);
 });
 
-test('imports a pasted plan after the user checked it', async ({
+test('reviews generated objectives and preserves the athlete’s selection when changing duration', async ({
   page,
   request,
 }) => {
@@ -104,52 +104,150 @@ test('imports a pasted plan after the user checked it', async ({
   const headers = apiHeaders(undefined, athlete.accessToken);
   await setUpAi(request, headers);
   await signIn(page, athlete);
-  const problems = trackPageProblems(page);
 
   await page.goto('/dashboard/calendar');
-  await page.locator('[data-calendar-day]').first().click({ button: 'right' });
-  await page
-    .getByRole('menuitem', { name: 'Import a plan (text or photo)' })
-    .click();
-  const dialog = page.locator('[data-plan-import]');
+  const day = page.locator('[data-calendar-day]').nth(9);
+  await day.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Create with AI' }).click();
+  const generate = page.getByRole('dialog', {
+    name: 'Create with AI',
+    exact: true,
+  });
+  await generate.getByLabel('Session description').fill('45 minutes easy run');
+  await generate.getByRole('button', { name: 'Generate', exact: true }).click();
+  await expect(generate).toBeHidden();
 
-  // Nothing to read is refused before any AI call
-  await dialog.locator('[data-plan-import-submit]').click();
-  await expect(
-    dialog.getByText('Paste a plan or add a picture.'),
-  ).toBeVisible();
-
-  await dialog
-    .getByLabel('The plan, as text')
-    .fill('Monday: 45 min easy. Wednesday: tempo run.');
-  await dialog.locator('[data-plan-import-submit]').click();
-
-  const review = dialog.locator('[data-plan-import-review]');
-  await expect(review).toContainText('Easy endurance run');
-  await expect(review).toContainText('Tempo run');
-  await expect(review).toContainText(
-    'Wednesday had no duration: 45 minutes assumed',
+  const session = page.locator('[data-session-composer]');
+  await expect(session.locator('[data-session-name]')).toHaveValue(
+    'Easy endurance run',
   );
-  // Nothing is in the calendar until the user adds it
-  const planned = async () => {
-    const range = `startDate=${new Date(Date.now() - 60 * 86400_000).toISOString()}&endDate=${new Date(Date.now() + 60 * 86400_000).toISOString()}`;
-    const events = (await (
-      await request.get(`${API_URL}/event?${range}`, { headers })
-    ).json()) as { name: string }[];
-    return events.map((event) => event.name);
-  };
-  expect(await planned()).toEqual([]);
+  const card = page.locator('.calendar-event', {
+    hasText: 'Easy endurance run',
+  });
+  await expect(card).toHaveCount(0);
 
-  // The user keeps one of the two
-  await review.getByRole('checkbox').nth(1).click();
-  await dialog.locator('[data-plan-import-add]').click();
+  const picker = session.getByRole('button', { name: 'Session objectives' });
+  await picker.click();
+  const objectives = session.getByRole('group', { name: 'Session objectives' });
   await expect(
-    page.getByText('Sessions added to the calendar: 1'),
-  ).toBeVisible();
-  await expect(dialog).toBeHidden();
-  expect(await planned()).toEqual(['Easy endurance run']);
-  expect(problems).toEqual([]);
+    objectives.getByRole('button', { name: 'Endurance' }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await objectives.getByRole('button', { name: 'Climbing' }).click();
+
+  await session.getByRole('button', { name: 'Modify with AI' }).click();
+  const modify = page.getByRole('dialog', {
+    name: 'Modify with AI',
+    exact: true,
+  });
+  await modify
+    .getByLabel('Modification description')
+    .fill('Shorten to 30 minutes without changing the objectives');
+  await modify.getByRole('button', { name: 'Modify', exact: true }).click();
+  await expect(modify).toBeHidden();
+  await expect(objectives.getByRole('button', { pressed: true })).toHaveCount(
+    2,
+  );
+  await expect(
+    objectives.getByRole('button', { name: 'Climbing' }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await expect(
+    objectives.getByRole('button', { name: 'Endurance' }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await expect(card).toHaveCount(0);
+
+  await session.locator('[data-event-submit]').click();
+  await expect(session).toBeHidden();
+  await expect(card).toContainText('Endurance · Climbing');
 });
+
+for (const source of ['text', 'photo'] as const) {
+  test(`imports a plan from ${source} after the user checked it`, async ({
+    page,
+    request,
+  }) => {
+    const athlete = await createAthlete(request);
+    const headers = apiHeaders(undefined, athlete.accessToken);
+    await setUpAi(request, headers);
+    await signIn(page, athlete);
+    const problems = trackPageProblems(page);
+
+    await page.goto('/dashboard/calendar');
+    await page
+      .locator('[data-calendar-day]')
+      .first()
+      .click({ button: 'right' });
+    await page
+      .getByRole('menuitem', { name: 'Import a plan (text or photo)' })
+      .click();
+    const dialog = page.locator('[data-plan-import]');
+
+    // Nothing to read is refused before any AI call
+    await dialog.locator('[data-plan-import-submit]').click();
+    await expect(
+      dialog.getByText('Paste a plan or add a picture.'),
+    ).toBeVisible();
+
+    if (source === 'text') {
+      await dialog
+        .getByLabel('The plan, as text')
+        .fill('Monday: 45 min easy. Wednesday: tempo run.');
+    } else {
+      const image = await page.evaluate(() => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 400;
+        canvas.height = 120;
+        const context = canvas.getContext('2d')!;
+        context.fillStyle = 'white';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.fillStyle = 'black';
+        context.font = '18px sans-serif';
+        context.fillText('Monday: 45 min easy.', 10, 35);
+        context.fillText('Wednesday: tempo run.', 10, 75);
+        return canvas.toDataURL('image/png').split(',')[1];
+      });
+      await dialog.locator('input[type="file"]').setInputFiles({
+        name: 'plan.png',
+        mimeType: 'image/png',
+        buffer: Buffer.from(image, 'base64'),
+      });
+      await expect(dialog.locator('img')).toBeVisible();
+    }
+    await dialog.locator('[data-plan-import-submit]').click();
+
+    const review = dialog.locator('[data-plan-import-review]');
+    await expect(review).toContainText('Easy endurance run');
+    await expect(review).toContainText('Tempo run');
+    const objectives = review.getByRole('group', {
+      name: 'Session objectives',
+    });
+    await expect(objectives.nth(0)).toHaveText('Endurance');
+    await expect(objectives.nth(1)).toHaveText('Tempo');
+    await expect(review).toContainText(
+      'Wednesday had no duration: 45 minutes assumed',
+    );
+    // Nothing is in the calendar until the user adds it
+    const planned = async () => {
+      const range = `startDate=${new Date(Date.now() - 60 * 86400_000).toISOString()}&endDate=${new Date(Date.now() + 60 * 86400_000).toISOString()}`;
+      const events = (await (
+        await request.get(`${API_URL}/event?${range}`, { headers })
+      ).json()) as { name: string; objectives?: string[] }[];
+      return events.map(({ name, objectives }) => ({ name, objectives }));
+    };
+    expect(await planned()).toEqual([]);
+
+    // The user keeps one of the two
+    await review.getByRole('checkbox').nth(1).click();
+    await dialog.locator('[data-plan-import-add]').click();
+    await expect(
+      page.getByText('Sessions added to the calendar: 1'),
+    ).toBeVisible();
+    await expect(dialog).toBeHidden();
+    expect(await planned()).toEqual([
+      { name: 'Easy endurance run', objectives: ['ENDURANCE'] },
+    ]);
+    expect(problems).toEqual([]);
+  });
+}
 
 test('an AI feature without a key leads to the AI settings', async ({
   page,

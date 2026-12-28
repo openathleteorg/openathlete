@@ -13,6 +13,7 @@ import {
   AthleteMetric,
   ConnectorProvider,
   MetricType,
+  Prisma,
 } from '@openathlete/database';
 import {
   CreateMetricDto,
@@ -23,6 +24,7 @@ import {
 } from '@openathlete/shared';
 
 import {
+  FtpChangedEvent,
   HeartRateProfileChangedEvent,
   PlannedLoadInputsChangedEvent,
 } from 'src/events';
@@ -35,6 +37,13 @@ import { hrMaxSuggestion } from '../helpers/hr-max-suggestion';
 import { roundMetricValue } from '../helpers/round-activity-values';
 import { PLANNED_LOAD_METRICS } from '../helpers/training-load';
 
+// Both summary reads return the same fields as Prisma's AthleteMetric model.
+const METRIC_COLUMNS = Prisma.sql`
+  m.athlete_metric_id AS "athleteMetricId", m.athlete_id AS "athleteId",
+  m.type, m.date, m.value, m.notes, m.source,
+  m.created_at AS "createdAt", m.updated_at AS "updatedAt"
+`;
+
 @Injectable()
 export class MetricService {
   constructor(
@@ -46,7 +55,9 @@ export class MetricService {
   /**
    * TRIMP depends on HR max and resting HR: a change recomputes it. The load
    * of planned sessions also reads threshold HR, VMA and threshold pace: a
-   * change of those recomputes it alone.
+   * change of those recomputes it alone. POWER_TSS is scored against the FTP
+   * valid on each activity's date: setting, changing or removing one
+   * recomputes it (#256).
    */
   private afterChange<T extends Pick<AthleteMetric, 'athleteId' | 'type'>>(
     metric: T,
@@ -58,6 +69,11 @@ export class MetricService {
       this.eventEmitter?.emit(
         HeartRateProfileChangedEvent.SLUG,
         new HeartRateProfileChangedEvent({ athleteId: metric.athleteId }),
+      );
+    } else if (metric.type === MetricType.FTP_CYCLING) {
+      this.eventEmitter?.emit(
+        FtpChangedEvent.SLUG,
+        new FtpChangedEvent({ athleteId: metric.athleteId }),
       );
     } else if (PLANNED_LOAD_METRICS.some((type) => type === metric.type)) {
       this.eventEmitter?.emit(
@@ -361,45 +377,7 @@ export class MetricService {
     athleteId?: Athlete['athleteId'],
     from?: Date,
   ): Promise<AthleteMetric[]> {
-    const ability = await this.abilities.getFor({ user });
-
-    // Determine which athlete's metrics to fetch
-    let targetAthleteId: number;
-
-    if (athleteId) {
-      // Check if user can access this athlete's data
-      const athlete = await this.prisma.athlete.findUnique({
-        where: { athleteId: athleteId },
-      });
-
-      if (!athlete) {
-        throw new NotFoundException('Athlete not found');
-      }
-
-      if (!ability.can('read', subject('Athlete', athlete))) {
-        throw new ForbiddenException('Not allowed to access this athlete');
-      }
-
-      targetAthleteId = athleteId;
-    } else {
-      // Use current user's athlete ID
-      const athlete = await this.prisma.athlete.findFirst({
-        where: {
-          user: {
-            userId: user.userId,
-          },
-        },
-        select: {
-          athleteId: true,
-        },
-      });
-
-      if (!athlete) {
-        throw new NotFoundException('Athlete not found');
-      }
-
-      targetAthleteId = athlete.athleteId;
-    }
+    const targetAthleteId = await this.readMetricAthlete(user, athleteId);
 
     const metrics = await this.prisma.athleteMetric.findMany({
       where: {
@@ -417,6 +395,49 @@ export class MetricService {
     user: AuthUser,
     athleteId?: Athlete['athleteId'],
   ): Promise<Record<MetricType, AthleteMetric>> {
+    const targetAthleteId = await this.readMetricAthlete(user, athleteId);
+
+    // The unique (athlete_id, type, date) index provides one backward index
+    // scan per metric type, including types with no measurements yet.
+    const metrics = await this.prisma.$queryRaw<AthleteMetric[]>`
+      SELECT ${METRIC_COLUMNS}
+      FROM unnest(enum_range(NULL::metric_type)) AS t(type)
+      CROSS JOIN LATERAL (
+        SELECT * FROM athlete_metric
+        WHERE athlete_id = ${targetAthleteId} AND type = t.type
+        ORDER BY date DESC
+        LIMIT 1
+      ) AS m
+      ORDER BY m.date DESC
+    `;
+    return Object.fromEntries(
+      metrics.map((metric) => [metric.type, metric]),
+    ) as Record<MetricType, AthleteMetric>;
+  }
+
+  /** The most recently modified entry of each type, even for historical dates. */
+  async getRecentlyUpdatedMetrics(
+    user: AuthUser,
+    athleteId?: Athlete['athleteId'],
+  ): Promise<AthleteMetric[]> {
+    const targetAthleteId = await this.readMetricAthlete(user, athleteId);
+    return this.prisma.$queryRaw<AthleteMetric[]>`
+      SELECT ${METRIC_COLUMNS}
+      FROM (
+        SELECT DISTINCT ON (type) athlete_metric_id
+        FROM athlete_metric
+        WHERE athlete_id = ${targetAthleteId}
+        ORDER BY type, updated_at DESC, date DESC
+      ) AS selected
+      JOIN athlete_metric AS m USING (athlete_metric_id)
+      ORDER BY m.updated_at DESC, m.date DESC, m.type
+    `;
+  }
+
+  private async readMetricAthlete(
+    user: AuthUser,
+    athleteId?: Athlete['athleteId'],
+  ): Promise<number> {
     const ability = await this.abilities.getFor({ user });
 
     let targetAthleteId: number;
@@ -454,26 +475,7 @@ export class MetricService {
       targetAthleteId = athlete.athleteId;
     }
 
-    const metrics = await this.prisma.athleteMetric.findMany({
-      where: {
-        athleteId: targetAthleteId,
-      },
-      orderBy: {
-        date: 'desc',
-      },
-    });
-
-    const latestByType = metrics.reduce(
-      (acc, metric) => {
-        if (!acc[metric.type]) {
-          acc[metric.type] = metric;
-        }
-        return acc;
-      },
-      {} as Record<MetricType, AthleteMetric>,
-    );
-
-    return latestByType as Record<MetricType, AthleteMetric>;
+    return targetAthleteId;
   }
 
   /**

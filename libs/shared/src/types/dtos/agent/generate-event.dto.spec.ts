@@ -11,8 +11,13 @@ describe('generateEventDtoSchema', () => {
         ...request,
         date: '2026-11-26',
         timeZone: 'Europe/Paris',
+        locale: 'es',
       }),
-    ).toMatchObject({ date: '2026-11-26', timeZone: 'Europe/Paris' });
+    ).toMatchObject({
+      date: '2026-11-26',
+      timeZone: 'Europe/Paris',
+      locale: 'es',
+    });
   });
 
   it('still accepts the ISO instant older clients sent', () => {
@@ -41,5 +46,15 @@ describe('generateEventDtoSchema', () => {
         timeZone: 'Mars/Olympus_Mons',
       }),
     ).toThrow();
+  });
+
+  it('rejects an unsupported output locale', () => {
+    expect(
+      generateEventDtoSchema.safeParse({
+        ...request,
+        date: '2026-11-26',
+        locale: 'xx',
+      }).success,
+    ).toBe(false);
   });
 });

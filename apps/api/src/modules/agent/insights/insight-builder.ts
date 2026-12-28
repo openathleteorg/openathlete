@@ -15,7 +15,6 @@ import {
   RequestAiInsightDto,
 } from '@openathlete/shared';
 
-import { Language } from 'src/common/constants/languages.constant';
 import { ResolvedAiModel } from 'src/modules/ai';
 import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
@@ -87,17 +86,6 @@ export class InsightException extends HttpException {
     super({ statusCode: status, code, message }, status);
   }
 }
-
-export const LANGUAGE_NAMES: Record<Language, string> = {
-  [Language.FR]: 'French',
-  [Language.EN]: 'English',
-  [Language.IT]: 'Italian',
-  [Language.ES]: 'Spanish',
-  [Language.PT_BR]: 'Brazilian Portuguese',
-  [Language.DE]: 'German',
-  [Language.PL]: 'Polish',
-  [Language.NL]: 'Dutch',
-};
 
 /** An athlete the user coaches (not themselves), or a 403/404 */
 export async function coachedAthlete(

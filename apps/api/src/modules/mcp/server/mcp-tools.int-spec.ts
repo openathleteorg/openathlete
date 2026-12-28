@@ -39,6 +39,7 @@ import { EquipmentProcessor } from 'src/modules/core/services/pipeline/processor
 import { RecordService } from 'src/modules/core/services/record.service';
 import { StatisticsService } from 'src/modules/core/services/statistics.service';
 import { TrainingLoadService } from 'src/modules/core/services/training-load.service';
+import { TrainingPlanLibraryService } from 'src/modules/core/services/training-plan-library.service';
 import { TrainingZoneService } from 'src/modules/core/services/training-zone.service';
 import { EventCommentService } from 'src/modules/messages/services/event-comment.service';
 import { MessageThreadService } from 'src/modules/messages/services/message-thread.service';
@@ -120,6 +121,7 @@ describe('MCP tools (PostgreSQL)', () => {
       threads,
       messages,
       { deleteExportsForWorkout: jest.fn() } as never,
+      { getParameters: jest.fn().mockResolvedValue(null) } as never,
       {} as never,
       undefined,
       undefined,
@@ -163,6 +165,7 @@ describe('MCP tools (PostgreSQL)', () => {
       new ConfigService({
         JWT_SECRET_KEY: 'in...32ch',
       }) as unknown as ConfigService<ApiEnvSchemaType, true>,
+      new TrainingPlanLibraryService(prisma, abilities, events),
     );
   });
 
@@ -255,12 +258,18 @@ describe('MCP tools (PostgreSQL)', () => {
           'create_period',
           'update_period',
           'delete_period',
+          'log_injury',
+          'update_injury',
+          'delete_injury',
           'log_metrics',
           'update_training_zone',
           'set_training_zones',
           'apply_zone_model',
           'save_coach_note',
           'send_message',
+          'apply_plan',
+          'shift_plan',
+          'remove_plan',
         ].includes(tool.name),
       );
       // ChatGPT's app review requires every tool to say whether it destroys data
@@ -473,7 +482,20 @@ describe('MCP tools (PostgreSQL)', () => {
           athleteId,
           startDate: new Date(start),
           endDate: new Date(new Date(start).getTime() + 3600_000),
-          activity: { create: { ...base.activity.create, equipmentId } },
+          activity: {
+            create: {
+              ...base.activity.create,
+              equipmentId,
+              // The pivot (event_activity_equipment) is the source of truth
+              // for equipment usage (#336 blocker 1), but this direct Prisma
+              // seed bypasses the service that keeps the legacy column and the
+              // pivot in sync. Seed the pivot row next to the column so
+              // pivot-based readers (list_equipment) still count the ride.
+              ...(equipmentId != null
+                ? { equipmentAssignments: { create: { equipmentId } } }
+                : {}),
+            },
+          },
         },
       });
     }
@@ -1262,6 +1284,70 @@ describe('MCP tools (PostgreSQL)', () => {
     }>(await call('get_capacities', { sport: 'RUNNING' }));
     expect(result.verticalSpeedBySlope).toEqual([]);
     expect(result.heartRateByOutput.unit).toBe('km/h');
+  });
+
+  it('reads the performance block from the records of each window', async () => {
+    const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
+    const best = (distance: number, value: number, date: Date) => ({
+      type: 'SPEED' as const,
+      distance,
+      value,
+      date,
+      athleteId: DELETED_ATHLETE_ID,
+      // The fixture's run
+      eventActivityId: 3501,
+    });
+    await prisma.record.deleteMany();
+    await prisma.record.createMany({
+      data: [
+        best(1000, 220, daysAgo(20)),
+        best(1500, 345, daysAgo(20)),
+        best(3000, 735, daysAgo(20)),
+        best(5000, 1546, daysAgo(30)),
+        // Faster, but older than the 12 months of the predictions
+        best(5000, 1400, daysAgo(500)),
+        best(10000, 3150, daysAgo(500)),
+      ],
+    });
+    const { call } = await connect(athlete);
+    const read = async (args: Record<string, unknown>) =>
+      data<{ performance: Record<string, unknown> }>(
+        await call('get_capacities', args),
+      ).performance;
+
+    const running = await read({ sport: 'RUNNING' });
+    expect(running).toMatchObject({
+      critical: { kind: 'speed', verdict: 'estimate' },
+      predictions: {
+        verdict: 'estimate',
+        anchor: { distanceKm: 5, seconds: 1546, display: '25:46' },
+        races: [
+          { distanceKm: 10, fast: 3179, slow: 3268 },
+          { distanceKm: 21.098 },
+          { distanceKm: 42.195, fastExponent: 1.07, slowExponent: 1.15 },
+        ],
+      },
+      coherence: {
+        verdict: 'estimate',
+        anchor: { distanceKm: 5, seconds: 1400 },
+        records: [{ distanceKm: 10, actual: '5:15' }],
+      },
+    });
+
+    // The period moves the critical fit only
+    const old = await read({
+      sport: 'RUNNING',
+      from: '2020-01-01',
+      to: '2020-12-31',
+    });
+    expect(old.critical).toBeNull();
+    expect(old.predictions).toEqual(running.predictions);
+
+    expect(await read({ sport: 'TRAIL_RUNNING' })).toEqual({
+      critical: null,
+      predictions: null,
+      coherence: null,
+    });
   });
 
   it("keeps a race's place and links, and reads them in the calendar", async () => {
@@ -2335,6 +2421,10 @@ describe('MCP tools (PostgreSQL)', () => {
       expect(tools.map((tool) => tool.name)).not.toContain(
         'get_custom_metrics',
       );
+      // The injury log: the tools write a body part and a pain score
+      expect(tools.map((tool) => tool.name)).not.toContain('log_injury');
+      expect(tools.map((tool) => tool.name)).not.toContain('update_injury');
+      expect(tools.map((tool) => tool.name)).not.toContain('delete_injury');
       for (const tool of tools) {
         expect([tool.name, JSON.stringify(tool)]).not.toEqual([
           tool.name,
@@ -2346,6 +2436,13 @@ describe('MCP tools (PostgreSQL)', () => {
       expect(JSON.stringify(prompts)).not.toMatch(HEALTH_WORDS);
       expect(client.getInstructions()).not.toMatch(HEALTH_WORDS);
 
+      // No includeResolved either: the profile carries no injury to resolve
+      const contextTool = tools.find(
+        (tool) => tool.name === 'get_athlete_context',
+      );
+      expect(JSON.stringify(contextTool?.inputSchema)).not.toContain(
+        'includeResolved',
+      );
       const context = data<{
         injuries?: unknown;
         metrics: { type: string }[];
@@ -2437,6 +2534,116 @@ describe('MCP tools (PostgreSQL)', () => {
         }),
       ]);
     });
+  });
+
+  it('records an injury by hand, closes it and deletes a wrong one', async () => {
+    const { call } = await connect(athlete);
+
+    const logged = data<{
+      injuryId: number;
+      location: string;
+      painScore: number;
+      status: string;
+      reportedOn: string;
+      context: string;
+    }>(await call('log_injury', { location: 'Achilles left', pain: 4 }));
+
+    expect(logged).toMatchObject({
+      location: 'Achilles left',
+      painScore: 4,
+      status: 'STABLE',
+      context: '',
+      // The athlete's local day, as the other tools read dates
+      reportedOn: toZonedDateKey(new Date(), 'Europe/Paris'),
+    });
+    expect(logged.injuryId).toEqual(expect.any(Number));
+    // Pain out of 10 is stored on the 0-1 scale the extracted rows use
+    const stored = await prisma.athleteInjury.findUniqueOrThrow({
+      where: { athleteInjuryId: logged.injuryId },
+    });
+    expect(stored.painScore).toBe(0.4);
+    expect(stored.sourceActivityId).toBeNull();
+
+    // A second report is its own row: the log holds snapshots
+    const again = data<{ injuryId: number; painScore: number }>(
+      await call('log_injury', { location: 'Achilles left', pain: 6 }),
+    );
+    expect(again.injuryId).not.toBe(logged.injuryId);
+    // The fixture already holds one injury, extracted from an activity: the
+    // two new rows are the manual ones, without a source activity
+    expect(
+      await prisma.athleteInjury.count({
+        where: { athleteId: DELETED_ATHLETE_ID, sourceActivityId: null },
+      }),
+    ).toBe(2);
+
+    // The context read carries the id the write tools take
+    const context = data<{
+      injuries: { injuryId: number; painScore: number }[];
+    }>(await call('get_athlete_context'));
+    expect(context.injuries.map((injury) => injury.injuryId)).toContain(
+      logged.injuryId,
+    );
+
+    // Closing it takes it out of the context, unless the history is asked for
+    const closed = data<{ status: string; painScore: number }>(
+      await call('update_injury', {
+        injuryId: logged.injuryId,
+        status: 'RESOLVED',
+      }),
+    );
+    expect(closed).toMatchObject({ status: 'RESOLVED', painScore: 4 });
+
+    const open = data<{ injuries: { injuryId: number }[] }>(
+      await call('get_athlete_context'),
+    );
+    expect(open.injuries.map((injury) => injury.injuryId)).not.toContain(
+      logged.injuryId,
+    );
+    const history = data<{ injuries: { injuryId: number; status: string }[] }>(
+      await call('get_athlete_context', { includeResolved: true }),
+    );
+    expect(history.injuries).toContainEqual(
+      expect.objectContaining({
+        injuryId: logged.injuryId,
+        status: 'RESOLVED',
+      }),
+    );
+
+    data(await call('delete_injury', { injuryId: again.injuryId }));
+    expect(
+      await prisma.athleteInjury.findUnique({
+        where: { athleteInjuryId: again.injuryId },
+      }),
+    ).toBeNull();
+    expect(
+      errorOf(await call('delete_injury', { injuryId: again.injuryId })),
+    ).toMatch(/not found/);
+  });
+
+  it('refuses an injury of an athlete the user does not reach', async () => {
+    const other = await prisma.athleteInjury.create({
+      data: {
+        athleteId: STRANGER_ATHLETE_ID,
+        location: 'Knee',
+        painScore: 0.3,
+        context: '',
+        status: 'STABLE',
+      },
+    });
+    const { call } = await connect(athlete);
+    expect(
+      errorOf(await call('delete_injury', { injuryId: other.athleteInjuryId })),
+    ).toMatch(/not found/);
+    expect(
+      errorOf(
+        await call('log_injury', {
+          athleteId: STRANGER_ATHLETE_ID,
+          location: 'Knee',
+          pain: 3,
+        }),
+      ),
+    ).toMatch(/No access/);
   });
 
   it('lets a coach see their athletes, keep notes and write to them', async () => {
@@ -2724,6 +2931,38 @@ describe('MCP tools (PostgreSQL)', () => {
         }),
       ),
     ).toContain('color');
+  });
+
+  it('reads the training paces with the running records', async () => {
+    const year = new Date().getUTCFullYear();
+    const best = (value: number, date: string) => ({
+      type: 'SPEED' as const,
+      distance: 5000,
+      value,
+      date: new Date(date),
+      athleteId: DELETED_ATHLETE_ID,
+      // The fixture's run
+      eventActivityId: 3501,
+    });
+    const { call } = await connect(athlete);
+    const paces = async (args: Record<string, unknown>) =>
+      data<{ trainingPaces?: Record<string, unknown> }>(
+        await call('get_records', args),
+      ).trainingPaces;
+
+    await prisma.record.deleteMany();
+    await prisma.record.create({ data: best(1017, `${year - 2}-06-01`) });
+    // No best this season: the all-time one, even outside `since`
+    expect(
+      await paces({ sport: 'RUNNING', since: `${year}-01-01` }),
+    ).toMatchObject({ effort: { seconds: 1017 } });
+
+    await prisma.record.create({ data: best(1197, `${year}-01-01T12:00:00Z`) });
+    expect(await paces({ sport: 'RUNNING' })).toMatchObject({
+      vdot: 50,
+      effort: { distanceKm: 5, seconds: 1197, date: `${year}-01-01` },
+    });
+    expect(await paces({ sport: 'CYCLING' })).toBeUndefined();
   });
 
   it('records metrics on their day and refuses the future', async () => {

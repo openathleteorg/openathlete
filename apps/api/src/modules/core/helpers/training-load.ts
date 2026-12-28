@@ -14,6 +14,8 @@ import {
 } from 'src/common/constants/training-formulas.constants';
 import { validTimeZone, zonedClock } from 'src/common/utils/time-zone';
 
+import { MAX_SAMPLE_HOLD } from './record';
+
 /**
  * Training load is bucketed by calendar day: entries are stored at midnight
  * (UTC midnight, as a @db.Date value) and keyed by `YYYY-MM-DD`. The day an
@@ -160,6 +162,150 @@ export function calculateTrimpFromAverage(
   };
 }
 
+/**
+ * Normalized Power smooths power over a 30-second moving average (Coggan). The
+ * window is expressed in seconds so it also holds on streams resampled to a
+ * cadence other than 1 Hz.
+ */
+const NORMALIZED_POWER_WINDOW_SECONDS = 30;
+
+export type TssMethod = 'STREAM';
+
+export interface TssResult {
+  value: number; // Training Stress Score
+  normalizedPower: number; // watts the TSS was derived from
+  ftp: number; // functional threshold power the TSS was scored against
+  intensityFactor: number; // normalizedPower / ftp
+  duration: number; // seconds
+  method: TssMethod;
+}
+
+/**
+ * Normalized Power (NP): the 30-second moving average of power is raised to the
+ * fourth power, averaged over the ride, and the fourth root is taken. It
+ * over-weights high efforts, which is what makes NP a better intensity proxy
+ * than average power. When `time` is supplied the window is trailing and
+ * time-based; otherwise samples are assumed to be ~1 s apart.
+ *
+ * Note: provider power dropouts surface as null/non-finite samples; they are
+ * added to the rolling sum as 0 W rather than skipped, which slightly deflates
+ * NP on dropout-heavy rides. Skipping them would change the window semantics,
+ * so the raw stored value is preserved instead.
+ */
+export function calculateNormalizedPower(
+  watts: number[],
+  time?: number[],
+  windowSeconds: number = NORMALIZED_POWER_WINDOW_SECONDS,
+): number {
+  const sampleCount = watts.length;
+  if (sampleCount === 0) {
+    return 0;
+  }
+
+  let sumOfFourthPowers = 0;
+  let averagedSamples = 0;
+
+  if (time && time.length === sampleCount) {
+    // Trailing, time-based window via a sliding pointer. The window is the
+    // closed interval [t - windowSeconds, t]: a sample exactly windowSeconds
+    // old is still in it, so a 1 Hz stream holds 31 samples across a 30 s
+    // span. The sample-count fallback below holds windowSeconds samples
+    // instead — an approximation of the same average for streams without
+    // timestamps, where "~1 s apart" is an assumption, not a measurement.
+    let windowStart = 0;
+    let windowSum = 0;
+    for (let i = 0; i < sampleCount; i++) {
+      windowSum += watts[i];
+      while (time[i] - time[windowStart] > windowSeconds) {
+        windowSum -= watts[windowStart];
+        windowStart++;
+      }
+      const averaged = windowSum / (i - windowStart + 1);
+      sumOfFourthPowers += averaged ** 4;
+      averagedSamples++;
+    }
+  } else {
+    // Assume ~1 s samples: trailing window of `windowSeconds` samples.
+    const window = Math.min(windowSeconds, sampleCount);
+    let windowSum = 0;
+    for (let i = 0; i < sampleCount; i++) {
+      windowSum += watts[i];
+      if (i >= window) {
+        windowSum -= watts[i - window];
+      }
+      const averaged = windowSum / Math.min(i + 1, window);
+      sumOfFourthPowers += averaged ** 4;
+      averagedSamples++;
+    }
+  }
+
+  if (averagedSamples === 0) {
+    return 0;
+  }
+  return (sumOfFourthPowers / averagedSamples) ** (1 / 4);
+}
+
+/**
+ * Training Stress Score from normalized power, FTP and duration:
+ * TSS = IF² x hours x 100, with IF = NP / FTP. Returns 0 (rather than throwing)
+ * when any input is unusable, so a missing or zero FTP degrades gracefully.
+ */
+export function calculateTss(
+  normalizedPower: number,
+  ftp: number,
+  durationSeconds: number,
+): { value: number; intensityFactor: number } {
+  if (
+    !Number.isFinite(normalizedPower) ||
+    normalizedPower <= 0 ||
+    !Number.isFinite(ftp) ||
+    ftp <= 0 ||
+    !Number.isFinite(durationSeconds) ||
+    durationSeconds <= 0
+  ) {
+    return { value: 0, intensityFactor: 0 };
+  }
+  const intensityFactor = normalizedPower / ftp;
+  const hours = durationSeconds / 3600;
+  return { value: intensityFactor ** 2 * hours * 100, intensityFactor };
+}
+
+/**
+ * TSS integrated over a second-by-second power stream. Mirrors
+ * calculateTrimpFromStream: the power stream is the source of truth, recorded
+ * averages are only a fallback.
+ */
+export function calculateTssFromStream(
+  stream: Pick<ActivityStream, 'watts' | 'time'>,
+  ftp: number,
+): TssResult {
+  const { watts, time } = stream;
+  if (!watts || !time || watts.length === 0) {
+    throw new Error('Power or time data not available');
+  }
+  const normalizedPower = calculateNormalizedPower(watts, time);
+  // A stop is not training time, whether the device leaves the samples of a
+  // pause out or not
+  const duration = time.reduce(
+    (total, at, i) =>
+      i ? total + Math.min(Math.max(0, at - time[i - 1]), MAX_SAMPLE_HOLD) : 0,
+    0,
+  );
+  const { value, intensityFactor } = calculateTss(
+    normalizedPower,
+    ftp,
+    duration,
+  );
+  return {
+    value,
+    normalizedPower,
+    ftp,
+    intensityFactor,
+    duration,
+    method: 'STREAM',
+  };
+}
+
 export interface HeartRateProfile {
   hrMax: number;
   hrRest: number;
@@ -214,7 +360,10 @@ export function getHeartRateProfile(
 
 export type PlannedTrimpEstimationMethod =
   | 'WORKOUT_HR_TARGETS'
-  /** Some step read its heart rate or its duration from a pace */
+  /**
+   * Some step read its heart rate or its duration from a pace, or its
+   * duration from the pace its heart rate brings
+   */
   | 'WORKOUT_PACE_TARGETS'
   | 'DURATION_RPE';
 
@@ -227,8 +376,8 @@ export interface PlannedTrimpEstimate {
  * Minimal persisted workout shape used by the deterministic estimator. A step
  * is supported when it is timed and has a heart rate (HEARTRATE target or
  * HEARTRATE zone) or, in running, a pace (PACE target, share of VMA or of
- * threshold pace, PACE zone); a distance step needs a pace to know how long
- * it lasts. Every top-level step (and every child of a repeat) must be
+ * threshold pace, PACE zone); a distance step needs a pace or, in running, a
+ * heart rate to know how long it lasts. Every top-level step (and every child of a repeat) must be
  * supported; otherwise the workout is considered partial and goes to the AI
  * estimate, or duration/RPE.
  */
@@ -366,13 +515,36 @@ function zoneValueForSport(
   return value;
 }
 
+/**
+ * The heart rate a zone asks for: its middle. The outer zones are usually
+ * open: the zone models start the easiest one at 0 bpm and end the hardest
+ * one at 250, and the default zones run from 0 to 220. Their middle is no
+ * heart rate anyone trains at (71 bpm for an easiest zone of 0-142, over HR
+ * max for the hardest), so a limit beyond resting HR or HR max, open as in
+ * `heartRateToPercentage`, is read as follows:
+ * - a zone open below resting HR is read at its top, the heart rate the
+ *   athlete stays just under. Its middle once capped at resting HR would
+ *   still be far below any easy run, the more so the fitter the athlete;
+ * - a zone open above HR max is capped at HR max, then read at its middle:
+ *   its start alone would understate the hardest zone when it starts low, as
+ *   the default zone 5 does for a fit athlete (164 bpm, under their
+ *   threshold).
+ * A zone open on both sides says nothing of the effort; a zone out of the
+ * athlete's range is refused by the caller.
+ */
 function resolveHeartRateZoneTarget(
   target: PlannedWorkoutTarget,
   zones: PlannedHeartRateZone[],
   sport: string | null | undefined,
+  profile: HeartRateProfile,
 ): number | null {
   const value = zoneValueForSport(target, zones, sport, 'HEARTRATE');
-  return value ? (value.min + value.max) / 2 : null;
+  if (!value) return null;
+  const openBelow = value.min <= profile.hrRest;
+  const openAbove = value.max >= profile.hrMax;
+  if (openBelow && openAbove) return null;
+  if (openBelow) return value.max;
+  return (value.min + Math.min(value.max, profile.hrMax)) / 2;
 }
 
 function resolveHeartRateTargets(
@@ -385,7 +557,7 @@ function resolveHeartRateTargets(
     .map(
       (target) =>
         resolveExplicitHeartRateTarget(target, profile) ??
-        resolveHeartRateZoneTarget(target, zones, sport),
+        resolveHeartRateZoneTarget(target, zones, sport, profile),
     )
     .filter((value): value is number => value != null)
     .filter((value) => value >= profile.hrRest && value <= profile.hrMax);
@@ -466,8 +638,32 @@ function heartRateAtSpeed(
   speed: number,
   profile: HeartRateProfile,
 ): number | null {
-  const reserve = profile.hrMax - profile.hrRest;
-  let anchor: { speed: number; reserveShare: number } | null = null;
+  const anchor = speedAnchor(profile);
+  if (!anchor || !(speed > 0)) return null;
+  const share = Math.min(1, (anchor.reserveShare * speed) / anchor.speed);
+  return profile.hrRest + share * (profile.hrMax - profile.hrRest);
+}
+
+/**
+ * Speed (m/s) of a steady run at `hr`: the line of `heartRateAtSpeed` read
+ * the other way, so that a distance step with a heart rate target gets a
+ * duration. Null without the anchor, and at or below resting HR, where the
+ * line gives no speed.
+ */
+function speedAtHeartRate(
+  hr: number,
+  profile: HeartRateProfile,
+): number | null {
+  const anchor = speedAnchor(profile);
+  if (!anchor || !(hr > profile.hrRest)) return null;
+  const share = (hr - profile.hrRest) / (profile.hrMax - profile.hrRest);
+  return (anchor.speed * share) / anchor.reserveShare;
+}
+
+/** The point the line of `heartRateAtSpeed` goes through, or null */
+function speedAnchor(
+  profile: HeartRateProfile,
+): { speed: number; reserveShare: number } | null {
   if (
     profile.paceThreshold != null &&
     profile.paceThreshold > 0 &&
@@ -475,16 +671,17 @@ function heartRateAtSpeed(
     profile.hrThreshold > profile.hrRest &&
     profile.hrThreshold <= profile.hrMax
   ) {
-    anchor = {
+    return {
       speed: profile.paceThreshold / 3.6,
-      reserveShare: (profile.hrThreshold - profile.hrRest) / reserve,
+      reserveShare:
+        (profile.hrThreshold - profile.hrRest) /
+        (profile.hrMax - profile.hrRest),
     };
-  } else if (profile.vma != null && profile.vma > 0) {
-    anchor = { speed: profile.vma / 3.6, reserveShare: 1 };
   }
-  if (!anchor || !(speed > 0)) return null;
-  const share = Math.min(1, (anchor.reserveShare * speed) / anchor.speed);
-  return profile.hrRest + share * reserve;
+  if (profile.vma != null && profile.vma > 0) {
+    return { speed: profile.vma / 3.6, reserveShare: 1 };
+  }
+  return null;
 }
 
 interface StepIntensity {
@@ -561,9 +758,16 @@ function estimateSteps(
     let seconds: number;
     if (step.durationType === 'TIME') {
       seconds = step.durationValue!;
-    } else if (step.durationType === 'DISTANCE' && intensity.speed != null) {
-      // Metres over m/s: how long the athlete runs it at the asked pace
-      seconds = step.durationValue! / intensity.speed;
+    } else if (step.durationType === 'DISTANCE') {
+      // Metres over m/s: how long the athlete runs it at the asked pace, or
+      // without one at the pace the line gives for its heart rate
+      const speed =
+        intensity.speed ??
+        (sport && PACE_LOAD_SPORTS.has(sport)
+          ? speedAtHeartRate(intensity.hr, profile)
+          : null);
+      if (speed == null) return null;
+      seconds = step.durationValue! / speed;
       fromPace = true;
     } else {
       return null;
@@ -584,9 +788,10 @@ function estimateSteps(
 /**
  * Deterministic planned-session TRIMP. HR-targeted steps are summed per
  * segment because the Banister intensity term is nonlinear; pace-targeted
- * steps first get the heart rate their pace brings (`heartRateAtSpeed`). A
- * structured workout must be completely understood before it wins over the
- * AI estimate and duration/RPE.
+ * steps first get the heart rate their pace brings (`heartRateAtSpeed`), and
+ * distance steps with only a heart rate the pace it brings
+ * (`speedAtHeartRate`). A structured workout must be completely understood
+ * before it wins over the AI estimate and duration/RPE.
  */
 export function estimatePlannedSessionTrimp(
   input: PlannedTrimpEstimationInput,

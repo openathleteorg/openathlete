@@ -67,6 +67,7 @@ const INTERVALS = [
 describe('MigrationImporterService (PostgreSQL)', () => {
   let prisma: PrismaService;
   let importer: MigrationImporterService;
+  let emitter: { emit: jest.Mock };
 
   beforeAll(async () => {
     prisma = new PrismaService({ datasourceUrl: databaseUrl });
@@ -78,6 +79,7 @@ describe('MigrationImporterService (PostgreSQL)', () => {
       {} as never,
       {} as never,
       { deleteExportsForWorkout: jest.fn() } as never,
+      { getParameters: jest.fn().mockResolvedValue(null) } as never,
       {} as never,
     );
     const recordings = new ManualFitImportService(
@@ -85,7 +87,13 @@ describe('MigrationImporterService (PostgreSQL)', () => {
       { addActivityProcessingJob: jest.fn() } as never,
       new ActivityDuplicateService(prisma, events),
     );
-    importer = new MigrationImporterService(prisma, events, recordings);
+    emitter = { emit: jest.fn() };
+    importer = new MigrationImporterService(
+      prisma,
+      events,
+      recordings,
+      emitter as never,
+    );
   });
 
   afterAll(async () => {
@@ -242,6 +250,12 @@ describe('MigrationImporterService (PostgreSQL)', () => {
       activities: 0,
     });
     expect(report.failed).toEqual([]);
+    // The sessions were created before the thresholds: their load is
+    // estimated again
+    expect(emitter.emit).toHaveBeenCalledWith(
+      'athlete.planned-load-inputs-changed',
+      expect.objectContaining({ payload: { athleteId } }),
+    );
 
     // Sessions: in the athlete's calendar, at local noon or their own time
     const sessions = await prisma.event.findMany({
@@ -368,6 +382,34 @@ describe('MigrationImporterService (PostgreSQL)', () => {
       (await prisma.eventTemplateFolder.findMany()).map((f) => f.name),
     ).toEqual(['Bike']);
     expect(await prisma.eventTemplate.count()).toBe(1);
+  });
+
+  it('asks for the power load again when an import brings or removes an FTP', async () => {
+    const { user, athleteId } = await coachAndAthlete();
+    const target = await newImport({
+      source: MigrationSource.FILES,
+      user,
+      athleteId,
+    });
+    const ftpEvents = () =>
+      emitter.emit.mock.calls.filter(
+        ([slug]) => slug === 'athlete.ftp-changed',
+      );
+
+    await importer.import(target, bundle());
+    expect(ftpEvents()).toHaveLength(0);
+
+    await importer.import(target, {
+      ...emptyBundle(),
+      metrics: [
+        { type: MetricType.FTP_CYCLING, date: '2026-11-30', value: 250 },
+      ],
+    });
+    expect(ftpEvents()).toHaveLength(1);
+
+    await importer.undo(target.migrationImportId);
+    expect(ftpEvents()).toHaveLength(2);
+    expect(ftpEvents()[1][1]).toMatchObject({ payload: { athleteId } });
   });
 
   it('imports a library alone, without an athlete', async () => {
