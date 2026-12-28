@@ -62,9 +62,20 @@ export function concept2Activity(
   result: Concept2Result,
   athleteTimeZone: string | null,
 ): ImportedActivity {
+  const duration = Math.round(result.time / 10);
+  const elapsed = Math.round((result.time + (result.rest_time ?? 0)) / 10);
   const [day, clock = '00:00:00'] = result.date.replace('T', ' ').split(' ');
   let endDate: Date;
-  if (result.date_utc) {
+  if (clock === '00:00:00') {
+    // Entered by hand with a day only: counting back from midnight would put
+    // it on the day before. It starts at noon, as sessions without a time do
+    const noon = zonedInstant(
+      day,
+      '12:00',
+      validTimeZone(result.timezone ?? athleteTimeZone),
+    );
+    endDate = new Date(noon.getTime() + elapsed * 1000);
+  } else if (result.date_utc) {
     endDate = new Date(`${result.date_utc.replace(' ', 'T')}Z`);
   } else {
     endDate = zonedInstant(
@@ -77,8 +88,6 @@ export function concept2Activity(
   if (!Number.isFinite(endDate.getTime())) {
     throw new Error(`Invalid Concept2 date for result ${result.id}`);
   }
-  const duration = Math.round(result.time / 10);
-  const elapsed = Math.round((result.time + (result.rest_time ?? 0)) / 10);
   return {
     externalId: `concept2-${result.id}`,
     name: `Concept2 ${result.type}`,

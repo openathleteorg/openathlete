@@ -160,11 +160,6 @@ for (const importHistory of [true, false]) {
     if (importHistory) await expect.poll(() => importRequests).toBe(1);
     else expect(importRequests).toBe(0);
     await expect(
-      page.getByText(
-        'Connected; automatic sync requires a configured Concept2 webhook.',
-      ),
-    ).toBeVisible();
-    await expect(
       page.getByRole('button', { name: /Concept2 Sync options/ }),
     ).toBeVisible();
     await page.getByRole('button', { name: /Concept2 Sync options/ }).click();

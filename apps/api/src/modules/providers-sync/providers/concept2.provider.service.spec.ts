@@ -6,6 +6,9 @@ import { Concept2ProviderService } from './concept2.provider.service';
 
 jest.mock('axios');
 jest.mock('@garmin/fitsdk', () => ({}));
+jest.mock('node:timers/promises', () => ({
+  setTimeout: jest.fn().mockResolvedValue(undefined),
+}));
 const http = jest.mocked(axios);
 
 function setup() {
@@ -33,7 +36,10 @@ function setup() {
       create: jest.fn(({ data }) => ({ providerAccountId: 7, ...data })),
       update: jest.fn(({ data }) => ({ ...data })),
     },
-    eventActivity: { findUnique: jest.fn().mockResolvedValue(null) },
+    eventActivity: {
+      findUnique: jest.fn().mockResolvedValue(null),
+      update: jest.fn(({ data }) => ({ eventActivityId: 12, ...data })),
+    },
     $transaction: jest.fn(),
   };
   const queue = {
@@ -432,6 +438,74 @@ describe('Concept2ProviderService', () => {
       }),
     });
     expect(parser.parseByFileType).not.toHaveBeenCalled();
+  });
+
+  describe('when the file cannot be had', () => {
+    const account = {
+      athleteId: 8,
+      status: 'active',
+      accessToken: 'access',
+      expiresAt: new Date('2030-01-01'),
+    } as never;
+    const activity = {
+      externalId: 'concept2-4',
+      name: 'Concept2 rower',
+      startDate: new Date('2026-12-24T11:40:00Z'),
+      endDate: new Date('2026-12-24T12:00:00Z'),
+      sport: 'ROWING',
+      duration: 1200,
+      raw: {
+        id: 4,
+        date: '2026-12-24 12:00:00',
+        type: 'rower',
+        distance: 5000,
+        time: 12000,
+      },
+    };
+
+    it('tries again, then saves the summary', async () => {
+      const { service, prisma } = setup();
+      const tx = {
+        event: { create: jest.fn().mockResolvedValue({ eventId: 11 }) },
+        eventActivity: {
+          create: jest.fn().mockResolvedValue({ eventActivityId: 12 }),
+        },
+      };
+      prisma.$transaction.mockImplementation(async (fn) => fn(tx));
+      http.isAxiosError.mockReturnValue(true);
+      http.get.mockReset();
+      http.get.mockRejectedValue({ response: { status: 503 } });
+
+      await expect(
+        service.importActivity(account, activity),
+      ).resolves.toMatchObject({ created: true });
+      expect(http.get).toHaveBeenCalledTimes(3);
+    });
+
+    it('adds the recording to a summary saved without it', async () => {
+      const { service, prisma, parser } = setup();
+      prisma.eventActivity.findUnique.mockResolvedValue({
+        eventActivityId: 12,
+        stream: null,
+      });
+      http.get.mockReset();
+      http.get.mockResolvedValueOnce({ data: new ArrayBuffer(4) });
+      parser.parseByFileType.mockResolvedValueOnce({
+        stream: { time: [0, 1], watts: [100, 120] },
+        fit: { sessions: [{ avgPower: 110 }] },
+      });
+
+      await expect(
+        service.importActivity(account, activity),
+      ).resolves.toMatchObject({ created: false });
+      expect(prisma.eventActivity.update).toHaveBeenCalledWith({
+        where: { eventActivityId: 12 },
+        data: expect.objectContaining({
+          averageWatts: 110,
+          stream: expect.any(Object),
+        }),
+      });
+    });
   });
 
   it('stores the FIT stream and its power and cadence summary', async () => {

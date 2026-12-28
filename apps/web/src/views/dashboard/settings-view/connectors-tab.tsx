@@ -395,9 +395,7 @@ export function ConnectorsTab() {
                   description={
                     <span className="flex items-center gap-1.5 text-green-600 dark:text-green-400">
                       <CheckCircle2 className="size-3.5 shrink-0" />
-                      {provider === 'CONCEPT2'
-                        ? m.concept2_webhook_required()
-                        : m.connected_and_syncing()}
+                      {m.connected_and_syncing()}
                     </span>
                   }
                 >
@@ -500,7 +498,7 @@ export function ConnectorsTab() {
                       description={
                         <>
                           {provider === 'CONCEPT2'
-                            ? m.concept2_webhook_required()
+                            ? m.concept2_import_choice_description()
                             : m.full_import_description({
                                 provider: connectorProviderLabelMap[provider],
                               })}

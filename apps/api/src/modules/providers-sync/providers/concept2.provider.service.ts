@@ -1,4 +1,5 @@
 import axios, { isAxiosError } from 'axios';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { z } from 'zod';
 
 import {
@@ -19,6 +20,7 @@ import {
 } from '@openathlete/database';
 import { ApiEnvSchemaType } from '@openathlete/shared';
 
+import { streamUpdate } from '../../core/helpers/activity-corrections';
 import { ActivityFileParserService } from '../../core/helpers/activity-file-parser.service';
 import { compressActivityStream } from '../../core/helpers/activity-stream';
 import { fitRecordingFields } from '../../core/helpers/fit-recording-fields';
@@ -48,12 +50,15 @@ import {
 import { providerRedirectUri } from '../base/provider-urls';
 import { matchesWebhookSecret } from '../base/webhook-secret';
 import {
+  type Concept2Result,
   concept2Activity,
   concept2ResultSchema,
 } from '../mapping/concept2.mapper';
 
 const SCOPES = 'user:read,results:read';
 const EXPIRY_MARGIN_MS = 5 * 60 * 1000;
+/** A failed file is asked for again after these waits */
+const FILE_RETRY_DELAYS_MS = [2_000, 10_000];
 const concept2IdSchema = z.union([
   z.number().int().positive().safe(),
   z.string().regex(/^[1-9]\d{0,19}$/),
@@ -394,30 +399,14 @@ export class Concept2ProviderService extends BaseProviderService {
     const existing = await this.prisma.eventActivity.findUnique({
       where: { externalId: activity.externalId },
     });
-    if (existing) return { activity: existing, created: false };
+    if (existing && Object.keys((existing.stream as object) ?? {}).length) {
+      return { activity: existing, created: false };
+    }
 
     const result = concept2ResultSchema.parse(activity.raw);
-    const accessToken = await this.getValidAccessToken(account);
-    let parsed: Awaited<
-      ReturnType<ActivityFileParserService['parseByFileType']>
-    > | null = null;
-    try {
-      const { data } = await axios.get<ArrayBuffer>(
-        `https://log.concept2.com/api/users/me/results/${encodeURIComponent(String(result.id))}/export/fit`,
-        {
-          headers: { Authorization: `Bearer ${accessToken}` },
-          responseType: 'arraybuffer',
-          timeout: 60000,
-        },
-      );
-      parsed = await this.activityFileParserService.parseByFileType(
-        data,
-        'FIT',
-      );
-    } catch (error) {
-      if (!isAxiosError(error) || error.response?.status !== 404) throw error;
-      this.logger.warn(`No Concept2 FIT file for result ${result.id}`);
-    }
+    // The summary is saved whatever happens to the file: an activity without
+    // its recording asks for it again at its next import
+    const parsed = await this.fetchRecording(account, result.id);
 
     const session = parsed?.fit?.sessions[0];
     const metric = (key: string) => {
@@ -427,6 +416,28 @@ export class Concept2ProviderService extends BaseProviderService {
         : null;
     };
     const work = metric('totalWork');
+    const measured = {
+      averageCadence: roundCadence(metric('avgCadence')) ?? null,
+      averageWatts: roundPower(metric('avgPower')) ?? null,
+      maxWatts: roundPower(metric('maxPower')) ?? null,
+      kilojoules: work === null ? null : roundEnergy(work / 1000),
+    };
+    if (existing) {
+      if (!parsed) return { activity: existing, created: false };
+      const updated = await this.prisma.eventActivity.update({
+        where: { eventActivityId: existing.eventActivityId },
+        data: {
+          ...measured,
+          ...(await streamUpdate(
+            this.prisma,
+            existing.eventActivityId,
+            compressActivityStream(parsed.stream),
+          )),
+          ...fitRecordingFields(parsed, existing.deviceName),
+        },
+      });
+      return { activity: updated, created: false };
+    }
     try {
       const saved = await this.prisma.$transaction(async (tx) => {
         const event = await tx.event.create({
@@ -461,10 +472,7 @@ export class Concept2ProviderService extends BaseProviderService {
               roundHeartrate(
                 result.heart_rate?.max || metric('maxHeartRate'),
               ) ?? null,
-            averageCadence: roundCadence(metric('avgCadence')) ?? null,
-            averageWatts: roundPower(metric('avgPower')) ?? null,
-            maxWatts: roundPower(metric('maxPower')) ?? null,
-            kilojoules: work === null ? null : roundEnergy(work / 1000),
+            ...measured,
             ...(parsed && {
               stream: compressActivityStream(parsed.stream) as object,
               ...fitRecordingFields(parsed),
@@ -484,6 +492,45 @@ export class Concept2ProviderService extends BaseProviderService {
         if (winner) return { activity: winner, created: false };
       }
       throw error;
+    }
+  }
+
+  /**
+   * The FIT file of a result, null when there is none (404: a result entered
+   * by hand) or when it still fails after two more tries.
+   */
+  private async fetchRecording(
+    account: ProviderAccount,
+    resultId: Concept2Result['id'],
+  ) {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const accessToken = await this.getValidAccessToken(account);
+        const { data } = await axios.get<ArrayBuffer>(
+          `https://log.concept2.com/api/users/me/results/${encodeURIComponent(String(resultId))}/export/fit`,
+          {
+            headers: { Authorization: `Bearer ${accessToken}` },
+            responseType: 'arraybuffer',
+            timeout: 60000,
+          },
+        );
+        return await this.activityFileParserService.parseByFileType(
+          data,
+          'FIT',
+        );
+      } catch (error) {
+        const status = isAxiosError(error) ? error.response?.status : undefined;
+        const passing =
+          isAxiosError(error) && (!status || status === 429 || status >= 500);
+        if (passing && attempt < FILE_RETRY_DELAYS_MS.length) {
+          await sleep(FILE_RETRY_DELAYS_MS[attempt]);
+          continue;
+        }
+        this.logger.warn(
+          `Concept2 result ${resultId} has no recording: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        return null;
+      }
     }
   }
 }

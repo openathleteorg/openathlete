@@ -19,6 +19,24 @@ describe('Concept2 result mapping', () => {
     });
   });
 
+  it.each(['2026-12-24', '2026-12-24 00:00:00'])(
+    'keeps a result entered without a time on its own day: %s',
+    (date) => {
+      const result = concept2ResultSchema.parse({
+        id: 15,
+        date,
+        date_utc: date.length > 10 ? '2026-12-23 23:00:00' : null,
+        type: 'rower',
+        distance: 5000,
+        time: 12000,
+      });
+      expect(concept2Activity(result, 'Europe/Berlin')).toMatchObject({
+        startDate: new Date('2026-12-24T11:00:00Z'),
+        endDate: new Date('2026-12-24T11:20:00Z'),
+      });
+    },
+  );
+
   it('uses Concept2 UTC dates in preference to the athlete timezone', () => {
     const result = concept2ResultSchema.parse({
       id: 13,

@@ -220,7 +220,8 @@ describe('ActivityImportProcessor sport filter (PostgreSQL)', () => {
       ).toEqual([
         { provider: 'CONCEPT2', sport: SportType.NORDIC_SKI, distance: 3000 },
       ]);
-      expect(request).toHaveBeenCalledTimes(1);
+      // The file is asked for again: it may exist by the next import
+      expect(request).toHaveBeenCalledTimes(2);
     } finally {
       request.mockRestore();
     }

@@ -108,6 +108,7 @@ const providerNames: Record<string, string> = {
   POLAR: 'Polar',
   SUUNTO: 'Suunto',
   COROS: 'COROS',
+  CONCEPT2: 'Concept2',
 };
 
 export function providerName(provider: string) {

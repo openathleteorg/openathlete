@@ -164,11 +164,9 @@ export function ConnectorsList({
                           {connectorProviderLabelMap[provider]}
                         </CardTitle>
                         <CardDescription>
-                          {provider === 'CONCEPT2' && connected
-                            ? m.concept2_webhook_required()
-                            : connected
-                              ? m.connected_and_syncing()
-                              : m.not_connected()}
+                          {connected
+                            ? m.connected_and_syncing()
+                            : m.not_connected()}
                         </CardDescription>
                       </div>
                     </div>
