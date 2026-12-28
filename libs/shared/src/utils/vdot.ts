@@ -1,4 +1,5 @@
-import { BestRecordDto, RECORD_TYPE } from '@openathlete/shared';
+import type { BestRecordDto } from '../types/dtos/core/records.dto';
+import { RECORD_TYPE } from '../types/misc/core/record-type.enum';
 
 // Daniels and Gilbert's formulas hold from about 1500 m to the marathon:
 // shorter efforts are anaerobic, longer ones depend on fuelling

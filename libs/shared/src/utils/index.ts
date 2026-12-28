@@ -5,6 +5,7 @@ export * from './geoposition';
 export * from './date';
 export * from './metric-unit.map';
 export * from './ftp-model';
+export * from './vdot';
 export * from './cycling-analysis';
 export * from './running-economy';
 export * from './training-check';
