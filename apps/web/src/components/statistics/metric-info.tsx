@@ -116,6 +116,11 @@ const COPY: Record<
     limits: m.metric_strain_limits,
   },
   gap: { name: m.gap, what: m.metric_gap_what, limits: m.metric_gap_limits },
+  wbal: {
+    name: m.wbal,
+    what: m.metric_wbal_what,
+    limits: m.metric_wbal_limits,
+  },
 };
 
 interface P {

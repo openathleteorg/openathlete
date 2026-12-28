@@ -43,6 +43,7 @@ describe('club sessions (PostgreSQL)', () => {
       {} as never,
       {} as never,
       { deleteExportsForWorkout: jest.fn() } as never,
+      { getParameters: jest.fn().mockResolvedValue(null) } as never,
       {} as never,
     );
     sessions = new ClubSessionService(

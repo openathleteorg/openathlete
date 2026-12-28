@@ -30,4 +30,5 @@ export const ACTIVITY_STREAM_KEYS = [
   'respiration',
   'stanceTime',
   'dfaAlpha1',
+  'wbal',
 ];

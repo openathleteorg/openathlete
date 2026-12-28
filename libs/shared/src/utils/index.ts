@@ -75,6 +75,7 @@ export * from './strength';
 export * from './questionnaire';
 export * from './critical-model';
 export * from './race-prediction';
+export * from './wbal-model';
 export * from './capacity-profile';
 export * from './browser-noise';
 export * from './monitoring';

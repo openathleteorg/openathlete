@@ -39,6 +39,7 @@ describe('EventService.getMyEvents range (PostgreSQL)', () => {
       {} as never,
       {} as never,
       {} as never,
+      { getParameters: jest.fn().mockResolvedValue(null) } as never,
       {} as never,
     );
   });
