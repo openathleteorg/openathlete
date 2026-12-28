@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { TRAINING_ZONE_TYPE } from '@openathlete/shared';
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
+import { PowerEstimationCard } from './power-estimation-card';
 import { TrainingZoneList } from './training-zone-list';
 
 interface TrainingZoneEditorProps {
@@ -27,6 +28,7 @@ export function TrainingZoneEditor({
           <h2 className="text-2xl font-bold">{m.training_zones()}</h2>
         </div>
       )}
+      <PowerEstimationCard athleteId={athleteId} />
       <Tabs
         value={selectedType}
         onValueChange={(value) => setSelectedType(value as TRAINING_ZONE_TYPE)}
