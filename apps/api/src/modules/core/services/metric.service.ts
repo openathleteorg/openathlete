@@ -70,10 +70,7 @@ export class MetricService {
         HeartRateProfileChangedEvent.SLUG,
         new HeartRateProfileChangedEvent({ athleteId: metric.athleteId }),
       );
-    } else if (
-      metric.type === MetricType.FTP_CYCLING ||
-      metric.type === MetricType.FTP_RUNNING
-    ) {
+    } else if (metric.type === MetricType.FTP_CYCLING) {
       this.eventEmitter?.emit(
         FtpChangedEvent.SLUG,
         new FtpChangedEvent({ athleteId: metric.athleteId }),
@@ -433,7 +430,7 @@ export class MetricService {
         ORDER BY type, updated_at DESC, date DESC
       ) AS selected
       JOIN athlete_metric AS m USING (athlete_metric_id)
-      ORDER BY m.updated_at DESC, m.type, m.date DESC
+      ORDER BY m.updated_at DESC, m.date DESC, m.type
     `;
   }
 

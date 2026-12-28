@@ -14,6 +14,8 @@ import {
 } from 'src/common/constants/training-formulas.constants';
 import { validTimeZone, zonedClock } from 'src/common/utils/time-zone';
 
+import { MAX_SAMPLE_HOLD } from './record';
+
 /**
  * Training load is bucketed by calendar day: entries are stored at midnight
  * (UTC midnight, as a @db.Date value) and keyed by `YYYY-MM-DD`. The day an
@@ -282,7 +284,13 @@ export function calculateTssFromStream(
     throw new Error('Power or time data not available');
   }
   const normalizedPower = calculateNormalizedPower(watts, time);
-  const duration = time[time.length - 1] ?? 0;
+  // A stop is not training time, whether the device leaves the samples of a
+  // pause out or not
+  const duration = time.reduce(
+    (total, at, i) =>
+      i ? total + Math.min(Math.max(0, at - time[i - 1]), MAX_SAMPLE_HOLD) : 0,
+    0,
+  );
   const { value, intensityFactor } = calculateTss(
     normalizedPower,
     ftp,

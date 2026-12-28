@@ -384,6 +384,34 @@ describe('MigrationImporterService (PostgreSQL)', () => {
     expect(await prisma.eventTemplate.count()).toBe(1);
   });
 
+  it('asks for the power load again when an import brings or removes an FTP', async () => {
+    const { user, athleteId } = await coachAndAthlete();
+    const target = await newImport({
+      source: MigrationSource.FILES,
+      user,
+      athleteId,
+    });
+    const ftpEvents = () =>
+      emitter.emit.mock.calls.filter(
+        ([slug]) => slug === 'athlete.ftp-changed',
+      );
+
+    await importer.import(target, bundle());
+    expect(ftpEvents()).toHaveLength(0);
+
+    await importer.import(target, {
+      ...emptyBundle(),
+      metrics: [
+        { type: MetricType.FTP_CYCLING, date: '2026-11-30', value: 250 },
+      ],
+    });
+    expect(ftpEvents()).toHaveLength(1);
+
+    await importer.undo(target.migrationImportId);
+    expect(ftpEvents()).toHaveLength(2);
+    expect(ftpEvents()[1][1]).toMatchObject({ payload: { athleteId } });
+  });
+
   it('imports a library alone, without an athlete', async () => {
     const { user } = await coachAndAthlete();
     const target = await newImport({

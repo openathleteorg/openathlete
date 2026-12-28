@@ -1006,39 +1006,24 @@ export class TrainingLoadService {
   }
 
   /**
-   * Functional threshold power used to score POWER_TSS, read from the latest
-   * FTP metric of the activity's sport **valid on the activity's own date**
-   * (design #256: per-athlete method stored server-side, FTP versioned by
-   * date, and a recompute when it changes). The sport→metric bucketing reuses
-   * the canonical FTP_MODEL_SPORTS mapping: running sports use FTP_RUNNING and
-   * cycling/graded-road/mountain/virtual-ride use FTP_CYCLING. Sports outside
-   * those buckets (e-bikes, handcycles, swims, …) have no FTP model — their
-   * watts are either motor-assisted or unmodelled — so this returns null and
-   * POWER_TSS is skipped rather than scored against the wrong FTP. Null also
-   * when the athlete has not set an FTP for the relevant bucket, or when every
-   * FTP metric is dated after the activity: activities done before the first
-   * FTP change must not be scored against a value that did not exist yet.
+   * The FTP used to score POWER_TSS: the latest one **valid on the activity's
+   * own date**, never one that did not exist yet (#256). Cycling only: running
+   * power depends on the device that estimates it, so a run keeps its heart
+   * rate load, as do sports without an FTP model (e-bikes, handcycles, swims).
+   * Null when there is none: POWER_TSS is then skipped.
    */
   async getFtp(
     athleteId: number,
     sport: SportType,
     activityDate: Date,
   ): Promise<number | null> {
-    const runningSports: readonly string[] = FTP_MODEL_SPORTS.running;
     const cyclingSports: readonly string[] = FTP_MODEL_SPORTS.cycling;
-    const metricType = runningSports.includes(sport)
-      ? MetricType.FTP_RUNNING
-      : cyclingSports.includes(sport)
-        ? MetricType.FTP_CYCLING
-        : null;
-    if (!metricType) {
-      return null;
-    }
+    if (!cyclingSports.includes(sport)) return null;
 
     const metric = await this.prisma.athleteMetric.findFirst({
       where: {
         athleteId,
-        type: metricType,
+        type: MetricType.FTP_CYCLING,
         date: { lte: activityDate },
       },
       orderBy: { date: 'desc' },

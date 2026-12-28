@@ -506,7 +506,6 @@ describe('TrainingLoadService POWER_TSS', () => {
     averageWatts = null,
     movingTime = 3600,
     hasFtp = true,
-    expectedMetricType = MetricType.FTP_CYCLING,
     activityStartDate = '2026-12-01T08:00:00Z',
     ftpMetricDate = '2026-06-01T00:00:00Z',
     timeZone,
@@ -517,8 +516,6 @@ describe('TrainingLoadService POWER_TSS', () => {
     averageWatts?: number | null;
     movingTime?: number;
     hasFtp?: boolean;
-    /** The FTP metric type getFtp is expected to query for this sport. */
-    expectedMetricType?: string;
     /** When the activity actually happened. */
     activityStartDate?: string;
     /** When the athlete's stored FTP metric applies from. */
@@ -575,7 +572,7 @@ describe('TrainingLoadService POWER_TSS', () => {
             where: { type: string; date?: { lte: Date } };
           }) =>
             hasFtp &&
-            where.type === expectedMetricType &&
+            where.type === MetricType.FTP_CYCLING &&
             (!where.date?.lte || where.date.lte >= metricDate)
               ? { value: FTP }
               : null,
@@ -654,31 +651,16 @@ describe('TrainingLoadService POWER_TSS', () => {
     });
   });
 
-  it('maps virtual running to FTP_RUNNING, not FTP_CYCLING', async () => {
-    const seconds = 3601; // constant 200 W: passes the measured-power gate so the FTP lookup is exercised
-    const { prisma, service } = setupPower({
-      sport: 'VIRTUAL_RUN',
-      expectedMetricType: MetricType.FTP_RUNNING,
-      stream: {
-        time: Array.from({ length: seconds }, (_, i) => i),
-        watts: new Array(seconds).fill(200),
-      },
-    });
-    await service.calculateActivityLoad(athlete, 50, 'POWER_TSS');
-    expect(prisma.athleteMetric.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({ type: MetricType.FTP_RUNNING }),
-      }),
-    );
-  });
-
-  it('does not score sports outside the FTP model (e-bike)', async () => {
-    const { prisma, service } = setupPower({ sport: 'E_BIKE_RIDE' });
-    await expect(
-      service.calculateActivityLoad(athlete, 50, 'POWER_TSS'),
-    ).rejects.toThrow('An FTP metric is required');
-    expect(prisma.athleteMetric.findFirst).not.toHaveBeenCalled();
-  });
+  it.each(['E_BIKE_RIDE', 'RUNNING', 'VIRTUAL_RUN'])(
+    'does not score %s: cycling only',
+    async (sport) => {
+      const { prisma, service } = setupPower({ sport });
+      await expect(
+        service.calculateActivityLoad(athlete, 50, 'POWER_TSS'),
+      ).rejects.toThrow('An FTP metric is required');
+      expect(prisma.athleteMetric.findFirst).not.toHaveBeenCalled();
+    },
+  );
 
   it('reads FTP metrics up to the activity local day (lookback window)', async () => {
     const seconds = 3601; // constant 200 W → NP 200, same expected TSS as the former weighted-average path

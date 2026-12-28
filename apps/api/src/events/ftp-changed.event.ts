@@ -3,7 +3,7 @@ type FtpChangedPayload = {
 };
 
 /**
- * An athlete's cycling or running FTP was set, changed or removed: POWER_TSS
+ * An athlete's cycling FTP was set, changed or removed: POWER_TSS
  * is scored against the FTP valid on each activity's date, so every entry is
  * computed again. Mirrors HeartRateProfileChangedEvent on the power side.
  */

@@ -64,35 +64,33 @@ describe('MetricService and the heart rate profile', () => {
     },
   );
 
-  it.each(['FTP_CYCLING', 'FTP_RUNNING'])(
-    'asks for the POWER_TSS again when an %s is set, changed or removed',
-    async (type) => {
-      const { prisma, events, service } = setup(type);
-      prisma.athleteMetric.findUnique.mockResolvedValueOnce(null);
-      await service.createMetric(user, {
-        type,
-        date: new Date('2026-11-14T00:00:00Z'),
-        value: 250,
-      } as never);
-      prisma.athleteMetric.findUnique.mockResolvedValue(metric(type));
-      await service.updateMetric(user, 7, { value: 252 } as never);
-      await service.deleteMetric(user, 7);
+  it('asks for the POWER_TSS again when the cycling FTP is set, changed or removed', async () => {
+    const type = 'FTP_CYCLING';
+    const { prisma, events, service } = setup(type);
+    prisma.athleteMetric.findUnique.mockResolvedValueOnce(null);
+    await service.createMetric(user, {
+      type,
+      date: new Date('2026-11-14T00:00:00Z'),
+      value: 250,
+    } as never);
+    prisma.athleteMetric.findUnique.mockResolvedValue(metric(type));
+    await service.updateMetric(user, 7, { value: 252 } as never);
+    await service.deleteMetric(user, 7);
 
-      const ftpEvents = events.emit.mock.calls.filter(
-        ([slug]) => slug === FtpChangedEvent.SLUG,
-      );
-      expect(ftpEvents).toHaveLength(3);
-      expect(ftpEvents[0][1]).toEqual(new FtpChangedEvent({ athleteId: 42 }));
-      // an FTP change must not queue a TRIMP or planned-load recalculation
-      expect(
-        events.emit.mock.calls.filter(
-          ([slug]) =>
-            slug === HeartRateProfileChangedEvent.SLUG ||
-            slug === PlannedLoadInputsChangedEvent.SLUG,
-        ),
-      ).toHaveLength(0);
-    },
-  );
+    const ftpEvents = events.emit.mock.calls.filter(
+      ([slug]) => slug === FtpChangedEvent.SLUG,
+    );
+    expect(ftpEvents).toHaveLength(3);
+    expect(ftpEvents[0][1]).toEqual(new FtpChangedEvent({ athleteId: 42 }));
+    // an FTP change must not queue a TRIMP or planned-load recalculation
+    expect(
+      events.emit.mock.calls.filter(
+        ([slug]) =>
+          slug === HeartRateProfileChangedEvent.SLUG ||
+          slug === PlannedLoadInputsChangedEvent.SLUG,
+      ),
+    ).toHaveLength(0);
+  });
 
   it.each(['HR_THRESHOLD', 'VMA', 'PACE_THRESHOLD'])(
     'asks for the planned loads alone when %s changes',

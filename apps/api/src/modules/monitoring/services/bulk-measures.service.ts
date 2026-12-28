@@ -375,9 +375,7 @@ export class BulkMeasuresService {
   private ftpChanged(cells: { athleteId: number; key: string }[]) {
     const athletes = new Set(
       cells
-        .filter(
-          (cell) => cell.key === 'FTP_CYCLING' || cell.key === 'FTP_RUNNING',
-        )
+        .filter((cell) => cell.key === 'FTP_CYCLING')
         .map((cell) => cell.athleteId),
     );
     for (const athleteId of athletes) {

@@ -77,7 +77,7 @@ const ALTITUDE_JUMP_SECONDS = 5;
 
 // A sample stands for the time until the next one, but no longer than this:
 // a longer gap is a pause or a dropout, counted as zero
-const MAX_SAMPLE_HOLD = 15;
+export const MAX_SAMPLE_HOLD = 15;
 
 // A broad discontinuity guard, not a sport-specific performance threshold.
 const MAX_DISTANCE_SPEED = 100; // metres per second

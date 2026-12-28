@@ -188,16 +188,13 @@ describe('calculateTssFromStream', () => {
     });
   });
 
-  it('scores duration from the last timestamp, counting an auto-pause gap', () => {
-    // Review question: duration = time[time.length - 1]. A stream whose `time`
-    // spans a pause (here a 1 h gap, 60 s -> 3660 s) scores on elapsed time,
-    // not moving time — a 2 h ride with a 1 h stop would read as 3 h. With
-    // Garmin auto-pause the paused samples are omitted, so `time` stays
-    // continuous in practice and duration is the moving time.
-    const time = [0, 30, 60, 3660, 3690, 3720];
+  it('leaves a stop out of the duration', () => {
+    // An hour at the café between 30 s and 3630 s
+    const time = [0, 10, 20, 30, 3630, 3640, 3650];
     const watts = time.map(() => 200);
     const result = calculateTssFromStream({ watts, time }, 200);
-    expect(result.duration).toBe(3720);
+    // The sample before the stop still stands for 15 s, as in the records
+    expect(result.duration).toBe(65);
     expect(result.method).toBe('STREAM');
   });
 
