@@ -4,6 +4,7 @@ import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
+  TrainingPlanApplyJobStatus,
   TrainingPlanApplyPreview,
   TrainingPlanTemplateSummary,
 } from '@openathlete/shared';
@@ -30,7 +31,14 @@ const preview: TrainingPlanApplyPreview = {
   overlappingPlans: [],
 };
 
-const api = vi.hoisted(() => ({ preview: vi.fn(), apply: vi.fn() }));
+const ada = { athleteId: 70, userId: 7, name: 'Ada Lovelace' };
+const alan = { athleteId: 71, userId: 8, name: 'Alan Turing' };
+const athletes = vi.hoisted(() => ({ current: [] as unknown[] }));
+const api = vi.hoisted(() => ({
+  preview: vi.fn(),
+  apply: vi.fn(),
+  follow: vi.fn(),
+}));
 vi.mock('@/api/training-plan', () => ({
   // Holds the answer as the real mutation does, until it is reset
   usePreviewTrainingPlanMutation: () => {
@@ -47,12 +55,29 @@ vi.mock('@/api/training-plan', () => ({
     isPending: false,
     mutateAsync: api.apply,
   }),
+  useFollowTrainingPlanApplyJob: () => api.follow,
 }));
 vi.mock('./use-plan-athletes', () => ({
-  usePlanAthletes: () => [
-    { athleteId: 70, name: 'Ada Lovelace' },
-    { athleteId: 71, name: 'Alan Turing' },
-  ],
+  usePlanAthletes: () => athletes.current,
+}));
+vi.mock('@/components/clubs/athlete-picker', () => ({
+  AthletePicker: ({
+    athletes: shown,
+    selected,
+    onChange,
+  }: {
+    athletes: { athleteId: number }[];
+    selected: Set<number>;
+    onChange: (selected: Set<number>) => void;
+  }) =>
+    shown.map(({ athleteId }) => (
+      <button
+        key={athleteId}
+        type="button"
+        data-pick={athleteId}
+        onClick={() => onChange(new Set([...selected, athleteId]))}
+      />
+    )),
 }));
 // Plain fields in place of the pickers: the form is what is tested
 vi.mock('@/components/hook-form', async () => {
@@ -121,10 +146,12 @@ describe('ApplyPlanDialog', () => {
   const onClose = vi.fn();
 
   beforeEach(() => {
+    athletes.current = [ada];
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
     api.preview.mockReset().mockReturnValue([preview]);
+    api.follow.mockReset();
     api.apply.mockReset().mockResolvedValue({
       status: 'done',
       results: [
@@ -134,8 +161,11 @@ describe('ApplyPlanDialog', () => {
     onClose.mockReset();
     toast.success.mockReset();
     toast.error.mockReset();
-    act(() => root.render(<ApplyPlanDialog plan={plan} onClose={onClose} />));
+    render(plan);
   });
+
+  const render = (shown: TrainingPlanTemplateSummary | null) =>
+    act(() => root.render(<ApplyPlanDialog plan={shown} onClose={onClose} />));
 
   afterEach(() => {
     act(() => root.unmount());
@@ -246,5 +276,159 @@ describe('ApplyPlanDialog', () => {
     await submit();
 
     expect(api.preview).not.toHaveBeenCalled();
+  });
+
+  describe('for a coach', () => {
+    const queued = { status: 'queued', jobId: 'job-1' };
+    const result = (athleteId: number) => ({
+      athleteId,
+      trainingPlanId: athleteId,
+      sessions: 30,
+      replaced: 0,
+    });
+    let onProgress: (status: Partial<TrainingPlanApplyJobStatus>) => void;
+    let end: (status: Partial<TrainingPlanApplyJobStatus> | null) => void;
+
+    beforeEach(() => {
+      athletes.current = [ada, alan];
+      api.preview.mockReturnValue([
+        preview,
+        { ...preview, athleteId: 71, athleteName: 'Alan Turing', skipped: 0 },
+      ]);
+      api.apply.mockResolvedValue(queued);
+      api.follow.mockImplementation((_jobId, progress) => {
+        onProgress = progress;
+        return new Promise((resolve) => {
+          end = resolve;
+        });
+      });
+      render(null);
+      render(plan);
+    });
+
+    const pick = (athleteId: number) =>
+      act(() =>
+        document
+          .querySelector<HTMLButtonElement>(`[data-pick="${athleteId}"]`)!
+          .click(),
+      );
+    const applyToBoth = async () => {
+      pick(70);
+      pick(71);
+      change('date', '2026-12-01T12:00:00');
+      await submit();
+      await submit();
+    };
+    const finish = (status: Partial<TrainingPlanApplyJobStatus> | null) =>
+      act(async () => end(status));
+    const oneRefused: Partial<TrainingPlanApplyJobStatus> = {
+      state: 'completed',
+      results: [result(70)],
+      failures: [
+        {
+          athleteId: 71,
+          error: 'lacks',
+          missing: [{ kind: 'zone', name: 'Zone 4', zoneType: null }],
+        },
+      ],
+    };
+
+    it('picks nobody by itself', async () => {
+      change('date', '2026-12-01T12:00:00');
+      await submit();
+
+      expect(api.preview).not.toHaveBeenCalled();
+      expect(
+        document.querySelector<HTMLButtonElement>('button[type="submit"]')!
+          .disabled,
+      ).toBe(true);
+    });
+
+    it('previews each athlete picked, then applies to all of them', async () => {
+      pick(70);
+      pick(71);
+      change('date', '2026-12-01T12:00:00');
+      await submit();
+
+      const rows = document.querySelectorAll('[data-plan-preview-athlete]');
+      expect(rows).toHaveLength(2);
+      expect(rows[0].textContent).toContain('training_plans_preview_skipped 2');
+      expect(rows[1].textContent).toContain('Alan Turing');
+      expect(rows[1].textContent).not.toContain('skipped');
+
+      await submit();
+      expect(api.apply).toHaveBeenCalledWith({
+        ...request,
+        body: {
+          ...request.body,
+          targets: [
+            { athleteId: 70, date: '2026-12-01' },
+            { athleteId: 71, date: '2026-12-01' },
+          ],
+        },
+      });
+    });
+
+    it('shows how far the job is, and closes once everyone has the plan', async () => {
+      await applyToBoth();
+      act(() => onProgress({ results: [result(70)], failures: [] }));
+      expect(
+        document.querySelector('[data-plan-progress]')?.textContent,
+      ).toContain('training_plans_applying 1 2');
+      expect(onClose).not.toHaveBeenCalled();
+
+      await finish({
+        state: 'completed',
+        results: [result(70), result(71)],
+        failures: [],
+      });
+      expect(toast.success).toHaveBeenCalledWith(
+        'training_plans_applied_athletes 2',
+      );
+      expect(onClose).toHaveBeenCalled();
+    });
+
+    it('names who got no plan, and what they lack', async () => {
+      await applyToBoth();
+      await finish(oneRefused);
+
+      const text = document.querySelector(
+        '[data-plan-not-applied]',
+      )?.textContent;
+      expect(text).toContain('Alan Turing');
+      expect(text).toContain('Zone 4');
+      expect(text).not.toContain('Ada');
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('counts who a failed job did not reach', async () => {
+      await applyToBoth();
+      await finish({ state: 'failed', results: [result(70)], failures: [] });
+
+      expect(
+        document.querySelector('[data-plan-not-applied]')?.textContent,
+      ).toBe('training_plans_not_applied_athlete Alan Turing');
+    });
+
+    it('says it in a toast when the dialog was closed meanwhile', async () => {
+      await applyToBoth();
+      render(null);
+      await finish(oneRefused);
+
+      expect(toast.error).toHaveBeenCalledWith(
+        'training_plans_not_applied_title 1 2',
+        expect.anything(),
+      );
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('does not call it a success when the end is unknown', async () => {
+      await applyToBoth();
+      await finish(null);
+
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(toast.error).toHaveBeenCalledWith('training_plans_apply_unknown');
+    });
   });
 });

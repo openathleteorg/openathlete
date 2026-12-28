@@ -2,6 +2,9 @@ import { cycleKeys } from '@/api/cycle/cycle.keys';
 import { eventKeys } from '@/api/event/event.keys';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import type { TrainingPlanApplyJobStatus } from '@openathlete/shared';
+
+import { followApplyJob } from './follow-apply-job';
 import { TrainingPlanAPI } from './training-plan.api';
 import { trainingPlanKeys } from './training-plan.keys';
 
@@ -82,6 +85,22 @@ export const useApplyTrainingPlanMutation = () => {
     mutationFn: TrainingPlanAPI.apply,
     onSuccess: invalidate,
   });
+};
+
+/**
+ * Follows a plan applied to several athletes to its end, then refreshes the
+ * calendars. It goes on when the component that asked is gone.
+ */
+export const useFollowTrainingPlanApplyJob = () => {
+  const invalidate = useInvalidateCalendars();
+  return async (
+    jobId: string,
+    onProgress: (status: TrainingPlanApplyJobStatus) => void,
+  ) => {
+    const status = await followApplyJob(jobId, onProgress);
+    void invalidate();
+    return status;
+  };
 };
 
 export const useShiftAppliedTrainingPlanMutation = () => {
