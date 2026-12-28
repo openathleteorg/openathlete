@@ -1,9 +1,13 @@
+import { NoSuchKey } from '@aws-sdk/client-s3';
 import { createHash } from 'node:crypto';
+import { Readable } from 'node:stream';
+import { buffer } from 'node:stream/consumers';
 
 import type { ConfigService } from '@nestjs/config';
 
 import type { ApiEnvSchemaType } from '@openathlete/shared';
 
+import type { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { accountFixtureSql } from 'src/modules/auth/services/account-deletion.fixture';
 import { CaslAbilityFactory } from 'src/modules/auth/services/casl-ability.factory';
 import { EventService } from 'src/modules/core/services/event.service';
@@ -26,6 +30,7 @@ if (!databaseUrl)
 
 // An activity of the fixture
 const ACTIVITY = 3501;
+const EVENT = 3002;
 const FIT = Buffer.from('a FIT file, as the watch wrote it');
 const file = { bytes: FIT, format: 'FIT', source: 'SUUNTO' } as const;
 
@@ -37,12 +42,29 @@ describe('ActivityFileService (PostgreSQL)', () => {
     put: jest.fn(),
     delete: jest.fn(),
     list: jest.fn(),
+    get: jest.fn(),
   };
   const serviceWith = (keep: boolean) =>
     new ActivityFileService(
       prisma,
       storage as unknown as StorageService,
       { get: () => keep } as unknown as ConfigService<ApiEnvSchemaType, true>,
+    );
+
+  const eventsWith = (files: ActivityFileService) =>
+    new EventService(
+      prisma,
+      new CaslAbilityFactory(),
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      undefined,
+      undefined,
+      undefined,
+      files,
     );
 
   beforeAll(async () => {
@@ -152,25 +174,70 @@ describe('ActivityFileService (PostgreSQL)', () => {
     expect(await prisma.activityFile.count()).toBe(1);
   });
 
+  describe('for whoever may read the activity', () => {
+    const user = (athleteId: number) =>
+      ({
+        userId: athleteId,
+        email: 'reader@example.test',
+        athlete: { athleteId },
+        coachAthletes: [],
+      }) as unknown as AuthUser;
+    // The fixture's athlete owns the event 3002, not the coach
+    const [OWNER, OTHER] = [user(2001), user(2002)];
+    const events = () => eventsWith(serviceWith(false));
+
+    beforeEach(async () => {
+      storage.get
+        .mockReset()
+        .mockImplementation(async (key: string) =>
+          Readable.from([objects.get(key)]),
+        );
+      await serviceWith(true).keep(ACTIVITY, file);
+    });
+
+    it('gives the file back byte for byte, and says there is one', async () => {
+      expect(await events().getEventById(OWNER, EVENT)).toMatchObject({
+        originalFileFormat: 'FIT',
+      });
+
+      const original = await events().getEventOriginalFile(OWNER, EVENT);
+      expect(await buffer(original.body)).toEqual(FIT);
+      expect(original.size).toBe(FIT.length);
+      expect(original.fileName).toMatch(/^2026-01-06-.*-original\.fit$/);
+    });
+
+    it('refuses anyone else, without reading the bucket', async () => {
+      await expect(events().getEventOriginalFile(OTHER, EVENT)).rejects.toThrow(
+        'Event not found',
+      );
+      expect(storage.get).not.toHaveBeenCalled();
+    });
+
+    it('answers 404 when the bucket lost the object', async () => {
+      storage.get.mockRejectedValue(
+        new NoSuchKey({ message: 'gone', $metadata: {} }),
+      );
+      await expect(events().getEventOriginalFile(OWNER, EVENT)).rejects.toThrow(
+        'No original file',
+      );
+    });
+
+    it('offers nothing without a file or without a bucket', async () => {
+      storage.isEnabled.mockReturnValue(false);
+      expect(await events().getEventById(OWNER, EVENT)).not.toHaveProperty(
+        'originalFileFormat',
+      );
+      storage.isEnabled.mockReturnValue(true);
+      await prisma.activityFile.deleteMany();
+      await expect(events().getEventOriginalFile(OWNER, EVENT)).rejects.toThrow(
+        'No original file',
+      );
+    });
+  });
+
   describe('when its activity is deleted', () => {
-    // The event of the fixture's activity
-    const EVENT = 3002;
-    const removeEvent = () =>
-      new EventService(
-        prisma,
-        new CaslAbilityFactory(),
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-        undefined,
-        undefined,
-        undefined,
-        // Turned off since: the files kept before are still deleted
-        serviceWith(false),
-      ).removeEvent(EVENT);
+    // Turned off since: the files kept before are still deleted
+    const removeEvent = () => eventsWith(serviceWith(false)).removeEvent(EVENT);
     const eventLeft = () =>
       prisma.event.findUnique({
         where: { eventId: EVENT },

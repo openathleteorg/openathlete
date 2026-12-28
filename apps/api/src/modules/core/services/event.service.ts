@@ -422,9 +422,13 @@ export class EventService {
     const plannedSession = event.activity
       ? await this.getPlannedSessionOf(event.activity.eventActivityId)
       : null;
+    const originalFileFormat = event.activity
+      ? await this.activityFiles?.formatOf(eventId)
+      : null;
     return {
       ...this.prismaEventToEvent(event),
       ...(plannedSession ? { plannedSession } : {}),
+      ...(originalFileFormat ? { originalFileFormat } : {}),
     };
   }
 
@@ -534,6 +538,30 @@ export class EventService {
       throw new NotFoundException('No recording for this activity');
     }
     return { content: Buffer.from(fit), fileName: fitFileName(event) };
+  }
+
+  /**
+   * The file an activity was imported from, byte for byte, for whoever may
+   * read the activity. Only when the instance kept it.
+   */
+  async getEventOriginalFile(user: AuthUser, eventId: Event['eventId']) {
+    const ability = await this.abilities.getFor({ user });
+    const event = await this.prisma.event.findFirst({
+      where: {
+        AND: [{ eventId }, accessibleBy(ability, 'read').Event],
+      },
+      select: { name: true, startDate: true },
+    });
+    if (!event || !this.activityFiles) {
+      throw new NotFoundException('Event not found');
+    }
+    const { body, format, size } = await this.activityFiles.open(eventId);
+    // Apart from the FIT and GPX the app writes itself
+    const fileName = fitFileName(event).replace(
+      /\.fit$/,
+      `-original.${format.toLowerCase()}`,
+    );
+    return { body, size, fileName };
   }
 
   /**

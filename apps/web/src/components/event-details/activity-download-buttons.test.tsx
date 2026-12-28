@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
   native: false,
   getEventGpx: vi.fn(),
   getEventFit: vi.fn(),
+  getEventOriginalFile: vi.fn(),
   downloadFile: vi.fn(),
   shareFile: vi.fn(),
   toastError: vi.fn(),
@@ -25,7 +26,11 @@ vi.mock('@/api/event', () => ({
   },
 }));
 vi.mock('@/api/event/event.api', () => ({
-  EventAPI: { getEventGpx: state.getEventGpx, getEventFit: state.getEventFit },
+  EventAPI: {
+    getEventGpx: state.getEventGpx,
+    getEventFit: state.getEventFit,
+    getEventOriginalFile: state.getEventOriginalFile,
+  },
 }));
 vi.mock('@/utils/capacitor', () => ({ isCapacitor: () => state.native }));
 vi.mock('@/utils/csv', () => ({ downloadFile: state.downloadFile }));
@@ -68,8 +73,10 @@ describe('ActivityDownloadButtons', () => {
 
   const button = () => container.querySelector('[data-gpx-download]');
   const fitButton = () => container.querySelector('[data-fit-download]');
-  const render = () =>
-    act(() => root.render(<ActivityDownloadButtons event={event} />));
+  const originalButton = () =>
+    container.querySelector('[data-original-download]') as HTMLButtonElement;
+  const render = (shown = event) =>
+    act(() => root.render(<ActivityDownloadButtons event={shown} />));
 
   it('offers GPX for a route, FIT for any recording, nothing without one', () => {
     state.stream = { heartrate: [120, 130] };
@@ -145,6 +152,22 @@ describe('ActivityDownloadButtons', () => {
       file,
     );
     expect(button()?.getAttribute('aria-label')).toBe('activity_gpx_download');
+  });
+
+  it('saves the original file the instance kept, even without samples', async () => {
+    const file = new Blob(['<gpx/>']);
+    state.getEventOriginalFile.mockResolvedValue(file);
+    render();
+    expect(originalButton()).toBeNull();
+
+    render({ ...event, originalFileFormat: 'GPX' });
+    expect(fitButton()).toBeNull();
+    await act(async () => originalButton().click());
+    expect(state.getEventOriginalFile).toHaveBeenCalledWith(7);
+    expect(state.downloadFile).toHaveBeenCalledWith(
+      '2026-10-14-Morning-Run-original.gpx',
+      file,
+    );
   });
 
   it('saves the recording as FIT', async () => {

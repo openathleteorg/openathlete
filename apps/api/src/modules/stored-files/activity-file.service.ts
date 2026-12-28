@@ -1,6 +1,7 @@
+import { NoSuchKey } from '@aws-sdk/client-s3';
 import { createHash, randomUUID } from 'node:crypto';
 
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import type {
@@ -77,6 +78,41 @@ export class ActivityFileService {
       this.logger.error(
         `Original file of activity ${eventActivityId} not kept: ${message(error)}`,
       );
+    }
+  }
+
+  /** The format of an activity's original file, when there is one to download */
+  async formatOf(eventId: number): Promise<ActivityFileFormat | null> {
+    if (!this.storage.isEnabled()) return null;
+    const file = await this.prisma.activityFile.findFirst({
+      where: { activity: { eventId } },
+      select: { format: true },
+    });
+    return file?.format ?? null;
+  }
+
+  /** The caller checks that the user may read the activity */
+  async open(eventId: number) {
+    const file = this.storage.isEnabled()
+      ? await this.prisma.activityFile.findFirst({
+          where: { activity: { eventId } },
+          select: { key: true, format: true, size: true },
+        })
+      : null;
+    if (!file)
+      throw new NotFoundException('No original file for this activity');
+    try {
+      return {
+        body: await this.storage.get(file.key),
+        format: file.format,
+        size: file.size,
+      };
+    } catch (error) {
+      // A deletion that timed out may still have reached the bucket
+      if (error instanceof NoSuchKey) {
+        throw new NotFoundException('No original file for this activity');
+      }
+      throw error;
     }
   }
 
