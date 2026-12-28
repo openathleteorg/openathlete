@@ -81,6 +81,7 @@ export function TeamCalendar() {
     undefined,
     monday,
     endOfWeek(day, WEEK),
+    { calendarSummary: true },
   );
   const names = useMemo(
     () =>

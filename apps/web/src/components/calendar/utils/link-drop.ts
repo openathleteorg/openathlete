@@ -45,6 +45,25 @@ export function keepDropTargets(
   );
 }
 
-/** Pointer collisions, narrowed to the targets the dragged item can use */
-export const calendarCollisionDetection: CollisionDetection = (args) =>
-  keepDropTargets(pointerWithin(args), isActivityDrag(args.active));
+/**
+ * What is under the pointer, narrowed to the targets the dragged item can use.
+ * Read from the page rather than from the rects dnd-kit keeps: the rows of the
+ * phone calendar move as they are measured, and some are rendered out of sight.
+ */
+export const calendarCollisionDetection: CollisionDetection = (args) => {
+  if (!args.pointerCoordinates) return [];
+  const { x, y } = args.pointerCoordinates;
+  const under = document.elementsFromPoint(x, y);
+  const droppableRects = new Map(args.droppableRects);
+  const droppableContainers = args.droppableContainers.filter(
+    ({ id, node }) => {
+      if (!node.current || !under.includes(node.current)) return false;
+      droppableRects.set(id, node.current.getBoundingClientRect());
+      return true;
+    },
+  );
+  return keepDropTargets(
+    pointerWithin({ ...args, droppableContainers, droppableRects }),
+    isActivityDrag(args.active),
+  );
+};

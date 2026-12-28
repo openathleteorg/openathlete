@@ -10,13 +10,14 @@ import { m } from '@/paraglide/messages';
 
 import {
   BestRecordDto,
+  bestVdotEffort,
   formatDuration,
   formatSpeed,
   formatSpeedUnit,
+  trainingPaces,
 } from '@openathlete/shared';
 
 import { formatRecordDistance } from './record-metrics';
-import { bestVdotEffort, trainingPaces } from './vdot';
 
 interface P {
   /** Most relevant first: the first one holding a usable effort is taken */

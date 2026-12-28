@@ -97,8 +97,14 @@ export function restoreOffline(): User | null {
  * A range of days the snapshot never held as such (it was taken another
  * day): made of the ranges it did hold.
  */
-export function offlineEvents([root, isCoach, athleteId, from, to]: QueryKey):
-  Event[] | undefined {
+export function offlineEvents([
+  root,
+  isCoach,
+  athleteId,
+  from,
+  to,
+  projection,
+]: QueryKey): Event[] | undefined {
   if (!restored || !(from instanceof Date) || !(to instanceof Date)) return;
   const found = new Map<number, Event>();
   for (const [key, events] of queryClient.getQueriesData<Event[]>({
@@ -107,6 +113,8 @@ export function offlineEvents([root, isCoach, athleteId, from, to]: QueryKey):
     // Saved as JSON, a missing part of the key comes back as null
     if ((key[1] ?? undefined) !== isCoach) continue;
     if ((key[2] ?? undefined) !== athleteId) continue;
+    if (projection !== 'calendar-summary' && key[5] === 'calendar-summary')
+      continue;
     for (const event of events ?? []) {
       if (event.startDate >= from && event.startDate <= to) {
         found.set(event.eventId, event);

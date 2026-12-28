@@ -408,6 +408,10 @@ export function CalendarEvent({ event, wrapped, detailed = false }: P) {
         onOpenChange={(open) => {
           setContextMenuOpen(event.eventId, open);
           if (open) hapticTap();
+          // A finger held still picks the card up, then opens this menu:
+          // dnd-kit drops what it holds on a resize
+          if (open && isDragging)
+            window.dispatchEvent(new window.Event('resize'));
         }}
       >
         <ContextMenuTrigger className="w-full">
@@ -418,7 +422,7 @@ export function CalendarEvent({ event, wrapped, detailed = false }: P) {
           >
             <div
               className={cn(
-                'calendar-event rounded-sm cursor-pointer text-left flex flex-col items-start justify-center py-0.5 px-1 overflow-hidden w-full',
+                'calendar-event rounded-sm cursor-pointer select-none text-left flex flex-col items-start justify-center py-0.5 px-1 overflow-hidden w-full',
                 eventColor,
                 // A card to touch, on a phone
                 !wrapped &&

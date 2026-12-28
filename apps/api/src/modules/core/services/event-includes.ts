@@ -161,3 +161,16 @@ export const EVENT_INCLUDES = {
     },
   },
 };
+
+// Calendar cards use the activity summary, not the full personal-record or
+// segment payloads. The event detail endpoint keeps EVENT_INCLUDES.
+export const CALENDAR_EVENT_INCLUDES = {
+  ...EVENT_INCLUDES,
+  activity: {
+    select: {
+      ...EVENT_INCLUDES.activity.select,
+      records: false,
+      segments: false,
+    },
+  },
+};

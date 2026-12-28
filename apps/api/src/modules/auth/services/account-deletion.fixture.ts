@@ -55,13 +55,14 @@ export const accountFixtureSql = [
   `INSERT INTO subscription (plan, user_id, updated_at) VALUES ('SUPPORTER', 1001, ${now})`,
   `INSERT INTO supporter_payment (stripe_checkout_session_id, stripe_payment_intent_id, amount_cents, currency, months, user_id) VALUES ('cs_deleted', 'pi_deleted', 5000, 'eur', 12, 1001)`,
 
-  // Training plan, cycle and week
-  `INSERT INTO training_plan (training_plan_id, name, goal, start_date, end_date, athlete_id, updated_at) VALUES (3901, 'Plan', 'Marathon', '2026-01-01', '2026-06-01', 2001, ${now})`,
+  // A library plan, applied to the athlete: plan, cycle and week
+  `INSERT INTO training_plan_template (training_plan_template_id, name, weeks, content, user_id, updated_at) VALUES (3900, 'Library plan', 1, '{"cycles":[]}', 1001, ${now})`,
+  `INSERT INTO training_plan (training_plan_id, name, goal, start_date, end_date, athlete_id, template_id, anchor, updated_at) VALUES (3901, 'Plan', 'Marathon', '2026-01-01', '2026-06-01', 2001, 3900, 'START', ${now})`,
   `INSERT INTO cycle (cycle_id, name, start_date, end_date, athlete_id, training_plan_id, updated_at) VALUES (3902, 'Base', '2026-01-01', '2026-02-01', 2001, 3901, ${now})`,
   `INSERT INTO training_week (training_week_id, week_number, start_date, end_date, cycle_id, updated_at) VALUES (3903, 1, '2026-01-05', '2026-01-12', 3902, ${now})`,
 
   // Planned training with a structured workout exported to a watch
-  `INSERT INTO event (event_id, start_date, end_date, name, type, athlete_id, training_week_id, updated_at) VALUES (3001, '2026-01-06', '2026-01-06', 'Intervals', 'TRAINING', 2001, 3903, ${now})`,
+  `INSERT INTO event (event_id, start_date, end_date, name, type, athlete_id, training_week_id, training_plan_id, updated_at) VALUES (3001, '2026-01-06', '2026-01-06', 'Intervals', 'TRAINING', 2001, 3903, 3901, ${now})`,
   `INSERT INTO event_training (event_training_id, event_id, sport) VALUES (3101, 3001, 'RUNNING')`,
   `INSERT INTO workout (workout_id, event_training_id, updated_at) VALUES (3201, 3101, ${now})`,
   `INSERT INTO workout_step (workout_step_id, workout_id, order_index, step_type, duration_type, updated_at) VALUES (3301, 3201, 0, 'WARMUP', 'TIME', ${now}), (3302, 3201, 1, 'REPEAT', 'OPEN', ${now})`,
@@ -164,6 +165,7 @@ export const accountFixtureSql = [
   `INSERT INTO lifecycle_email (kind, ref, user_id) VALUES ('CONNECT_REMINDER', '', 1001), ('MONTHLY_RECAP', '2026-10', 1001), ('MONTHLY_RECAP', '2026-10', 1002)`,
   `INSERT INTO coach_search_request (sport, goal, language, format, budget, user_id, updated_at) VALUES ('RUNNING', 'First marathon', 'fr', 'REMOTE', 'UNKNOWN', 1001, ${now})`,
   `INSERT INTO custom_exercise (name, user_id, updated_at) VALUES ('Pistol squat', 1001, ${now}), ('Pistol squat', 1002, ${now})`,
+  `INSERT INTO workout_block (name, sport, steps, user_id, updated_at) VALUES ('My warm-up', 'RUNNING', '[]', 1001, ${now}), ('My warm-up', 'RUNNING', '[]', 1002, ${now})`,
   `INSERT INTO oauth_authorization_code (code_hash, redirect_uri, code_challenge, scopes, resource, expires_at, client_id, user_id) VALUES ('code-1', 'https://agent.example/callback', 'x', '{read}', 'https://api.example/mcp', now(), 'client-1', 1001)`,
 
   // Imports from other platforms: the athlete's own, the coach's into the

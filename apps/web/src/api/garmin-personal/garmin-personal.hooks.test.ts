@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 
-import { personalPollingInterval } from './garmin-personal.hooks';
+import {
+  metricsPollingInterval,
+  personalPollingInterval,
+} from './garmin-personal.hooks';
 
 describe('Personal API status polling', () => {
   it('backs off and stops if a queued import never gets a worker', () => {
@@ -38,5 +41,30 @@ describe('Personal API status polling', () => {
       ),
     ).toBe(1000);
     expect(personalPollingInterval('failed', 301000, null, now)).toBe(false);
+  });
+});
+
+describe('Personal API wellness polling', () => {
+  it('checks idle background pulls every five minutes while Settings keeps its one-minute interval', () => {
+    for (const status of ['idle', 'completed', 'partial', 'failed'] as const) {
+      expect(metricsPollingInterval({ status }, true)).toBe(300_000);
+      expect(metricsPollingInterval({ status }, false)).toBe(60_000);
+    }
+  });
+  it('retains the three-second cadence during active pulls and derived recalculation', () => {
+    for (const background of [true, false]) {
+      expect(metricsPollingInterval({ status: 'queued' }, background)).toBe(
+        3000,
+      );
+      expect(metricsPollingInterval({ status: 'running' }, background)).toBe(
+        3000,
+      );
+      expect(
+        metricsPollingInterval(
+          { status: 'completed', recalculating: true },
+          background,
+        ),
+      ).toBe(3000);
+    }
   });
 });

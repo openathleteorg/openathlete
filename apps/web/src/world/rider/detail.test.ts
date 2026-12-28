@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { buildBike } from './bike';
-import { BUDGETS, budgetOf, prepareDetail, reduce } from './detail';
+import { budgetOf, prepareDetail, reduce } from './detail';
+import { FACES } from './look';
+import { readFromDisk } from './people-on-disk';
 import { buildRider } from './rider';
 import { DEFAULT_BIKE, DEFAULT_RIDER } from './spec';
 
@@ -19,11 +21,14 @@ function triangles(object: THREE.Object3D) {
 }
 
 describe('detail', () => {
-  beforeAll(() => prepareDetail());
+  beforeAll(() => {
+    readFromDisk();
+    return prepareDetail();
+  });
 
   it('leaves the source untouched at full detail', () => {
     const source = new THREE.SphereGeometry(1, 64, 32);
-    expect(reduce(source, budgetOf('head', 'full'))).toBe(source);
+    expect(reduce(source, budgetOf('shoe', 'full'))).toBe(source);
   });
 
   it('reduces to the budget, keeping every attribute', () => {
@@ -37,24 +42,56 @@ describe('detail', () => {
     );
   });
 
-  it('keeps the rider and the bike within their budgets', () => {
-    for (const detail of ['high', 'low'] as const) {
-      const rider = buildRider(DEFAULT_RIDER, detail);
-      const bike = buildBike(DEFAULT_BIKE, detail);
-      // Head, body, hands and shoes at their budgets; gear (a road
-      // helmet's fins keep it near 21k), hair and eyes on top of them
-      const parts =
-        BUDGETS.head[detail] +
-        BUDGETS.body[detail] +
-        2 * BUDGETS.hand[detail] +
-        2 * BUDGETS.shoe[detail];
-      expect(triangles(rider.object)).toBeLessThan(parts + 46000);
-      expect(triangles(bike.object)).toBeLessThan(
-        detail === 'high' ? 110000 : 75000,
+  it('keeps the rider and the bike within their budgets', async () => {
+    // Whole riders, bearded, with their hair, helmet and glasses on
+    const most = {
+      // (Close up only: one bike, filling the screen)
+      high: [95000, 170000],
+      low: [63000, 75000],
+      game: [25000, 20000],
+    };
+    for (const detail of ['high', 'low', 'game'] as const) {
+      const rider = buildRider(
+        { ...DEFAULT_RIDER, facialHair: 'beard' },
+        detail,
       );
+      await rider.ready;
+      const bike = buildBike(DEFAULT_BIKE, detail);
+      expect(triangles(rider.object)).toBeLessThan(most[detail][0]);
+      expect(triangles(bike.object)).toBeLessThan(most[detail][1]);
       rider.dispose();
       bike.dispose();
     }
+  }, 120000);
+
+  it('dresses every face, standing up, with every hair', async () => {
+    for (const face of FACES)
+      for (const style of [
+        'short',
+        'messy',
+        'curly',
+        'long',
+        'ponytail',
+        'bun',
+      ] as const)
+        for (const helmet of ['road', 'none'] as const) {
+          const rider = buildRider(
+            {
+              ...DEFAULT_RIDER,
+              face,
+              hair: { ...DEFAULT_RIDER.hair, style },
+              helmet: { ...DEFAULT_RIDER.helmet, style: helmet },
+            },
+            'game',
+          );
+          await rider.ready;
+          rider.stand('cheer');
+          // (Short hair under a helmet is painted on the skin)
+          const painted =
+            helmet === 'road' && (style === 'short' || style === 'messy');
+          expect(!rider.object.getObjectByName('hair')).toBe(painted);
+          rider.dispose();
+        }
   }, 120000);
 
   it("builds the world's bike light: round wheels, few draws", () => {

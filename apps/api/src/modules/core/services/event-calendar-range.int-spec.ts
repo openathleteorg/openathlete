@@ -134,6 +134,56 @@ describe('EventService.getMyEvents range (PostgreSQL)', () => {
 
     const coached = await events.getMyEvents(user(), true, 2002, ...range);
     expect(coached.map((e) => e.name)).toEqual(['coached']);
+    const compactCoached = await events.getMyEvents(
+      user(),
+      true,
+      2002,
+      ...range,
+      true,
+    );
+    expect(compactCoached.map((e) => e.name)).toEqual(['coached']);
+  });
+
+  it('omits only records and segments from calendar activity summaries', async () => {
+    const dates = [new Date('2026-01-01'), new Date('2026-01-31')] as const;
+    const full = await events.getMyEvents(user(), false, undefined, ...dates);
+    const compact = await events.getMyEvents(
+      user(),
+      false,
+      undefined,
+      ...dates,
+      true,
+    );
+    expect(full.find((event) => event.eventId === 3002)).toMatchObject({
+      records: expect.arrayContaining([
+        expect.objectContaining({ type: 'SPEED' }),
+      ]),
+      segments: expect.arrayContaining([
+        expect.objectContaining({ segmentType: 'LAP' }),
+      ]),
+      trainingLoad: 80,
+    });
+    const withoutDetails = full.map((event) => {
+      const {
+        records: _records,
+        segments: _segments,
+        ...summary
+      } = event as typeof event & { records?: unknown; segments?: unknown };
+      void _records;
+      void _segments;
+      return summary;
+    });
+    expect(compact.sort((a, b) => a.eventId - b.eventId)).toEqual(
+      withoutDetails.sort((a, b) => a.eventId - b.eventId),
+    );
+    const coached = await events.getMyEvents(
+      user(),
+      true,
+      2002,
+      ...dates,
+      true,
+    );
+    expect(coached.every((event) => event.athleteId === 2002)).toBe(true);
   });
 
   it('returns nothing to a user who is no athlete and coaches no one', async () => {

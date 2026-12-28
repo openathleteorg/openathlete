@@ -4,6 +4,7 @@ import { useSwipeStep } from '@/hooks/use-swipe-step';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
+import { useDndMonitor } from '@dnd-kit/core';
 import { addDays, format, getISOWeek, isToday } from 'date-fns';
 
 import { EVENT_TYPE } from '@openathlete/shared';
@@ -50,6 +51,8 @@ export function CalendarWeekView({
     enabled: isMobile,
     onStep: (direction) => (direction > 0 ? nextWeek() : prevWeek()),
   });
+  // Carrying a session sideways is not a swipe to another week
+  useDndMonitor({ onDragStart: () => swipe.onTouchCancel?.() });
   const days = displayedWeeks[0] ?? [];
   const end = addDays(weekStart, 7);
   const weekEvents = events.filter(

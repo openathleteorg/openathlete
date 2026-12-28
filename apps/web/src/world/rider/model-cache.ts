@@ -17,7 +17,7 @@ import * as THREE from 'three';
  * that forgets to bump it fails there, never on a rider's device. Nothing
  * leaves the device, and without IndexedDB everything is built, as before.
  */
-export const MODEL_VERSION = 2;
+export const MODEL_VERSION = 6;
 
 const DATABASE = 'openathlete-world-models';
 const STORE = 'geometry';
