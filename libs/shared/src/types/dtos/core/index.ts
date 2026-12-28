@@ -31,6 +31,7 @@ export * from './update-cycle.dto';
 export * from './training-load.dto';
 export * from './workout.dto';
 export * from './athlete-settings.dto';
+export * from './athlete-weather.dto';
 export * from './provider-preferences.dto';
 export * from './activity-description-preview.dto';
 export * from './injury.dto';

@@ -4849,5 +4849,18 @@
   "today_race_start": "Départ",
   "today_race_wish": "Le travail est fait. Profitez-en !",
   "week_story_planned": "d’entraînement au programme",
-  "dfa_alpha1": "DFA α1"
+  "dfa_alpha1": "DFA α1",
+  "calendar_weather_range": "Max {max}°, min {min}°",
+  "weather_settings_title": "Météo du calendrier",
+  "weather_settings_description": "Affiche les prévisions des prochains jours sous chaque jour du calendrier, pour un lieu que vous choisissez.",
+  "weather_place_label": "Lieu",
+  "weather_place_none": "Aucun lieu choisi : le calendrier n’affiche pas de météo.",
+  "weather_place_clear": "Retirer le lieu",
+  "weather_place_search_placeholder": "Ville, ex. Dresde",
+  "weather_place_search": "Rechercher",
+  "weather_place_min_chars": "Saisissez au moins {min} caractères",
+  "weather_place_no_result": "Aucun lieu trouvé pour ce nom.",
+  "weather_place_search_failed": "La recherche de lieu ne répond pas. Réessayez dans un instant.",
+  "weather_show": "Afficher la météo dans le calendrier",
+  "weather_show_description": "Les prévisions des sept prochains jours, actualisées deux fois par jour."
 }

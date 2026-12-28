@@ -18,6 +18,7 @@ import {
   useWeeklyLoadSummaryQuery,
 } from '@/api/training-load';
 import { trainingLoadKeys } from '@/api/training-load/training-load.keys';
+import { useAthleteWeatherQuery } from '@/api/weather';
 import {
   CalendarView,
   useCalendarData,
@@ -188,6 +189,10 @@ export function Calendar({
 
     return { start, end };
   }, [weekRangeStart, weekRangeEnd]);
+
+  // Today and the six days after it, at the athlete's place: the one week the
+  // calendar solves for, whichever view is open
+  const { byDate: weatherByDate } = useAthleteWeatherQuery(athleteId);
 
   // Files import into the signed-in athlete's own activities only
   const { data: myAthlete } = useGetMyAthleteQuery();
@@ -644,6 +649,7 @@ export function Calendar({
       updateDisplay,
       dailyForm,
       acRatioShown,
+      weatherByDate,
       importFiles,
       commentCounts,
     }),
@@ -669,6 +675,7 @@ export function Calendar({
       updateDisplay,
       dailyForm,
       acRatioShown,
+      weatherByDate,
       importFiles,
       commentCounts,
     ],

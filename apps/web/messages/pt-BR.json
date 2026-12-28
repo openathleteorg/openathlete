@@ -4849,5 +4849,18 @@
   "today_race_start": "Largada",
   "today_race_wish": "O trabalho está feito. Aproveite!",
   "week_story_planned": "de treino planejado",
-  "dfa_alpha1": "DFA α1"
+  "dfa_alpha1": "DFA α1",
+  "calendar_weather_range": "Máx. {max}°, mín. {min}°",
+  "weather_settings_title": "Clima do calendário",
+  "weather_settings_description": "Mostra a previsão dos próximos dias embaixo de cada dia do calendário, em um lugar que você escolhe.",
+  "weather_place_label": "Lugar",
+  "weather_place_none": "Nenhum lugar escolhido: o calendário não mostra o clima.",
+  "weather_place_clear": "Remover lugar",
+  "weather_place_search_placeholder": "Cidade, ex. Dresden",
+  "weather_place_search": "Buscar",
+  "weather_place_min_chars": "Digite pelo menos {min} caracteres",
+  "weather_place_no_result": "Nenhum lugar encontrado com esse nome.",
+  "weather_place_search_failed": "A busca de lugar não está respondendo. Tente de novo em instantes.",
+  "weather_show": "Mostrar o clima no calendário",
+  "weather_show_description": "A previsão dos próximos sete dias, atualizada duas vezes por dia."
 }

@@ -86,6 +86,7 @@ Leave a variable empty to disable the feature:
 | AI load estimation fallback for planned sessions  | `ENABLE_TRAINING_LOAD_ESTIMATION`                          |
 | Garmin Personal API (self-hosted personal use only) | `GARMIN_PERSONAL_API_ENABLED=true` (default: off) |
 | Activity weather from your own Open-Meteo or a proxy | `OPEN_METEO_BASE_URL`, serving `/v1/forecast` and `/v1/archive`; `OPEN_METEO_ARCHIVE_BASE_URL` when `/v1/archive` runs on another host (default: the public Open-Meteo) |
+| Place search of the calendar weather | `OPEN_METEO_GEOCODING_BASE_URL`, serving `/v1/search`; unset, the public `geocoding-api.open-meteo.com` (it does not follow `OPEN_METEO_BASE_URL`) |
 | Billing                                           | `STRIPE_*` (not needed for self-hosting)                   |
 
 #### Email
