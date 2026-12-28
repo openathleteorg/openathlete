@@ -3,11 +3,16 @@ import { z } from 'zod';
 import { SportType, TrainingLoadCalculationType } from '@openathlete/database';
 import { SPORT_TYPE, metricUnitMap } from '@openathlete/shared';
 
-import { addDaysToDateKey, zonedClock } from 'src/common/utils/time-zone';
+import {
+  addDaysToDateKey,
+  startOfZonedDay,
+  zonedClock,
+} from 'src/common/utils/time-zone';
 import { preferredNight } from 'src/modules/core/services/sleep-night.service';
 
 import { ToolError, athleteIdInput, run } from '../context';
 import { daysBetween, localDate, localRange } from '../dates';
+import { performanceOutput, summarizePerformance } from '../performance';
 import { GARMIN_ATTRIBUTION, metricTypeInput } from '../presenters';
 import {
   VOLUME_GROUPS,
@@ -60,6 +65,7 @@ const capacitiesOutput = z.object({
       ),
     }),
   ),
+  performance: performanceOutput,
 });
 
 const trainingLoadOutput = z.object({
@@ -498,9 +504,9 @@ export const registerLoadTools: ToolRegistrar = (server, ctx, deps) => {
     server,
     'get_capacities',
     {
-      title: 'What the athlete can do on terrain',
+      title: 'What the athlete can do',
       description:
-        'Over a period and for one sport, the same figures as the statistics page: median vertical speed by percent of slope, median heart rate by speed or power, and how output and heart rate drift by length of outing. Bins need three activities. Use them to set climbing paces and to judge long efforts; they describe the athlete and rank nobody.',
+        'Over a period and for one sport, the same figures as the statistics page: median vertical speed by percent of slope, median heart rate by speed or power, how output and heart rate drift by length of outing, and the performance the records point to: critical speed or power, likely race times for the longer distances, and whether the running records agree. Bins need three activities. Use them to set climbing paces, to judge long efforts and to answer what race time is realistic, always as the range given; they describe the athlete and rank nobody.',
       inputSchema: {
         athleteId: athleteIdInput,
         sport: z.nativeEnum(SportType),
@@ -513,17 +519,34 @@ export const registerLoadTools: ToolRegistrar = (server, ctx, deps) => {
     ({ athleteId, sport, from, to }) =>
       run(capacitiesOutput, async () => {
         const scope = await ctx.athlete(athleteId);
+        const yearAgo = addDaysToDateKey(scope.today, -365);
+        const first = from ?? yearAgo;
+        const last = to ?? scope.today;
         const query = {
           athleteId: scope.athleteId,
           sport: sport as unknown as SPORT_TYPE,
-          from: utcDay(from ?? addDaysToDateKey(scope.today, -365)),
-          to: utcDay(to ?? scope.today),
+          from: utcDay(first),
+          to: utcDay(last),
         };
-        const [terrain, cardiacCost, durability] = await Promise.all([
-          deps.statistics.getTerrain(ctx.user, query),
-          deps.statistics.getCardiacCost(ctx.user, query),
-          deps.statistics.getDurability(ctx.user, query),
-        ]);
+        const bests = (range: { from?: Date; to?: Date }) =>
+          deps.records.getRecords(ctx.user, {
+            sport,
+            athleteId: scope.athleteId,
+            ...range,
+          });
+        const [terrain, cardiacCost, durability, period, year, allTime] =
+          await Promise.all([
+            deps.statistics.getTerrain(ctx.user, query),
+            deps.statistics.getCardiacCost(ctx.user, query),
+            deps.statistics.getDurability(ctx.user, query),
+            bests({
+              from: startOfZonedDay(first, scope.timeZone),
+              // Excluded, unlike the last day asked
+              to: startOfZonedDay(addDaysToDateKey(last, 1), scope.timeZone),
+            }),
+            bests({ from: startOfZonedDay(yearAgo, scope.timeZone) }),
+            bests({}),
+          ]);
         return {
           athleteId: scope.athleteId,
           verticalSpeedBySlope: terrain.bins.map(({ bin, median }) => ({
@@ -545,6 +568,11 @@ export const registerLoadTools: ToolRegistrar = (server, ctx, deps) => {
               outings: count,
             })),
           })),
+          performance: summarizePerformance(query.sport, scope.timeZone, {
+            period,
+            year,
+            allTime,
+          }),
         };
       }),
   );
