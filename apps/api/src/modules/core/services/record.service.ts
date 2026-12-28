@@ -23,6 +23,7 @@ import {
   GetRecordEffortsQueryDto,
   ModeledMetricsDto,
   PowerEffort,
+  PowerEstimationDto,
   RECORD_TYPE,
   RecordEffortDto,
   RecordExclusionDto,
@@ -33,6 +34,7 @@ import {
   YearReviewRecordDto,
   median,
   modelFtp,
+  powerEstimation,
   runEnergyPerMetre,
 } from '@openathlete/shared';
 
@@ -331,6 +333,55 @@ export class RecordService {
       days: FTP_MODEL_DAYS,
       ftpRunning: modelFtp(running),
       ftpCycling: modelFtp(cycling),
+    };
+  }
+
+  /**
+   * CP / W' / Pmax estimated from the cycling power bests of the last days,
+   * a proposal the athlete confirms and enters — never saved by this call.
+   * CP/W' from a Monod-Scherrer fit on the 5-30 min bests (the window that
+   * matches both a 20 min best and race W' use); Pmax the best effort of
+   * 60 s or less. Null values when the records say too little.
+   */
+  async getPowerEstimation(
+    user: AuthUser,
+    athleteId?: Athlete['athleteId'],
+    now = new Date(),
+  ): Promise<PowerEstimationDto> {
+    const targetAthleteId = await this.targetAthleteId(user, athleteId);
+    const from = new Date(now);
+    from.setUTCHours(0, 0, 0, 0);
+    from.setUTCDate(from.getUTCDate() - FTP_MODEL_DAYS);
+
+    // Best power of each duration, cycling modalities, exclusions set aside.
+    const rows = await this.prisma.$queryRaw<BestRecordRow[]>`
+      SELECT DISTINCT ON (r.duration)
+        r.record_id, r.type, r.distance, r.duration, r.value, r.date,
+        a.event_id, e.name AS activity_name
+      FROM record r
+      JOIN event_activity a ON a.event_activity_id = r.event_activity_id
+      LEFT JOIN event e ON e.event_id = a.event_id
+      WHERE r.athlete_id = ${targetAthleteId}
+        AND r.type = 'POWER'
+        AND a.sport::text IN (${Prisma.join([...FTP_MODEL_SPORTS.cycling])})
+        AND r.date >= ${from}
+        AND ${notExcluded}
+      ORDER BY r.duration, r.value DESC`;
+    const estimation = powerEstimation(rows.map(toBestRecord));
+    const round1 = (value: number): number => Math.round(value * 10) / 10;
+    const pmax = estimation?.pmax ?? null;
+    return {
+      from,
+      days: FTP_MODEL_DAYS,
+      critical: estimation === null ? null : round1(estimation.critical),
+      // W' is modelled in joules; the metric and the chart read kilojoules.
+      reserve: estimation === null ? null : round1(estimation.reserve / 1000),
+      pmax: pmax === null ? null : round1(pmax),
+      criticalMargin:
+        estimation === null ? null : round1(estimation.criticalMargin),
+      reserveMargin:
+        estimation === null ? null : round1(estimation.reserveMargin / 1000),
+      efforts: estimation?.efforts.length ?? 0,
     };
   }
 

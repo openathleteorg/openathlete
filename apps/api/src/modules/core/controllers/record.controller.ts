@@ -143,6 +143,32 @@ export class RecordController {
 
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)
   @ApiBearerAuth()
+  @Get('power-estimation')
+  @ApiOperation({
+    summary: "CP / W' / Pmax estimated from recent rides",
+    description:
+      "Critical power and W' from a Monod-Scherrer fit on the cycling power bests of the last 90 days (the 5-30 min window), and Pmax from the best effort of 60 s or less. A proposal for the athlete to confirm and enter; nothing is saved by this call. Values are null when the records say too little. If no athleteId is provided, uses the authenticated user's athlete.",
+  })
+  @ApiQuery({
+    name: 'athleteId',
+    type: Number,
+    description:
+      "Optional athlete ID. If not provided, uses authenticated user's athlete.",
+    required: false,
+  })
+  @ApiResponse({ status: 200, description: "Estimated CP / W' / Pmax" })
+  @ApiResponse({ status: 403, description: 'Not allowed to read the athlete' })
+  @ApiResponse({ status: 404, description: 'Athlete not found' })
+  getPowerEstimation(
+    @JwtUser() user: AuthUser,
+    @Query('athleteId', new ParseIntPipe({ optional: true }))
+    athleteId?: Athlete['athleteId'],
+  ) {
+    return this.recordService.getPowerEstimation(user, athleteId);
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
   @Get('running-economy')
   @ApiOperation({
     summary: 'Running power per unit of speed',

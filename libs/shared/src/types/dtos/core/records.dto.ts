@@ -146,6 +146,34 @@ export const modeledMetricsSchema = z.object({
 export type ModeledMetricsDto = z.infer<typeof modeledMetricsSchema>;
 
 /**
+ * CP / W' / Pmax estimated from the cycling power bests of the recent days,
+ * for the athlete to confirm and enter — never saved by the call that reads
+ * it. CP/W' come from a Monod-Scherrer fit on the 5-30 min bests (the window
+ * that matches both a 20 min best and race W' use); Pmax is the best effort
+ * of 60 s or less. Null when the records say too little.
+ */
+export const powerEstimationSchema = z.object({
+  /** First day of the records the estimation reads */
+  from: z.coerce.date(),
+  /** Days of records the estimation reads */
+  days: z.number(),
+  /** Critical power, in watts */
+  critical: z.number().nullable(),
+  /** W' anaerobic reserve, in kilojoules (the unit the metric is stored in) */
+  reserve: z.number().nullable(),
+  /** Peak power, in watts (best effort of 60 s or less) */
+  pmax: z.number().nullable(),
+  /** 95% interval half-width on CP, in watts */
+  criticalMargin: z.number().nullable(),
+  /** 95% interval half-width on W', in kilojoules */
+  reserveMargin: z.number().nullable(),
+  /** Power bests the CP/W' fit used (5-30 min window) */
+  efforts: z.number(),
+});
+
+export type PowerEstimationDto = z.infer<typeof powerEstimationSchema>;
+
+/**
  * Running power per unit of speed on flat runs: watts per m/s, which is
  * joules per metre. FTP divided by it gives the threshold speed.
  */
