@@ -264,7 +264,7 @@ export const FEATURES: Record<Feature, FeatureRule> = {
   // deploy: set it then
   [Feature.ACTIVITY_MAPS]: {
     perk: 'everyone',
-    earlyAccess: { since: '2026-12-20' },
+    earlyAccess: { since: '2026-12-28' },
     teaser: 'hidden',
     serverEnforced: true,
   },
@@ -281,7 +281,7 @@ export const FEATURES: Record<Feature, FeatureRule> = {
   // always be seen and removed. `since` is the day of the deploy: set it then
   [Feature.TRAINING_ROUTES]: {
     perk: 'everyone',
-    earlyAccess: { since: '2026-12-26' },
+    earlyAccess: { since: '2026-12-28' },
     teaser: 'locked-entry',
     serverEnforced: true,
   },

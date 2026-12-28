@@ -74,7 +74,7 @@ export function MapStyleControls() {
             title={PALETTE_LABELS[option]()}
             onClick={() => setMapAppearance({ palette: option })}
             className={cn(
-              'flex size-9 items-center justify-center rounded-full outline-none',
+              'flex size-11 items-center justify-center rounded-full outline-none md:size-9',
               'focus-visible:ring-ring/50 focus-visible:ring-[3px]',
             )}
           >
@@ -103,7 +103,7 @@ export function MapStyleControls() {
             aria-checked={base === option}
             onClick={() => setMapAppearance({ base: option })}
             className={cn(
-              'min-h-9 rounded-sm px-3 text-xs font-medium transition-colors outline-none',
+              'min-h-11 rounded-sm px-3 text-xs font-medium transition-colors outline-none md:min-h-9',
               'focus-visible:ring-ring/50 focus-visible:ring-[3px]',
               base === option
                 ? 'bg-primary text-primary-foreground'

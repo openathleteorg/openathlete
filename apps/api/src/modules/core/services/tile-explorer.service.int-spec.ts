@@ -170,6 +170,7 @@ describe('tile explorer (PostgreSQL)', () => {
       `TRUNCATE ${tables.map((t) => `"${t.table_name}"`).join(', ')} RESTART IDENTITY CASCADE`,
     );
     for (const sql of accountFixtureSql) await prisma.$executeRawUnsafe(sql);
+    await prisma.activityTiles.deleteMany();
   });
 
   it('reads the tiles of the recordings stored, once each', async () => {
