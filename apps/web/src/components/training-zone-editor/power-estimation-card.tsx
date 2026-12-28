@@ -49,9 +49,10 @@ export function PowerEstimationCard({
   const [typedWPrime, setTypedWPrime] = useState<string>();
   const [typedPmax, setTypedPmax] = useState<string>();
 
-  const hasSuggestion = Boolean(
-    estimation?.critical || estimation?.reserve || estimation?.pmax,
-  );
+  const hasSuggestion =
+    estimation?.critical != null ||
+    estimation?.reserve != null ||
+    estimation?.pmax != null;
   if (!own || estimation == null || !hasSuggestion) return null;
 
   const cp = typedCp ?? String(estimation.critical ?? '');
@@ -60,10 +61,15 @@ export function PowerEstimationCard({
   const cpValue = Number(cp);
   const wPrimeValue = Number(wPrime);
   const pmaxValue = Number(pmax);
+  // CP and W' are mandatory and must be strictly positive. Pmax is optional:
+  // an athlete with no effort < 60 s in the window gets no Pmax suggestion, and
+  // Number('') === 0 would slip through isMetricValueAllowed (PMAX is not in
+  // ZERO_MEANS_MISSING) and persist an aberrant 0 W. Review 2.6 blocker.
   const valid =
+    cpValue > 0 &&
+    wPrimeValue > 0 &&
     isMetricValueAllowed(METRIC_TYPE.CRITICAL_POWER_CYCLING, cpValue) &&
-    isMetricValueAllowed(METRIC_TYPE.W_PRIME_CYCLING, wPrimeValue) &&
-    isMetricValueAllowed(METRIC_TYPE.PMAX_CYCLING, pmaxValue);
+    isMetricValueAllowed(METRIC_TYPE.W_PRIME_CYCLING, wPrimeValue);
 
   const save = async () => {
     try {
@@ -81,13 +87,20 @@ export function PowerEstimationCard({
           date: new Date(),
         },
       });
-      await createMetric.mutateAsync({
-        body: {
-          type: METRIC_TYPE.PMAX_CYCLING,
-          value: pmaxValue,
-          date: new Date(),
-        },
-      });
+      // Only persist Pmax when there is a real, positive value — never a 0 W
+      // placeholder when the 90-day window holds no sub-60 s effort.
+      if (
+        pmaxValue > 0 &&
+        isMetricValueAllowed(METRIC_TYPE.PMAX_CYCLING, pmaxValue)
+      ) {
+        await createMetric.mutateAsync({
+          body: {
+            type: METRIC_TYPE.PMAX_CYCLING,
+            value: pmaxValue,
+            date: new Date(),
+          },
+        });
+      }
       toast.success(m.power_estimation_saved());
       for (const delay of [90_000, 180_000]) {
         setTimeout(
