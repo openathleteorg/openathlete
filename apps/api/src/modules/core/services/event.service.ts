@@ -83,12 +83,13 @@ import {
 import {
   PLANNED_LOAD_METRICS,
   PlannedWorkoutStep,
+  activityDayStart,
   estimatePlannedSessionTrimp,
   getHeartRateProfile,
 } from '../helpers/training-load';
+import { routeCopy } from '../helpers/training-route';
 import { CALENDAR_EVENT_INCLUDES, EVENT_INCLUDES } from './event-includes';
 import { WbalService } from './wbal.service';
-import { routeCopy } from '../helpers/training-route';
 import { WorkoutService } from './workout.service';
 
 type ComparableStep = PlannedWorkoutStep & {
@@ -1141,19 +1142,19 @@ export class EventService {
               equipmentId: legacyPrimary,
               athleteId: event.athleteId!,
             },
-            select: { equipmentId: true },
+            select: { equipmentId: true, type: true },
           });
           if (!ownedPrimary) {
             throw new BadRequestException(
               "The equipment does not belong to the activity's athlete",
             );
           }
-        }
           if (primaryEquipmentId([ownedPrimary]) === null) {
             throw new BadRequestException(
               'Only a bike or shoes can be the main equipment of an activity',
             );
           }
+        }
         // equipmentId stays in `rest`: the normal update sets the column
       }
     }
@@ -1661,7 +1662,10 @@ export class EventService {
       where: {
         AND: [{ eventId: eventId }, accessibleBy(ability, 'read').Event],
       },
-      include: { activity: true },
+      include: {
+        activity: true,
+        athlete: { select: { user: { select: { timeZone: true } } } },
+      },
     });
 
     if (!event) {
@@ -1706,9 +1710,10 @@ export class EventService {
       athleteId !== null
     ) {
       try {
+        // Metrics are dated by the athlete's day, not the UTC one
         const params = await this.wbalService.getParameters(
           athleteId,
-          event.startDate,
+          activityDayStart(event.startDate, event.athlete?.user?.timeZone),
         );
         if (params) {
           wbal = wbalStream(watts, params.cp, params.wPrime, time);
