@@ -4812,5 +4812,18 @@
   "today_race_start": "Start",
   "today_race_wish": "Het werk is gedaan. Geniet ervan!",
   "week_story_planned": "training gepland",
-  "dfa_alpha1": "DFA α1"
+  "dfa_alpha1": "DFA α1",
+  "calendar_weather_range": "Max {max}°, min {min}°",
+  "weather_settings_title": "Kalenderweer",
+  "weather_settings_description": "Toont de verwachting voor de komende dagen onder elke dag van de kalender, op één plek die je kiest.",
+  "weather_place_label": "Plek",
+  "weather_place_none": "Geen plek gekozen: de kalender toont geen weer.",
+  "weather_place_clear": "Plek verwijderen",
+  "weather_place_search_placeholder": "Plaats, bijv. Dresden",
+  "weather_place_search": "Zoeken",
+  "weather_place_min_chars": "Typ minstens {min} tekens",
+  "weather_place_no_result": "Geen plek met die naam gevonden.",
+  "weather_place_search_failed": "De plaatszoeker antwoordt niet. Probeer het over een moment opnieuw.",
+  "weather_show": "Weer in de kalender tonen",
+  "weather_show_description": "De verwachting voor de komende zeven dagen, twee keer per dag bijgewerkt."
 }

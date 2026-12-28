@@ -4812,5 +4812,18 @@
   "today_race_start": "Start",
   "today_race_wish": "You have done the work. Enjoy it!",
   "week_story_planned": "of training planned",
-  "dfa_alpha1": "DFA α1"
+  "dfa_alpha1": "DFA α1",
+  "calendar_weather_range": "High {max}°, low {min}°",
+  "weather_settings_title": "Calendar weather",
+  "weather_settings_description": "Shows the forecast for the coming days under each day of the calendar, at one place you choose.",
+  "weather_place_label": "Place",
+  "weather_place_none": "No place chosen: the calendar shows no weather.",
+  "weather_place_clear": "Remove place",
+  "weather_place_search_placeholder": "City, e.g. Dresden",
+  "weather_place_search": "Search",
+  "weather_place_min_chars": "Type at least {min} characters",
+  "weather_place_no_result": "No place found with that name.",
+  "weather_place_search_failed": "The place search is not answering. Try again in a moment.",
+  "weather_show": "Show weather in the calendar",
+  "weather_show_description": "The forecast of the next seven days, asked again twice a day."
 }

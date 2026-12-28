@@ -1,5 +1,6 @@
 import { coachKeys } from '@/api/coach/coach.keys';
 import { subscriptionKeys } from '@/api/subscription/subscription.keys';
+import { weatherKeys } from '@/api/weather/weather.keys';
 import {
   MutationOptions,
   QueryOptions,
@@ -197,6 +198,17 @@ export const useUpdateAthleteSettingsMutation = (
       queryClient.invalidateQueries({
         queryKey: athleteKeys.getAthleteSettings(athleteId),
       });
+      // The place and the switch the calendar weather reads live here: the
+      // forecast cached for the hour must not outlive the change. Only those
+      // two fields move it, so the other settings leave the calendar alone
+      if (
+        'weatherLocationName' in variables ||
+        'weatherLocationEnabled' in variables
+      ) {
+        queryClient.invalidateQueries({
+          queryKey: [weatherKeys.getAthleteWeather],
+        });
+      }
     },
   });
 };
