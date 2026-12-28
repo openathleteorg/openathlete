@@ -533,8 +533,17 @@ export class GarminPersonalMetricsService {
               '/wellness-service/wellness/dailyHeartRate',
               { date: previousDay },
             );
-          } catch {
-            // The evening part stays missing; the night keeps its morning curve.
+          } catch (error) {
+            // Only a genuinely absent or unparseable previous day is
+            // swallowable — the night keeps its morning curve. A rate limit
+            // (or anything else) must NOT store a half-curve night: rethrow so
+            // the night is skipped here and rebuilds on the next sync instead
+            // of being saved incomplete and the day marked completed.
+            if (
+              !(error instanceof GarminPersonalError) ||
+              !['not_found', 'invalid_response'].includes(error.code)
+            )
+              throw error;
           }
           const night = buildPersonalNight({
             day: job.date,
@@ -543,7 +552,15 @@ export class GarminPersonalMetricsService {
             previousHeartRate,
             hrv: nightParts.hrv,
           });
-          if (night)
+          // An official Garmin night carries a stage timeline; the Personal
+          // builder has none. Don't clobber it on the shared
+          // (athlete, date, GARMIN) key — leave official nights untouched.
+          const existing = await this.sleepNights.find(
+            c.athleteId,
+            job.date,
+            ConnectorProvider.GARMIN,
+          );
+          if (night && !existing?.stages)
             await this.sleepNights.save(
               c.athleteId,
               ConnectorProvider.GARMIN,

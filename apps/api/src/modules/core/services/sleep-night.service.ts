@@ -21,7 +21,7 @@ export interface SleepNightWrite extends SleepNightInput {
   utcOffsetMinutes: number;
   /** What the source's daily summary knew of the night (JSON), when it has
    * no stage timeline to send — null fields stay null, never zeros */
-  summary?: unknown;
+  summary?: SleepNightDto['summary'];
 }
 
 const dayDate = (day: string) => new Date(`${day}T00:00:00.000Z`);
