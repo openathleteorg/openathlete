@@ -10,6 +10,11 @@ export const STREAM_CHANNELS = [
   'cadence',
   'watts',
   'distance',
+  'stanceTime',
+  'verticalOscillation',
+  'verticalRatio',
+  'stepLength',
+  'respiration',
 ] as const;
 export type StreamChannel = (typeof STREAM_CHANNELS)[number];
 
@@ -42,6 +47,16 @@ export interface AveragedStreams {
   watts?: (number | null)[];
   /** Metres covered at the end of each interval */
   distance?: (number | null)[];
+  /** Ground contact time in ms, over the samples that hold one: not long walks */
+  stanceTime?: (number | null)[];
+  /** mm */
+  verticalOscillation?: (number | null)[];
+  /** % */
+  verticalRatio?: (number | null)[];
+  /** mm */
+  stepLength?: (number | null)[];
+  /** Breaths per minute */
+  respiration?: (number | null)[];
   /** The point recorded nearest the middle of each interval */
   position?: (GpsPoint | null)[];
 }
@@ -173,6 +188,13 @@ export function averageStreams(
     cadence: () => mean(stream.cadence, (v) => v > 0),
     watts: () => mean(stream.watts, (v) => v >= 0),
     distance: () => distanceAtEnds(stream.distance),
+    // Null through a walk of over a minute, which the mean skips rather than
+    // counts as zero; the import bridges shorter ones
+    stanceTime: () => mean(stream.stanceTime, (v) => v > 0),
+    verticalOscillation: () => mean(stream.verticalOscillation, (v) => v > 0),
+    verticalRatio: () => mean(stream.verticalRatio, (v) => v > 0),
+    stepLength: () => mean(stream.stepLength, (v) => v > 0),
+    respiration: () => mean(stream.respiration, (v) => v > 0),
   };
 
   const result: AveragedStreams = {

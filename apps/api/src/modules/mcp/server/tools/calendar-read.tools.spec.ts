@@ -110,6 +110,32 @@ describe('get_activity_streams', () => {
     });
   });
 
+  it('gives the running dynamics the watch recorded, without asking for them', async () => {
+    const stream = compressActivityStream({
+      time,
+      // Walks the second minute
+      stanceTime: time.map((s) => (s < 60 ? 276.6 : null)),
+      verticalOscillation: time.map(() => 92.34),
+      verticalRatio: time.map(() => 8.16),
+      stepLength: time.map(() => 1130.4),
+      respiration: time.map(() => 35.2),
+    });
+
+    const result = await setup(run, stream).tools.get_activity_streams({
+      eventId: 7,
+      intervalSeconds: 60,
+    });
+
+    expect(result.isError).toBeFalsy();
+    expect(result.structuredContent).toMatchObject({
+      stanceTime: [277, null],
+      verticalOscillation: [92.3, 92.3],
+      verticalRatio: [8.2, 8.2],
+      stepLength: [1130, 1130],
+      respiration: [35, 35],
+    });
+  });
+
   it('gives a speed for sports read in km/h, and no attribution off Garmin', async () => {
     const { tools } = setup({
       ...run,

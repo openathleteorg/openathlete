@@ -94,6 +94,21 @@ describe('averageStreams', () => {
     expect(result?.heartrate).toEqual([150, null, null]);
   });
 
+  it('averages ground contact time over the samples that hold one, null through a long walk', () => {
+    const result = averageStreams(
+      {
+        time: [0, 60, 120, 180, 240, 300, 360],
+        // Runs 2 min, walks 3 min, runs again
+        stanceTime: [270, 290, null, null, null, 300, 300],
+      },
+      { intervalSeconds: 90 },
+    );
+
+    // 270 held 60 s and 290 held 30 s, then 290 for the 30 s before the walk
+    expect(result?.stanceTime?.[0]).toBeCloseTo(276.67);
+    expect(result?.stanceTime?.slice(1)).toEqual([290, null, 300]);
+  });
+
   it('widens the interval to stay under the point cap, and says so', () => {
     // 6 hours at 1 s would be 21,600 points
     const result = averageStreams(
