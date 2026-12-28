@@ -97,6 +97,7 @@ describe('the route of a planned run (PostgreSQL)', () => {
       noExports,
       noExports,
       noExports,
+      noExports,
     );
     bulk = new EventBulkService(prisma, abilities, events);
   });

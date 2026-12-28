@@ -31,13 +31,6 @@ export function prepareRouteGpx(buffer: Buffer) {
     trackPosition(toNumber(latitude), toNumber(longitude)),
   );
   const altitude = track.points!.map(({ elevation }) => toNumber(elevation));
-  // Not a number: the point is kept without an altitude
-  const points = routePointsOf({
-    latlng,
-    altitude: altitude.map((value) => value ?? NaN),
-  });
-  if (!points) throw new BadRequestException('GPX_INVALID');
-
   // A plan may leave kilometres between two points: with an hour for each, no
   // stretch is taken for a GPS glitch
   const { total } = trackDistance(
@@ -45,6 +38,13 @@ export function prepareRouteGpx(buffer: Buffer) {
     latlng.map((_, index) => index * 3600),
   );
   if (total > MAX_DISTANCE) throw new BadRequestException('GPX_LIMIT');
+  // Not a number: the point is kept without an altitude
+  const points = routePointsOf({
+    latlng,
+    altitude: altitude.map((value) => value ?? NaN),
+  });
+  if (!points) throw new BadRequestException('GPX_INVALID');
+
   const known = altitude.filter((value) => value !== null);
   return {
     name: text(track.name) ?? text(name),

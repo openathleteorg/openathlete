@@ -60,6 +60,18 @@ describe('routePointsOf', () => {
       51 + Math.sin(i / 500) / 100,
       13.7 + i / 100_000,
     ]);
-    expect(routePointsOf({ latlng })!.length).toBeLessThan(8000);
+    expect(routePointsOf({ latlng })!.length).toBeLessThanOrEqual(5000);
+  });
+
+  it('stays quick and small on a zigzag, where every sample is a corner', () => {
+    const latlng = Array.from({ length: 20_000 }, (_, i) => [
+      51 + i / 100_000,
+      13.7 + (i % 2) / 1000,
+    ]);
+    const start = performance.now();
+    const points = routePointsOf({ latlng })!;
+    // One pass over the whole track takes half a minute here
+    expect(performance.now() - start).toBeLessThan(5000);
+    expect(points.length).toBeLessThanOrEqual(5000);
   });
 });

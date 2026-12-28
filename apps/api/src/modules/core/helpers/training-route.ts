@@ -7,6 +7,13 @@ import {
 
 /** How far the simplified line may stray from the track, in metres */
 const TOLERANCE = 4;
+/** Points of a stored way: far more than a real one needs once simplified */
+const MAX_POINTS = 5000;
+/**
+ * The track is simplified in stretches of this many samples: on a zigzag, one
+ * pass over the whole would take time growing with the square of its length.
+ */
+const STRETCH = 100;
 /** A point at least this often, so the altitude profile survives straights */
 const MAX_SPACING = 50;
 const METRES_PER_DEGREE = 111_195;
@@ -42,19 +49,31 @@ function distanceToSegment(
         Math.max(0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / length),
       )
     : 0;
-  return distance(p, [a[0] + t * dx, a[1] + t * dy]);
+  const x = p[0] - a[0] - t * dx;
+  const y = p[1] - a[1] - t * dy;
+  // Called millions of times: Math.hypot is many times slower
+  return Math.sqrt(x * x + y * y);
 }
 
 /** Ramer-Douglas-Peucker, on a stack: a long run would overflow a recursion */
-function simplify(points: RoutePoint[]): RoutePoint[] {
+function simplify(
+  points: RoutePoint[],
+  tolerance = TOLERANCE,
+  spacing = MAX_SPACING,
+): RoutePoint[] {
   const plane = project(points);
   const kept = new Uint8Array(points.length);
-  kept[0] = kept[points.length - 1] = 1;
-  const stack: [number, number][] = [[0, points.length - 1]];
+  const final = points.length - 1;
+  const stack: [number, number][] = [];
+  for (let start = 0; start < final; start += STRETCH) {
+    const end = Math.min(start + STRETCH, final);
+    kept[start] = kept[end] = 1;
+    stack.push([start, end]);
+  }
   while (stack.length) {
     const [start, end] = stack.pop()!;
     let farthest = -1;
-    let most = TOLERANCE;
+    let most = tolerance;
     for (let i = start + 1; i < end; i++) {
       const away = distanceToSegment(plane[i], plane[start], plane[end]);
       if (away > most) {
@@ -70,11 +89,13 @@ function simplify(points: RoutePoint[]): RoutePoint[] {
   const result: RoutePoint[] = [];
   let last = 0;
   points.forEach((point, i) => {
-    if (!kept[i] && distance(plane[last], plane[i]) < MAX_SPACING) return;
+    if (!kept[i] && distance(plane[last], plane[i]) < spacing) return;
     result.push(point);
     last = i;
   });
-  return result;
+  return result.length > MAX_POINTS
+    ? simplify(result, tolerance * 2, spacing * 2)
+    : result;
 }
 
 const round = (value: number, digits: number) => Number(value.toFixed(digits));
