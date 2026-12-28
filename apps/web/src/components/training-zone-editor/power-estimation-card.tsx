@@ -1,8 +1,13 @@
 import { useGetMyAthleteQuery } from '@/api/athlete';
-import { useCreateMetricMutation } from '@/api/metric';
+import {
+  useCreateMetricMutation,
+  useGetLatestMetricsQuery,
+} from '@/api/metric';
 import { invalidateMetricDependentQueries } from '@/api/metric/metric.keys';
 import { useGetPowerEstimationQuery } from '@/api/record';
 import { m } from '@/paraglide/messages';
+import { getLocale } from '@/paraglide/runtime';
+import { getDateLocale } from '@/utils/locales';
 import { cn } from '@/utils/shadcn';
 import { useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
@@ -34,6 +39,9 @@ export function PowerEstimationCard({
   const { data: me } = useGetMyAthleteQuery();
   const own = athleteId === undefined || me?.athleteId === athleteId;
   const { data: estimation } = useGetPowerEstimationQuery(athleteId, {
+    enabled: own,
+  });
+  const { data: latestMetrics } = useGetLatestMetricsQuery(athleteId, {
     enabled: own,
   });
   const createMetric = useCreateMetricMutation();
@@ -92,6 +100,32 @@ export function PowerEstimationCard({
     }
   };
 
+  const formatDate = (date: string) =>
+    new Date(date).toLocaleDateString(getDateLocale(getLocale()), {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
+  const currentSegments: string[] = [];
+  const cpMetric = latestMetrics?.[METRIC_TYPE.CRITICAL_POWER_CYCLING];
+  const wPrimeMetric = latestMetrics?.[METRIC_TYPE.W_PRIME_CYCLING];
+  const pmaxMetric = latestMetrics?.[METRIC_TYPE.PMAX_CYCLING];
+  if (cpMetric) {
+    currentSegments.push(
+      `${m.power_estimation_cp()}: ${cpMetric.value} (${formatDate(cpMetric.date)})`,
+    );
+  }
+  if (wPrimeMetric) {
+    currentSegments.push(
+      `${m.power_estimation_wprime()}: ${wPrimeMetric.value} (${formatDate(wPrimeMetric.date)})`,
+    );
+  }
+  if (pmaxMetric) {
+    currentSegments.push(
+      `${m.power_estimation_pmax()}: ${pmaxMetric.value} (${formatDate(pmaxMetric.date)})`,
+    );
+  }
+
   return (
     <section
       data-power-estimation
@@ -103,6 +137,11 @@ export function PowerEstimationCard({
           days: estimation.days,
         })}
       </p>
+      {currentSegments.length > 0 && (
+        <p className="mt-1 text-xs text-muted-foreground">
+          {m.power_estimation_current({ values: currentSegments.join(' · ') })}
+        </p>
+      )}
       <form
         className="mt-3 flex flex-wrap items-end gap-3"
         onSubmit={(event) => {

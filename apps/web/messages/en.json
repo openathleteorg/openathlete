@@ -4902,6 +4902,7 @@
   "power_estimation_confirm": "Apply suggestion",
   "power_estimation_saved": "Saved. Your power metrics are updated from recent efforts.",
   "power_estimation_failed": "These values could not be saved. Try again.",
+  "power_estimation_current": "Current values in OA: {values}",
   "today_form_missing_hr": "Heart rate to set",
   "today_form_no_sessions": "No load calculated yet",
   "calories_consumed": "Energy consumed",

@@ -4902,6 +4902,7 @@
   "power_estimation_confirm": "Appliquer la suggestion",
   "power_estimation_saved": "C'est noté. Vos valeurs de puissance sont mises à jour d'après les efforts récents.",
   "power_estimation_failed": "Ces valeurs n'ont pas pu être enregistrées. Réessayez.",
+  "power_estimation_current": "Valeurs actuelles dans OA : {values}",
   "today_form_missing_hr": "FC à renseigner",
   "today_form_no_sessions": "Pas encore de charge calculée",
   "calories_consumed": "Énergie consommée",
