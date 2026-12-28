@@ -10,4 +10,5 @@ export {
   CheckoutRecoverableEvent,
   CoachCapacityEvent,
   PaymentFailedEvent,
+  StoreStillRenewsEvent,
 } from './billing.event';

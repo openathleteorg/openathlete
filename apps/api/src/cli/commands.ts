@@ -1,6 +1,9 @@
+import { z } from 'zod';
+
 import {
   ClubRole,
   ConnectorProvider,
+  InvitationStatus,
   MigrationSource,
   MigrationStatus,
   TokenType,
@@ -16,6 +19,10 @@ export const USAGE = `Usage: openathlete <command>
 
   list-users                  List the accounts of this instance
   reset-password <email>      Print a link to set a new password (valid 15 minutes)
+  change-email <old> <new> --yes
+                              Move an account to another email address: same
+                              account, same data, same password. Check first
+                              that the person reads the new address
   delete-user <email> --yes   Delete an account and all its data, for good
   delete-users --yes          Same for every email read from the standard input,
                               one per line (for waves of fake sign-ups)
@@ -60,6 +67,8 @@ export interface CliDeps {
   accountDeletion: AccountDeletionService;
   resendContacts: ResendContactsService;
   appUrl: string;
+  /** Writes the address a Stripe customer gets its invoices at */
+  setStripeCustomerEmail: (customerId: string, email: string) => Promise<void>;
   /** What an account sees of the support campaign, line by line */
   campaignPreview: (userId: number) => Promise<string[]>;
   /** Queues the analysis of these imports on the worker */
@@ -221,6 +230,120 @@ export async function runCommand(
         `${summary.synced} of ${summary.total} contacts synced${summary.failed ? `, ${summary.failed} failed (see the logs)` : ''}`,
       );
       return summary.failed > 0 ? 1 : 0;
+    }
+
+    case 'change-email': {
+      const user = await findUser();
+      if (!user) return 1;
+      const to = positional[1]?.trim().toLowerCase();
+      if (!z.string().email().safeParse(to).success) {
+        out(to ? `${to} is not an email address` : USAGE);
+        return 1;
+      }
+      if (to === user.email) {
+        out(`${user.email} already is the address of this account`);
+        return 1;
+      }
+      const taken = await deps.prisma.user.findFirst({
+        where: {
+          email: { equals: to, mode: 'insensitive' },
+          userId: { not: user.userId },
+        },
+        select: { userId: true },
+      });
+      if (taken) {
+        out(`${to} is the address of another account (user ${taken.userId})`);
+        return 1;
+      }
+      const account = await deps.prisma.user.findUniqueOrThrow({
+        where: { userId: user.userId },
+        select: {
+          emailNewsConsentAt: true,
+          subscription: { select: { stripeCustomerId: true } },
+          clubMemberships: {
+            where: { role: ClubRole.OWNER },
+            select: {
+              club: {
+                select: {
+                  subscription: { select: { stripeCustomerId: true } },
+                },
+              },
+            },
+          },
+        },
+      });
+      // Their own customer, and the one of each club they own
+      const customers = [
+        account.subscription,
+        ...account.clubMemberships.map(({ club }) => club.subscription),
+      ].flatMap((row) => row?.stripeCustomerId ?? []);
+      const news =
+        account.emailNewsConsentAt !== null && deps.resendContacts.isEnabled();
+      if (!rest.includes('--yes')) {
+        out(
+          `This moves user ${user.userId} from ${user.email} to ${to}, with their open invitations${customers.length ? `, ${customers.length} Stripe customer${customers.length === 1 ? '' : 's'}` : ''}${news ? ', their Resend contact' : ''}. Add --yes to confirm.`,
+        );
+        return 1;
+      }
+
+      const old = { equals: user.email, mode: 'insensitive' as const };
+      await deps.prisma.$transaction([
+        deps.prisma.user.update({
+          where: { userId: user.userId },
+          data: { email: to },
+        }),
+        // Open invitations find their person by address; answered ones keep
+        // the address they were sent to
+        deps.prisma.athleteInvitation.updateMany({
+          where: {
+            email: old,
+            OR: [{ status: null }, { status: InvitationStatus.PENDING }],
+          },
+          data: { email: to },
+        }),
+        deps.prisma.coachInvitation.updateMany({
+          where: { email: old, status: InvitationStatus.PENDING },
+          data: { email: to },
+        }),
+        deps.prisma.clubInvitation.updateMany({
+          where: { email: old, acceptedAt: null },
+          data: { email: to },
+        }),
+        // A reset link already sent to the old mailbox must not open the account
+        deps.prisma.token.deleteMany({
+          where: { userId: user.userId, type: TokenType.PASSWORD_RESET },
+        }),
+      ]);
+      out(`User ${user.userId} moved from ${user.email} to ${to}`);
+
+      let failed = false;
+      for (const customerId of customers) {
+        try {
+          await deps.setStripeCustomerEmail(customerId, to);
+          out(`Stripe customer ${customerId} updated`);
+        } catch (error) {
+          failed = true;
+          out(
+            `Stripe customer ${customerId} NOT updated, change its email in the Dashboard: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+      }
+      if (news) {
+        const removed = await deps.resendContacts.remove(user.email);
+        const synced = await deps.resendContacts.sync(user.userId);
+        if (removed && synced) {
+          out('Resend contact updated');
+        } else {
+          failed = true;
+          out(
+            `Resend contact NOT fully updated (see the logs):${removed ? '' : ` delete ${user.email} there;`}${synced ? '' : ` add ${to} with sync-resend-contacts`}`,
+          );
+        }
+      }
+      out(
+        `Tell them to sign in again with ${to}, with the same password. With Google or Apple, the account must be the one of ${to}: signing in with ${user.email} would make a second, empty account.`,
+      );
+      return failed ? 1 : 0;
     }
 
     case 'delete-user': {

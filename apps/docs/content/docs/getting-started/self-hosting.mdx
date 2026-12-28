@@ -323,6 +323,7 @@ Commands run inside the API container:
 ```bash
 docker compose exec api openathlete list-users
 docker compose exec api openathlete reset-password ana@example.com
+docker compose exec api openathlete change-email ana@example.com ana@new.example.com --yes
 docker compose exec api openathlete delete-user ana@example.com --yes
 docker compose exec -T api openathlete delete-users --yes < emails.txt
 docker compose exec api openathlete garmin-backfill
@@ -331,6 +332,7 @@ docker compose exec api openathlete migration-analyze 12 15 --yes
 
 - `list-users` lists the accounts with their id, name, roles and creation date.
 - `reset-password` prints a link to set a new password, valid 15 minutes, to pass on to the person.
+- `change-email` moves the account to another address: same account, same data, same password. Check first that the person reads the new address. Without `--yes` it only says what it would do.
 - `delete-user` deletes the account and all its data, as the user would from Settings; it asks for `--yes`.
 - `delete-users` does the same for every email of the file, one per line, after a wave of fake sign-ups for instance. Without `--yes` it only counts the accounts it would delete.
 - `garmin-backfill` asks Garmin to send the last 30 days of activities of every connected Garmin account again, after notifications were lost (the API was down for long, or failed to read them). Activities already imported are skipped.

@@ -691,6 +691,9 @@ enum LifecycleEmailKind {
   COACH_QUESTION
   /// Stripe could not charge a renewal: update the card (ref: the invoice)
   PAYMENT_FAILED
+  /// A store is set to charge Supporter again to someone on a Coach plan
+  /// (ref: the store and the day it renews)
+  STORE_STILL_RENEWS
   /// A payment page left unpaid, to those who asked for news: the link that
   /// reopens it (ref: the month, so one a month at most)
   CHECKOUT_RECOVERY

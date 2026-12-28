@@ -159,6 +159,9 @@ export function ClubPlanBuy({
           {m.club_plan_transfer()}
         </a>
       </div>
+      <p className="text-sm text-pretty" data-club-plan-individual>
+        {m.club_plan_individual_note()}
+      </p>
       <p className="text-xs text-pretty text-muted-foreground">
         {m.club_plan_pay_note()}{' '}
         <a

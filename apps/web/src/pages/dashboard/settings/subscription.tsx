@@ -389,9 +389,10 @@ export function SubscriptionSettingsPage() {
 
       <SupporterBadgeSettings show={subscription.showSupporterBadge} />
 
-      {/* A coach plan changes here; a Supporter who coaches may take one */}
+      {/* A coach plan changes here; a Supporter who coaches may take one,
+          also when a store bills them and will not renew */}
       {(coachesSomeone(subscription) || isCoach) &&
-        !subscription.cancelAtPeriodEnd && (
+        (!subscription.cancelAtPeriodEnd || billedByStore) && (
           <CoachPlansSection analyticsSource={offerSource} />
         )}
 

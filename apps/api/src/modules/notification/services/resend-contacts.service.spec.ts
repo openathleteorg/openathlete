@@ -107,7 +107,7 @@ describe('ResendContactsService', () => {
   it('deletes the contact of a deleted account, and ignores an unknown one', async () => {
     fetchMock.mockResolvedValue(notFound());
     const { service } = setup(null);
-    await service.remove('ana@example.com');
+    await expect(service.remove('ana@example.com')).resolves.toBe(true);
     expect(call(0)).toMatchObject({
       method: 'DELETE',
       url: 'https://api.resend.com/contacts/ana%40example.com',
@@ -118,7 +118,7 @@ describe('ResendContactsService', () => {
     fetchMock.mockResolvedValue(new Response('{}', { status: 500 }));
     const { service } = setup(consenting);
     await expect(service.sync(1)).resolves.toBe(false);
-    await expect(service.remove('ana@example.com')).resolves.toBeUndefined();
+    await expect(service.remove('ana@example.com')).resolves.toBe(false);
   });
 
   it('syncs every consenting account, and counts the failures', async () => {

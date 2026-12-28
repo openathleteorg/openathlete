@@ -26,7 +26,7 @@ import {
 } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 
-import { Subscription } from '@openathlete/database';
+import { BillingProvider, Subscription } from '@openathlete/database';
 import {
   ApiEnvSchemaType,
   AppleAccountTokenDto,
@@ -350,6 +350,11 @@ export class GoogleNotificationsController {
       this.logger.log(
         'No subscription linked to this Google Play purchase yet',
       );
+      return { received: true };
+    }
+    // The user has a subscription billed elsewhere: this purchase gave them
+    // nothing, and Google refunds it if left unacknowledged
+    if (result.after.provider !== BillingProvider.google) {
       return { received: true };
     }
     await acknowledgeIfNeeded(

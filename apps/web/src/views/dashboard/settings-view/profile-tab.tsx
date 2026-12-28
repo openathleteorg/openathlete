@@ -28,6 +28,7 @@ import { z } from 'zod';
 
 import {
   BillingProvider,
+  SubscriptionPlan,
   SubscriptionStatus,
   updateAccountDtoSchema,
 } from '@openathlete/shared';
@@ -67,7 +68,12 @@ export function ProfileTab() {
       ? m.delete_account_app_store_warning()
       : storeRenews === BillingProvider.GOOGLE
         ? m.delete_account_play_store_warning()
-        : null;
+        : // A Coach plan may have replaced a store's subscription
+          subscription?.provider === BillingProvider.STRIPE &&
+            (subscription.plan === SubscriptionPlan.COACH ||
+              subscription.plan === SubscriptionPlan.COACH_PRO)
+          ? m.delete_account_other_store_warning()
+          : null;
   const deleteAccountMutation = useDeleteAccountMutation({
     onSuccess: async () => {
       toast.success(m.account_deleted_successfully());

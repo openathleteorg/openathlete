@@ -1,3 +1,6 @@
+import { Offer } from '@openathlete/shared';
+
+import { StoreStillRenewsEvent } from 'src/events';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import {
@@ -7,6 +10,7 @@ import {
   pushAuthorization,
   pushBody,
 } from '../google/google-play.fixture';
+import { coachProOnStripe } from '../services/stripe-subscription.fixture';
 import { SubscriptionService } from '../services/subscription.service';
 import {
   GoogleNotificationsController,
@@ -63,10 +67,11 @@ describe('Google Play purchases and notifications (PostgreSQL)', () => {
 
     const config = googlePlayConfig();
     google = new TestGooglePlayService(config);
-    subscriptions = new SubscriptionService(prisma, {
-      billingEnabled: true,
-      intervalOfPrice: () => null,
-    } as never);
+    subscriptions = new SubscriptionService(
+      prisma,
+      { billingEnabled: true, intervalOfPrice: () => null } as never,
+      { emit } as never,
+    );
     purchases = new GooglePlayController(
       google,
       subscriptions,
@@ -486,6 +491,116 @@ describe('Google Play purchases and notifications (PostgreSQL)', () => {
     await expect(
       subscriptions.assertBilledByStripe(otherUserId),
     ).resolves.toBeUndefined();
+  });
+
+  describe('and a Coach plan bought on the web', () => {
+    const cancelled = () =>
+      googlePurchase({
+        expiryTime: FAR,
+        autoRenew: false,
+        subscriptionState: 'SUBSCRIPTION_STATE_CANCELED',
+        acknowledgementState: 'ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED',
+      });
+    const buyCoachPro = () =>
+      subscriptions.saveStripeSubscription(
+        userId,
+        'cus_coach',
+        coachProOnStripe(),
+      );
+    const warnings = () =>
+      emit.mock.calls.filter(([slug]) => slug === StoreStillRenewsEvent.SLUG);
+
+    it('may be bought once the subscription will not renew, and nothing else', async () => {
+      google.purchases.set('tok-1', googlePurchase({ expiryTime: FAR }));
+      await record('tok-1');
+      await expect(
+        subscriptions.assertBilledByStripe(userId, Offer.COACH_PRO),
+      ).rejects.toThrow('MANAGED_BY_PLAY_STORE');
+
+      google.purchases.set('tok-1', cancelled());
+      await notify(3, 'tok-1');
+      await expect(
+        subscriptions.assertBilledByStripe(userId, Offer.COACH_PRO),
+      ).resolves.toBeUndefined();
+      await expect(
+        subscriptions.assertBilledByStripe(userId, Offer.SUPPORTER),
+      ).rejects.toThrow('MANAGED_BY_PLAY_STORE');
+    });
+
+    it('is received once paid, and survives an expiry and a refund heard later', async () => {
+      google.purchases.set('tok-1', cancelled());
+      await record('tok-1');
+      await buyCoachPro();
+      analytics.send.mockClear();
+
+      google.purchases.set(
+        'tok-1',
+        googlePurchase({
+          expiryTime: PAST,
+          autoRenew: false,
+          subscriptionState: 'SUBSCRIPTION_STATE_EXPIRED',
+        }),
+      );
+      await notify(13, 'tok-1');
+      await notify(12, 'tok-1');
+
+      expect(await row()).toMatchObject({
+        plan: 'COACH_PRO',
+        provider: 'stripe',
+        status: 'trialing',
+        stripeSubscriptionId: 'sub_coach',
+      });
+      // Nobody is reported as gone back to the free plan
+      expect(analytics.send).not.toHaveBeenCalled();
+      expect(warnings()).toEqual([]);
+    });
+
+    it('is received when Google still renews, with a warning, again if turned back on', async () => {
+      google.purchases.set('tok-1', googlePurchase({ expiryTime: FAR }));
+      await record('tok-1');
+      await buyCoachPro();
+      expect(await row()).toMatchObject({ plan: 'COACH_PRO' });
+      expect(warnings()).toHaveLength(1);
+
+      await notify(7, 'tok-1');
+      expect(warnings()).toHaveLength(2);
+      expect(warnings()[1][1]).toEqual({
+        payload: { userId, store: 'google', renewsAt: new Date(FAR) },
+      });
+      expect(await row()).toMatchObject({ plan: 'COACH_PRO' });
+    });
+
+    it('leaves a purchase that gave nothing to be refunded by Google', async () => {
+      await buyCoachPro();
+      const mine = await subscriptions.getOrCreateAppleAccountToken(userId);
+      google.purchases.set(
+        'tok-1',
+        googlePurchase({
+          expiryTime: FAR,
+          externalAccountIdentifiers: { obfuscatedExternalAccountId: mine },
+        }),
+      );
+      await expect(record('tok-1')).rejects.toThrow('ALREADY_SUPPORTER');
+      await notify(4, 'tok-1');
+      expect(google.acknowledged).toEqual([]);
+    });
+
+    it('gives the months already paid back, by a restore, when Coach ends first', async () => {
+      google.purchases.set('tok-1', cancelled());
+      await record('tok-1');
+      await buyCoachPro();
+      await subscriptions.updateSubscriptionFromWebhook(
+        coachProOnStripe({ status: 'canceled' }),
+      );
+
+      await expect(record('tok-1')).resolves.toEqual({ entitled: true });
+      expect(await row()).toMatchObject({
+        plan: 'SUPPORTER',
+        provider: 'google',
+        cancelAtPeriodEnd: true,
+        currentPeriodEnd: new Date(FAR),
+      });
+    });
   });
 
   it('is off without its configuration', async () => {
