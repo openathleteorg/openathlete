@@ -35,13 +35,22 @@ import {
 
 export type TrainingEventSchema = z.infer<typeof trainingEventSchema>;
 
+/** Web locales that cannot be stored as an account language yet */
+const WEB_ONLY_LANGUAGES: Partial<
+  Record<NonNullable<GenerateEventDto['locale']>, string>
+> = {
+  ja: 'Japanese',
+  'zh-Hant': 'Traditional Chinese',
+  'zh-Hans': 'Simplified Chinese',
+};
+
 export function defaultOutputLanguageInstruction(
   locale: GenerateEventDto['locale'],
   language: string | undefined,
   isOwnAthlete: boolean,
 ): string {
-  // Japanese is a web locale but cannot be stored as an account language yet.
-  const output = locale === 'ja' && isOwnAthlete ? 'Japanese' : language;
+  const output =
+    (isOwnAthlete && locale && WEB_ONLY_LANGUAGES[locale]) || language;
   return output ? `Default output language: ${output}.\n` : '';
 }
 

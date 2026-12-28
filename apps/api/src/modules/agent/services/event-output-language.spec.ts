@@ -59,17 +59,21 @@ describe('training output language', () => {
     );
   });
 
-  it('uses Japanese for a Japanese interface on the user’s own calendar', async () => {
+  it.each([
+    ['ja', 'Japanese'],
+    ['zh-Hant', 'Traditional Chinese'],
+    ['zh-Hans', 'Simplified Chinese'],
+  ] as const)('answers a %s interface in %s', async (locale, expected) => {
     generateObject.mockResolvedValue({ name: 'Easy ride', sport: 'CYCLING' });
     jest.spyOn(generation, 'athleteContext').mockResolvedValue({
       ...context,
       language: 'English',
     });
 
-    await generation.generateTrainingEvent('Easy cycling', 1, 2, 'ja');
+    await generation.generateTrainingEvent('Easy cycling', 1, 2, locale);
 
     expect(generateObject.mock.calls[0][2]).toContain(
-      'Default output language: Japanese.',
+      `Default output language: ${expected}.`,
     );
   });
 

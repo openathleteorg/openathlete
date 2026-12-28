@@ -13,6 +13,8 @@ for (const [locale, calendar] of [
   ['pl', 'Kalendarz'],
   ['nl', 'Kalender'],
   ['ja', 'カレンダー'],
+  ['zh-Hant', '日曆'],
+  ['zh-Hans', '日历'],
 ]) {
   test(`renders the dashboard in ${locale}`, async ({ page, context }) => {
     await context.addCookies([

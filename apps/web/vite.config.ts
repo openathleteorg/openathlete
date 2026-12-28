@@ -80,7 +80,9 @@ export default defineConfig(async () => ({
         'cookie',
         'localStorage',
         'globalVariable',
-        'preferredLanguage',
+        // Replaces preferredLanguage so zh-TW/HK/MO and zh-CN/SG/MY resolve
+        // to zh-Hant/zh-Hans before later entries like en-US.
+        'custom-preferred-language',
         'custom-instance-default',
         'baseLocale',
       ],
