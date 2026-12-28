@@ -93,7 +93,7 @@ describe('equipment assignment helpers (PostgreSQL)', () => {
   it('swapping the primary detaches the old one but keeps the other pieces attached (#266 point 1, #336 blocker 2)', async () => {
     const bike = await equipment('Road bike', 'BIKE');
     const chain = await equipment('Chain', 'CHAIN');
-    const cassette = await equipment('Cassette', 'CASSETTE');
+    const gravel = await equipment('Gravel bike', 'BIKE');
     const ride = await cyclingActivity(bike.equipmentId);
     const eaId = ride.activity!.eventActivityId;
     await prisma.eventActivityEquipment.createMany({
@@ -103,21 +103,38 @@ describe('equipment assignment helpers (PostgreSQL)', () => {
       ],
     });
 
-    // The web form edits the single slot: swap the primary to the cassette,
-    // the bike was the previous primary
+    // The web form edits the single slot: swap the primary to the other bike,
+    // the road bike was the previous primary
     await ensurePrimaryEquipmentPivot(
       prisma,
       DELETED_ATHLETE_ID,
       eaId,
-      cassette.equipmentId,
+      gravel.equipmentId,
       bike.equipmentId,
     );
 
     // The bike (previous primary) is detached; the chain (secondary) survived
-    // and the cassette is now attached (#336 blocker 2)
+    // and the gravel bike is now attached (#336 blocker 2)
     expect(await carried(eaId)).toEqual(
-      [chain.equipmentId, cassette.equipmentId].sort((a, b) => a - b),
+      [chain.equipmentId, gravel.equipmentId].sort((a, b) => a - b),
     );
+  });
+
+  it('refuses a part as the main equipment', async () => {
+    const bike = await equipment('Road bike', 'BIKE');
+    const cassette = await equipment('Cassette', 'CASSETTE');
+    const ride = await cyclingActivity(bike.equipmentId);
+    const eaId = ride.activity!.eventActivityId;
+
+    await expect(
+      ensurePrimaryEquipmentPivot(
+        prisma,
+        DELETED_ATHLETE_ID,
+        eaId,
+        cassette.equipmentId,
+        bike.equipmentId,
+      ),
+    ).rejects.toThrow(BadRequestException);
   });
 
   it('clearing the primary detaches it but keeps the other pieces', async () => {
@@ -153,7 +170,7 @@ describe('equipment assignment helpers (PostgreSQL)', () => {
       where: { eventActivityId: eaId },
     });
 
-    // The migration's data copy (20261223120000_add_equipment_pivot): legacy
+    // The migration's data copy (20261228130100_add_equipment_pivot): legacy
     // equipment_id -> pivot, ON CONFLICT DO NOTHING against the unique index
     const copy = () =>
       prisma.$executeRawUnsafe(
@@ -200,7 +217,8 @@ describe('equipment assignment helpers (PostgreSQL)', () => {
     ]);
 
     expect(await carried(eaId)).toEqual([cassette.equipmentId]);
-    expect(await columnOf(eaId)).toBe(cassette.equipmentId);
+    // A part is carried, but is not what the ride was done with
+    expect(await columnOf(eaId)).toBeNull();
   });
 
   it('setActivityEquipment([]) detaches everything', async () => {

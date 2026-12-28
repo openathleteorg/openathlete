@@ -1,7 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 
-import { EquipmentType } from '@openathlete/database';
-
+import { primaryEquipmentId } from 'src/modules/core/helpers/equipment-assignment';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import { ActivityPipelineContext, ActivityProcessor } from '../types';
@@ -42,19 +41,18 @@ export class EquipmentProcessor implements ActivityProcessor {
     });
     if (defaults.length === 0) return;
 
-    // The primary is the bike when one is a default, otherwise the oldest
-    // default (chronological order above)
-    const primary =
-      defaults.find((d) => d.type === EquipmentType.BIKE)?.equipmentId ??
-      defaults[0].equipmentId;
-
     // Only while the activity is still without equipment — the condition
     // lives in the write itself (atomic gate on equipmentId IS NULL), not in
     // a separate read, so a choice made meanwhile is never overwritten
     // (#266 review point 7)
     const gated = await this.prisma.eventActivity.updateMany({
-      where: { eventActivityId: ctx.eventActivityId, equipmentId: null },
-      data: { equipmentId: primary },
+      where: {
+        eventActivityId: ctx.eventActivityId,
+        equipmentId: null,
+        // Parts alone leave equipmentId empty
+        equipmentAssignments: { none: {} },
+      },
+      data: { equipmentId: primaryEquipmentId(defaults) },
     });
     if (gated.count === 0) return; // the athlete chose meanwhile
 

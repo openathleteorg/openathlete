@@ -226,4 +226,29 @@ describe('default equipment (PostgreSQL)', () => {
       ).equipmentId,
     ).toBe(bike.equipmentId);
   });
+
+  it('attaches default parts without making one the main equipment', async () => {
+    const chain = await prisma.equipment.create({
+      data: {
+        name: 'Chain',
+        type: 'CHAIN',
+        isDefault: true,
+        sports: ['CYCLING'],
+        athleteId: DELETED_ATHLETE_ID,
+      },
+    });
+    const ride = await activity('2026-03-01', 'CYCLING');
+    const eventActivityId = ride.activity!.eventActivityId;
+
+    await processor.run({ eventId: ride.eventId, eventActivityId });
+
+    const stored = await prisma.eventActivity.findUniqueOrThrow({
+      where: { eventActivityId },
+      include: { equipmentAssignments: true },
+    });
+    expect(stored.equipmentId).toBeNull();
+    expect(stored.equipmentAssignments.map((e) => e.equipmentId)).toEqual([
+      chain.equipmentId,
+    ]);
+  });
 });

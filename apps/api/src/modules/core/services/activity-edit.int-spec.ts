@@ -136,10 +136,10 @@ describe('editing an activity (PostgreSQL)', () => {
     const chain = await prisma.equipment.create({
       data: { name: 'Chain', type: 'CHAIN', athleteId: DELETED_ATHLETE_ID },
     });
-    const cassette = await prisma.equipment.create({
+    const gravel = await prisma.equipment.create({
       data: {
-        name: 'Cassette',
-        type: 'CASSETTE',
+        name: 'Gravel bike',
+        type: 'BIKE',
         athleteId: DELETED_ATHLETE_ID,
       },
     });
@@ -177,11 +177,11 @@ describe('editing an activity (PostgreSQL)', () => {
     // The web form only knows the single legacy slot: swap the primary
     await events.updateEvent(athlete, ride.eventId, {
       type: EVENT_TYPE.ACTIVITY,
-      equipmentId: cassette.equipmentId,
+      equipmentId: gravel.equipmentId,
     });
 
     // The chain (secondary) stays attached and the primary column moved to the
-    // cassette; the bike (previous primary) is detached so it stops accruing
+    // gravel bike; the bike (previous primary) is detached so it stops accruing
     // distance as a phantom secondary (#336 blocker 2) — a revert of the
     // wiring to setActivityEquipment would drop the chain here
     const carried = (
@@ -193,12 +193,12 @@ describe('editing an activity (PostgreSQL)', () => {
       .map((r) => r.equipmentId)
       .sort((a, b) => a - b);
     expect(carried).toEqual(
-      [chain.equipmentId, cassette.equipmentId].sort((a, b) => a - b),
+      [chain.equipmentId, gravel.equipmentId].sort((a, b) => a - b),
     );
     const { equipmentId } = await prisma.eventActivity.findUniqueOrThrow({
       where: { eventActivityId: eaId },
     });
-    expect(equipmentId).toBe(cassette.equipmentId);
+    expect(equipmentId).toBe(gravel.equipmentId);
   });
 
   it('gives a 40 km ride to the bike and the chain each via the pivot (#336 blocker 1)', async () => {

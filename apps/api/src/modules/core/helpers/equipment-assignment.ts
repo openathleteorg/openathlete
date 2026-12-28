@@ -5,12 +5,25 @@ import { EquipmentType } from '@openathlete/database';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 /**
+ * What an activity was done with: a bike before shoes. Parts and accessories
+ * (a cassette, a chain...) are carried by it, and are never the equipment
+ * shown on the activity or edited by its single-equipment field.
+ */
+export const primaryEquipmentId = (
+  equipment: { equipmentId: number; type: EquipmentType }[],
+): number | null =>
+  (
+    equipment.find((e) => e.type === EquipmentType.BIKE) ??
+    equipment.find((e) => e.type === EquipmentType.SHOE)
+  )?.equipmentId ?? null;
+
+/**
  * Replaces the equipment carried by an activity.
  *
  * The join table event_activity_equipment is the source of truth; the legacy
  * event_activity.equipment_id column is kept in sync with the primary
- * equipment (a BIKE when one is requested, otherwise the first id) so the
- * readers that still use it keep working. An empty list detaches everything.
+ * equipment (`primaryEquipmentId`) so the readers that still use it keep
+ * working. An empty list detaches everything.
  *
  * Every requested equipment must belong to the athlete, otherwise the whole
  * call is rejected (nothing is written).
@@ -47,10 +60,6 @@ export async function setActivityEquipment(
     );
   }
 
-  const primary =
-    owned.find((e) => e.type === EquipmentType.BIKE)?.equipmentId ??
-    owned[0].equipmentId;
-
   await prisma.$transaction([
     prisma.eventActivityEquipment.deleteMany({
       where: { eventActivityId },
@@ -63,7 +72,7 @@ export async function setActivityEquipment(
     }),
     prisma.eventActivity.update({
       where: { eventActivityId },
-      data: { equipmentId: primary },
+      data: { equipmentId: primaryEquipmentId(owned) },
     }),
   ]);
 }
@@ -89,11 +98,16 @@ export async function ensurePrimaryEquipmentPivot(
   if (equipmentId != null) {
     const owned = await prisma.equipment.findFirst({
       where: { equipmentId, athleteId },
-      select: { equipmentId: true },
+      select: { equipmentId: true, type: true },
     });
     if (!owned) {
       throw new BadRequestException(
         "The equipment does not belong to the activity's athlete",
+      );
+    }
+    if (primaryEquipmentId([owned]) === null) {
+      throw new BadRequestException(
+        'Only a bike or shoes can be the main equipment of an activity',
       );
     }
   }

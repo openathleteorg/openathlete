@@ -5,8 +5,8 @@ import { m } from '@/paraglide/messages';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 
 interface P {
-  /** The legacy primary equipment of the activity */
-  equipmentId: number;
+  /** The bike or shoes of the activity, shown first */
+  equipmentId: number | null;
   /** Every equipment carried, when the event was read with the include */
   equipmentIds?: number[];
 }
@@ -14,7 +14,7 @@ interface P {
 export function EquipmentStat({ equipmentId, equipmentIds }: P) {
   const units = useUnits();
   const { data: equipment = [] } = useGetMyEquipmentQuery();
-  const ids = equipmentIds?.length ? equipmentIds : [equipmentId];
+  const ids = [...new Set([equipmentId, ...(equipmentIds ?? [])])];
   const items = ids
     .map((id) => equipment.find((e) => e.equipmentId === id))
     .filter((item): item is NonNullable<typeof item> => Boolean(item));

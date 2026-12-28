@@ -77,6 +77,7 @@ import {
 import { OWN_SESSION, resolveStepsOrRefuse } from '../helpers/athlete-targets';
 import {
   ensurePrimaryEquipmentPivot,
+  primaryEquipmentId,
   setActivityEquipment,
 } from '../helpers/equipment-assignment';
 import {
@@ -1148,6 +1149,11 @@ export class EventService {
             );
           }
         }
+          if (primaryEquipmentId([ownedPrimary]) === null) {
+            throw new BadRequestException(
+              'Only a bike or shoes can be the main equipment of an activity',
+            );
+          }
         // equipmentId stays in `rest`: the normal update sets the column
       }
     }
