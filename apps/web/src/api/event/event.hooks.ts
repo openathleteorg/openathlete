@@ -262,21 +262,33 @@ export const useGetMyEventsQuery = (
   athleteId?: number,
   startDate?: Date,
   endDate?: Date,
-  opt?: QueryOptions<Awaited<ReturnType<typeof EventAPI.getMyEvents>>>,
-) =>
-  useQuery({
-    placeholderData: () =>
-      offlineEvents([
-        eventKeys.getMyEvents,
+  opt?: QueryOptions<Awaited<ReturnType<typeof EventAPI.getMyEvents>>> & {
+    calendarSummary?: boolean;
+  },
+) => {
+  const { calendarSummary = false, ...queryOptions } = opt ?? {};
+  const queryKey = [
+    eventKeys.getMyEvents,
+    isCoach,
+    athleteId,
+    startDate,
+    endDate,
+    ...(calendarSummary ? ['calendar-summary'] : []),
+  ];
+  return useQuery({
+    placeholderData: () => offlineEvents(queryKey),
+    ...queryOptions,
+    queryFn: () =>
+      EventAPI.getMyEvents(
         isCoach,
         athleteId,
         startDate,
         endDate,
-      ]),
-    ...opt,
-    queryFn: () => EventAPI.getMyEvents(isCoach, athleteId, startDate, endDate),
-    queryKey: [eventKeys.getMyEvents, isCoach, athleteId, startDate, endDate],
+        calendarSummary,
+      ),
+    queryKey,
   });
+};
 
 /**
  * A season's sessions, races and activities, in short. Always refetched on

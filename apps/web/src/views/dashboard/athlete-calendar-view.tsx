@@ -35,6 +35,7 @@ export function AthleteCalendarView({ athleteId }: P) {
     endDate,
     {
       retry: false,
+      calendarSummary: true,
     },
   );
 

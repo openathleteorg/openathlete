@@ -79,7 +79,7 @@ import {
   estimatePlannedSessionTrimp,
   getHeartRateProfile,
 } from '../helpers/training-load';
-import { EVENT_INCLUDES } from './event-includes';
+import { CALENDAR_EVENT_INCLUDES, EVENT_INCLUDES } from './event-includes';
 import { WorkoutService } from './workout.service';
 
 type ComparableStep = PlannedWorkoutStep & {
@@ -216,6 +216,7 @@ export class EventService {
     athleteId?: number,
     startDate?: Date,
     endDate?: Date,
+    calendarSummary = false,
   ) {
     if (isCoach) {
       user.athlete = null;
@@ -229,9 +230,12 @@ export class EventService {
       user.coachAthletes = undefined;
     }
 
-    return this.getEventsOfAthlete(user, startDate, endDate).then((events) =>
-      events.map((e) => this.prismaEventToEvent(e)),
-    );
+    return this.getEventsOfAthlete(
+      user,
+      startDate,
+      endDate,
+      calendarSummary,
+    ).then((events) => events.map((e) => this.prismaEventToEvent(e)));
   }
 
   async getUpcomingCompetitions(
@@ -589,7 +593,12 @@ export class EventService {
     return event ? this.prismaEventToEvent(event) : null;
   }
 
-  async getEventsOfAthlete(user: AuthUser, startDate?: Date, endDate?: Date) {
+  async getEventsOfAthlete(
+    user: AuthUser,
+    startDate?: Date,
+    endDate?: Date,
+    calendarSummary = false,
+  ) {
     const ability = await this.abilities.getFor({ user });
 
     // Build date filter if dates are provided
@@ -632,7 +641,7 @@ export class EventService {
           dateFilter,
         ],
       },
-      include: EVENT_INCLUDES,
+      include: calendarSummary ? CALENDAR_EVENT_INCLUDES : EVENT_INCLUDES,
     });
   }
 
