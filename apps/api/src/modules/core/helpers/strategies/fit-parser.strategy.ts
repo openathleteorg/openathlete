@@ -152,7 +152,10 @@ export class FitParserStrategy implements ActivityParser {
       expandComponents: true,
       convertTypesToStrings: false,
       convertDateTimesToDates: true,
-      includeUnknownData: false,
+      // Keep Garmin-proprietary session fields (nutrition 177/178/179, ...)
+      // in the primary decode so a single pass feeds extractGarminFitNutrition
+      // from fit.sessions (no second pass, no sessionsExtended).
+      includeUnknownData: true,
       mergeHeartRates: true,
       decodeMemoGlobs: false,
     });
@@ -168,36 +171,11 @@ export class FitParserStrategy implements ActivityParser {
       return { stream: {}, segments: [] };
     }
 
-    // Targeted second pass: recover Garmin-proprietary session fields
-    // (nutrition 177/178/179, etc.) that the default decode strips
-    // (includeUnknownData: false). Best effort — a failure here never
-    // affects the main parse result.
-    let sessionsExtended: Array<Record<string, unknown>> = [];
-    try {
-      const decoderExtended = new Decoder(Stream.fromBuffer(buffer));
-      const { messages: messagesExtended } = decoderExtended.read({
-        applyScaleAndOffset: true,
-        expandSubFields: true,
-        expandComponents: true,
-        convertTypesToStrings: false,
-        convertDateTimesToDates: true,
-        includeUnknownData: true,
-        mergeHeartRates: true,
-        decodeMemoGlobs: false,
-      });
-      sessionsExtended = (messagesExtended?.sessionMesgs ?? []) as Array<
-        Record<string, unknown>
-      >;
-    } catch {
-      // Second pass is best effort; keep the main parse result intact.
-    }
-
     const fit = {
       fileType: (
         messages.fileIdMesgs as Array<Record<string, unknown>> | undefined
       )?.[0]?.type,
       sessions: messages.sessionMesgs ?? [],
-      sessionsExtended,
       decodeErrors: !!errors?.length,
     };
     const records = (messages.recordMesgs ?? []) as Array<

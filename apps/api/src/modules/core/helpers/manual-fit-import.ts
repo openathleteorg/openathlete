@@ -209,7 +209,7 @@ export function prepareManualFit(parsed: ActivityParseResult) {
       metrics.distance === undefined) ||
     (positiveOrZero(session.totalAscent) === undefined &&
       metrics.elevation_gain === undefined);
-  const nutrition = extractGarminFitNutrition(metadata.sessionsExtended);
+  const nutrition = extractGarminFitNutrition(metadata.sessions);
   return {
     startDate,
     endDate: new Date(startDate.getTime() + elapsed * 1000),
