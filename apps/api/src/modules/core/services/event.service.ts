@@ -74,6 +74,10 @@ import {
 } from '../helpers/activity-stream';
 import { OWN_SESSION, resolveStepsOrRefuse } from '../helpers/athlete-targets';
 import {
+  ensurePrimaryEquipmentPivot,
+  setActivityEquipment,
+} from '../helpers/equipment-assignment';
+import {
   PLANNED_LOAD_METRICS,
   PlannedWorkoutStep,
   estimatePlannedSessionTrimp,
@@ -1073,6 +1077,10 @@ export class EventService {
       ...rest
     } = data;
     let endDate = requestedEndDate;
+    // Stashed equipment assignment, applied once the event update succeeded
+    let equipmentAssignment: number[] | undefined;
+    // Legacy single-equipment edit: swap ONLY the primary (see below)
+    let legacyPrimary: number | null | undefined;
 
     if ('workout' in rest) {
       delete rest.workout;
@@ -1086,15 +1094,56 @@ export class EventService {
             (event.endDate.getTime() - event.startDate.getTime()),
         );
       }
-      if ('equipmentId' in rest && rest.equipmentId != null) {
-        const equipment = await this.prisma.equipment.findFirst({
-          where: { equipmentId: rest.equipmentId, athleteId: event.athleteId! },
-        });
-        if (!equipment) {
-          throw new BadRequestException(
-            "The equipment does not belong to the activity's athlete",
-          );
+      // equipmentIds (every piece carried) replaces the whole assignment and
+      // wins over the legacy equipmentId slot; the legacy slot alone swaps
+      // ONLY the primary — the other pieces the activity carries stay
+      // attached (#266 review point 1: the web form only knows one slot, and
+      // editing it used to wipe chains and cassettes). Ownership of
+      // equipmentIds is validated here before the write (#336 minor), and
+      // re-checked (deduplicated) by the helper (#266 review point 9).
+      if ('equipmentIds' in rest) {
+        equipmentAssignment = (rest.equipmentIds as number[] | undefined) ?? [];
+        delete rest.equipmentIds;
+        // equipmentIds wins — the legacy slot is never written (review N1)
+        delete rest.equipmentId;
+        // Validate ownership BEFORE the write (#336 minor): setActivityEquipment
+        // runs after event.update, so a foreign id would 400 only after the
+        // rest of the edit had already persisted
+        if (equipmentAssignment.length > 0) {
+          const ownedAssignment = await this.prisma.equipment.findMany({
+            where: {
+              equipmentId: { in: equipmentAssignment },
+              athleteId: event.athleteId!,
+            },
+            select: { equipmentId: true },
+          });
+          const ownedIds = new Set(ownedAssignment.map((e) => e.equipmentId));
+          if (equipmentAssignment.some((id) => !ownedIds.has(id))) {
+            throw new BadRequestException(
+              "The equipment does not belong to the activity's athlete",
+            );
+          }
         }
+      } else if ('equipmentId' in rest) {
+        legacyPrimary = rest.equipmentId as number | null | undefined;
+        // Validate ownership BEFORE the column write: the FK only checks
+        // existence, and the pivot helper runs after the update — a foreign
+        // id must never reach event_activity.equipment_id (#266 review B1)
+        if (legacyPrimary != null) {
+          const ownedPrimary = await this.prisma.equipment.findFirst({
+            where: {
+              equipmentId: legacyPrimary,
+              athleteId: event.athleteId!,
+            },
+            select: { equipmentId: true },
+          });
+          if (!ownedPrimary) {
+            throw new BadRequestException(
+              "The equipment does not belong to the activity's athlete",
+            );
+          }
+        }
+        // equipmentId stays in `rest`: the normal update sets the column
       }
     }
     // Templates have no athlete: their targets are resolved once applied
@@ -1139,6 +1188,34 @@ export class EventService {
           : {}),
       },
     });
+
+    if (
+      equipmentAssignment !== undefined &&
+      event.activity?.eventActivityId &&
+      event.athleteId != null
+    ) {
+      await setActivityEquipment(
+        this.prisma,
+        event.athleteId,
+        event.activity.eventActivityId,
+        equipmentAssignment,
+      );
+    }
+    if (
+      legacyPrimary !== undefined &&
+      event.activity?.eventActivityId &&
+      event.athleteId != null
+    ) {
+      await ensurePrimaryEquipmentPivot(
+        this.prisma,
+        event.athleteId,
+        event.activity.eventActivityId,
+        legacyPrimary,
+        // Previous primary (legacy column before this update) so the pivot
+        // detaches it instead of leaving it to accrue distance (#336 blocker 2)
+        event.activity.equipmentId ?? null,
+      );
+    }
 
     // One sync per save: two listeners exporting the same workout at once
     // both create it on the device when it was never exported before
