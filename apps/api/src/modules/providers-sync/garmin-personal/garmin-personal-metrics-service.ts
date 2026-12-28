@@ -523,49 +523,58 @@ export class GarminPersonalMetricsService {
       // day's metrics: the night rebuilds on the next sync.
       if (nightParts.sleep != null && this.sleepNights) {
         try {
-          const previousDay = keyOf(
-            new Date(dateOf(job.date).getTime() - DAY_MS),
-          );
-          let previousHeartRate: unknown = null;
-          try {
-            previousHeartRate = await this.client.get(
-              credentials,
-              '/wellness-service/wellness/dailyHeartRate',
-              { date: previousDay },
-            );
-          } catch (error) {
-            // Only a genuinely absent or unparseable previous day is
-            // swallowable — the night keeps its morning curve. A rate limit
-            // (or anything else) must NOT store a half-curve night: rethrow so
-            // the night is skipped here and rebuilds on the next sync instead
-            // of being saved incomplete and the day marked completed.
-            if (
-              !(error instanceof GarminPersonalError) ||
-              !['not_found', 'invalid_response'].includes(error.code)
-            )
-              throw error;
-          }
-          const night = buildPersonalNight({
-            day: job.date,
-            sleep: nightParts.sleep,
-            heartRate: nightParts.heartRate,
-            previousHeartRate,
-            hrv: nightParts.hrv,
-          });
-          // An official Garmin night carries a stage timeline; the Personal
-          // builder has none. Don't clobber it on the shared
-          // (athlete, date, GARMIN) key — leave official nights untouched.
           const existing = await this.sleepNights.find(
             c.athleteId,
             job.date,
             ConnectorProvider.GARMIN,
           );
-          if (night && !existing?.stages)
-            await this.sleepNights.save(
-              c.athleteId,
-              ConnectorProvider.GARMIN,
-              night,
+          // Point 1: an official Garmin night carries a stage timeline; the
+          // Personal builder has none, so never clobber it on the shared
+          // (athlete, date, GARMIN) key.
+          // Point 2: a stored Personal night that already has its heart-rate
+          // curve is complete — the hourly cron re-queues a two-day window, so
+          // re-fetching the previous day every run would burn ~48 GETs/day for
+          // data already stored. A night whose previous-day fetch hit a rate
+          // limit is never saved, so it is not "complete" and will retry.
+          const officialNight = existing?.stages != null;
+          const nightComplete = (existing?.heartRate?.length ?? 0) > 0;
+          if (!officialNight && !nightComplete) {
+            const previousDay = keyOf(
+              new Date(dateOf(job.date).getTime() - DAY_MS),
             );
+            let previousHeartRate: unknown = null;
+            try {
+              previousHeartRate = await this.client.get(
+                credentials,
+                '/wellness-service/wellness/dailyHeartRate',
+                { date: previousDay },
+              );
+            } catch (error) {
+              // Only a genuinely absent or unparseable previous day is
+              // swallowable — the night keeps its morning curve. A rate limit
+              // (or anything else) must NOT store a half-curve night: rethrow so
+              // the night is skipped here and rebuilds on the next sync instead
+              // of being saved incomplete and the day marked completed.
+              if (
+                !(error instanceof GarminPersonalError) ||
+                !['not_found', 'invalid_response'].includes(error.code)
+              )
+                throw error;
+            }
+            const night = buildPersonalNight({
+              day: job.date,
+              sleep: nightParts.sleep,
+              heartRate: nightParts.heartRate,
+              previousHeartRate,
+              hrv: nightParts.hrv,
+            });
+            if (night)
+              await this.sleepNights.save(
+                c.athleteId,
+                ConnectorProvider.GARMIN,
+                night,
+              );
+          }
         } catch (error) {
           // The day's metrics stand; the night rebuilds on the next sync,
           // whose two-day window covers it again.
