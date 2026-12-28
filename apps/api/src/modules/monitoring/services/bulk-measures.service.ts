@@ -19,7 +19,7 @@ import {
   parseCustomMetricKey,
 } from '@openathlete/shared';
 
-import { HeartRateProfileChangedEvent } from 'src/events';
+import { FtpChangedEvent, HeartRateProfileChangedEvent } from 'src/events';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { CaslAbilityFactory } from 'src/modules/auth/services/casl-ability.factory';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
@@ -215,6 +215,7 @@ export class BulkMeasuresService {
       });
     });
     this.heartRateChanged(planned);
+    this.ftpChanged(planned);
     return { batchId: batch.metricBatchId, cells: results };
   }
 
@@ -291,6 +292,7 @@ export class BulkMeasuresService {
       return count;
     });
     this.heartRateChanged(batch.entries);
+    this.ftpChanged(batch.entries);
     return { restored };
   }
 
@@ -364,6 +366,24 @@ export class BulkMeasuresService {
       this.eventEmitter?.emit(
         HeartRateProfileChangedEvent.SLUG,
         new HeartRateProfileChangedEvent({ athleteId }),
+      );
+    }
+  }
+
+  /** POWER_TSS is scored against the FTP valid on each activity's date
+   * (#256): a bulk FTP change — or its undo — recomputes it */
+  private ftpChanged(cells: { athleteId: number; key: string }[]) {
+    const athletes = new Set(
+      cells
+        .filter(
+          (cell) => cell.key === 'FTP_CYCLING' || cell.key === 'FTP_RUNNING',
+        )
+        .map((cell) => cell.athleteId),
+    );
+    for (const athleteId of athletes) {
+      this.eventEmitter?.emit(
+        FtpChangedEvent.SLUG,
+        new FtpChangedEvent({ athleteId }),
       );
     }
   }

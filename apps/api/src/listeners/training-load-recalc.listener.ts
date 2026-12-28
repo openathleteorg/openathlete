@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 
 import {
+  FtpChangedEvent,
   HeartRateProfileChangedEvent,
   PlannedLoadInputsChangedEvent,
 } from 'src/events';
@@ -9,7 +10,8 @@ import {
 import { QueueService } from '../modules/queue/queue.service';
 
 /**
- * Queues the TRIMP recalculation when HR max or resting HR change, and that
+ * Queues the TRIMP recalculation when HR max or resting HR change, the
+ * POWER_TSS recalculation when an FTP is set, changed or removed, and that
  * of planned sessions only when what else their estimate reads changes. It
  * runs in the API, where metrics are written; the worker does the
  * recalculation.
@@ -28,5 +30,10 @@ export class TrainingLoadRecalcListener {
     await this.queue.addTrainingLoadRecalcJob(event.payload.athleteId, {
       plannedOnly: true,
     });
+  }
+
+  @OnEvent(FtpChangedEvent.SLUG, { async: true })
+  async handleFtp(event: FtpChangedEvent) {
+    await this.queue.addTrainingLoadPowerTssRecalcJob(event.payload.athleteId);
   }
 }

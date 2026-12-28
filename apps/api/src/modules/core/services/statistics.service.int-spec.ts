@@ -592,6 +592,41 @@ describe('StatisticsService (PostgreSQL)', () => {
     });
   }
 
+  it('keeps POWER_TSS out of the session-RPE load curve', async () => {
+    const run = await activity('run', '2026-03-10T08:00:00Z');
+    await trimp(run.eventId, '2026-03-10', 100);
+    const { eventActivityId } = (await prisma.eventActivity.findUnique({
+      where: { eventId: run.eventId },
+    }))!;
+    // The same day also carries a session-RPE load and a POWER_TSS load: the
+    // curve must report TRIMP as load and RPE as sessionRpe — POWER_TSS
+    // belongs to neither bucket (#246 review; named readers come later).
+    for (const [type, value] of [
+      ['FOSTER_RPE', 300],
+      ['POWER_TSS', 50],
+    ] as const) {
+      const { trainingLoadCalculationId } =
+        await prisma.trainingLoadCalculation.upsert({
+          where: { athleteId_type: { athleteId: DELETED_ATHLETE_ID, type } },
+          create: { athleteId: DELETED_ATHLETE_ID, type },
+          update: {},
+        });
+      await prisma.trainingLoadEntry.create({
+        data: {
+          date: new Date('2026-03-10'),
+          value,
+          calculationId: trainingLoadCalculationId,
+          activityId: eventActivityId,
+        },
+      });
+    }
+    const point = (
+      await service.getLoad(athlete, period, new Date('2026-06-01T00:00:00Z'))
+    ).points.find(({ date }) => date === '2026-03-10')!;
+    expect(point.load).toBe(100);
+    expect(point.sessionRpe).toBe(300);
+  });
+
   it('gives weeks of load on long periods, with their last day of form', async () => {
     const run = await activity('run', '2025-03-10T08:00:00Z');
     await trimp(run.eventId, '2025-03-10', 100);
