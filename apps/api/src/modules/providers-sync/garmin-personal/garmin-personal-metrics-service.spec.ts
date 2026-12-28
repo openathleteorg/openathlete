@@ -19,19 +19,17 @@ jest.mock('./garmin-personal-health.mapper', () => ({
 // only need decrypt() to hand back a known, valid set. This keeps the test free
 // of any real crypto and of the encrypted-credentials plumbing.
 jest.mock('./garmin-personal-cipher', () => ({
-  GarminPersonalCipher: jest.fn().mockImplementation(
-    () => ({
-      decrypt: jest.fn(() =>
-        JSON.stringify({
-          apiKey: 'api-key',
-          token: 'token',
-          // Well ahead of now+1h so run() does not attempt a token renewal.
-          expiresAt: Date.now() + 7_200_000,
-        }),
-      ),
-      encrypt: jest.fn((_athleteId: number, value: string) => value),
-    }),
-  ),
+  GarminPersonalCipher: jest.fn().mockImplementation(() => ({
+    decrypt: jest.fn(() =>
+      JSON.stringify({
+        apiKey: 'api-key',
+        token: 'token',
+        // Well ahead of now+1h so run() does not attempt a token renewal.
+        expiresAt: Date.now() + 7_200_000,
+      }),
+    ),
+    encrypt: jest.fn((_athleteId: number, value: string) => value),
+  })),
 }));
 
 const fixture = (name: string): Record<string, unknown> =>
@@ -60,7 +58,9 @@ type HarnessOverrides = {
   saveError?: Error;
 };
 
-type MetricsServiceNew = new (...args: unknown[]) => GarminPersonalMetricsService;
+type MetricsServiceNew = new (
+  ...args: unknown[]
+) => GarminPersonalMetricsService;
 
 function harness(overrides: HarnessOverrides = {}) {
   const connection = {
@@ -127,14 +127,9 @@ function harness(overrides: HarnessOverrides = {}) {
 
   // Direct instantiation with mocks bypasses the NestJS DI constructor typing;
   // store() persists the day's metrics and is out of scope for these tests.
-  const service = new (GarminPersonalMetricsService as unknown as MetricsServiceNew)(
-    prisma,
-    client,
-    config,
-    undefined,
-    processing,
-    sleepNights,
-  );
+  const service = new (
+    GarminPersonalMetricsService as unknown as MetricsServiceNew
+  )(prisma, client, config, undefined, processing, sleepNights);
   jest
     .spyOn(service as unknown as { store: () => Promise<unknown> }, 'store')
     .mockResolvedValue(true);
