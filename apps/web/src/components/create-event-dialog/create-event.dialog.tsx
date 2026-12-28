@@ -4,6 +4,10 @@ import {
   useDeleteEventMutation,
   useDeleteEventSeriesMutation,
 } from '@/api/event';
+import {
+  useRemoveTrainingRouteMutation,
+  useSetTrainingRouteMutation,
+} from '@/api/training-route';
 import { SparklesIcon } from '@/components/ui/sparkles-icon';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
@@ -23,7 +27,7 @@ import {
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 
-import { AiTask } from '@openathlete/shared';
+import { AiTask, isRouteSport } from '@openathlete/shared';
 import type {
   CreateEventDto,
   CreateWorkoutStepDto,
@@ -42,6 +46,7 @@ import {
 import { isPlannedEvent, isSessionDone } from '../calendar/utils/compliance';
 import { restoreDeleted } from '../calendar/utils/restore-deleted';
 import { undoable } from '../calendar/utils/undo';
+import { routeSource } from '../coach-routes/picked-route';
 import { ConfirmAction } from '../confirm-action/confirm-action';
 import { FormProvider } from '../hook-form';
 import { RHFCheckbox } from '../hook-form/rhf-checkbox';
@@ -51,6 +56,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
 import { AIModifyEventDialog } from './components/ai-modify-event-dialog';
 import { EventFormFields } from './components/event-form-fields';
 import { RepeatFields } from './components/repeat-fields';
+import { type RouteChoice, RouteField } from './components/route-field';
 import {
   SessionTitleField,
   SportChips,
@@ -223,6 +229,25 @@ export function CreateEventDialog({
     setScopeRequest(null);
   };
 
+  // A route hangs on a saved session: it is chosen here, and put on it after
+  const [routeChoice, setRouteChoice] = useState<RouteChoice>();
+  const setRoute = useSetTrainingRouteMutation();
+  const removeRoute = useRemoveTrainingRouteMutation();
+  const saveRoute = async (saved: Event[]) => {
+    if (routeChoice === undefined || !isRouteSport(getValues('sport') ?? ''))
+      return;
+    try {
+      for (const { eventId } of saved) {
+        await (routeChoice
+          ? setRoute.mutateAsync({ eventId, body: routeSource(routeChoice) })
+          : removeRoute.mutateAsync(eventId));
+      }
+    } catch {
+      // The session itself is saved
+      toast.error(m.training_route_failed());
+    }
+  };
+
   // Handle form submission
   const { onSubmit, isSubmitting } = useEventFormSubmission(
     rest,
@@ -231,6 +256,7 @@ export function CreateEventDialog({
     onClose,
     chooseSeriesScope,
     onSaved,
+    saveRoute,
   );
 
   // The session ends its planned duration after it starts, however set
@@ -593,6 +619,14 @@ export function CreateEventDialog({
                 onFollowWorkout={followWorkout}
                 hasGoals={hasGoals}
               />
+              {!isTemplate && sportValue && isRouteSport(sportValue) && (
+                <RouteField
+                  eventId={'event' in rest ? rest.event?.eventId : undefined}
+                  athleteId={workoutAthleteId ?? undefined}
+                  choice={routeChoice}
+                  onChange={setRouteChoice}
+                />
+              )}
               {canRepeat && <RepeatFields startDate={startDateValue} />}
               <div className="md:mt-auto">{actions}</div>
             </aside>

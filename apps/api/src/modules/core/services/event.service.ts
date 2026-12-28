@@ -87,6 +87,7 @@ import {
 } from '../helpers/training-load';
 import { CALENDAR_EVENT_INCLUDES, EVENT_INCLUDES } from './event-includes';
 import { WbalService } from './wbal.service';
+import { routeCopy } from '../helpers/training-route';
 import { WorkoutService } from './workout.service';
 
 type ComparableStep = PlannedWorkoutStep & {
@@ -2106,6 +2107,20 @@ export class EventService {
         data: {
           eventTrainingId: duplicatedTraining.eventTrainingId,
           ...mapWorkoutDtoToPrisma({ steps }),
+        },
+      });
+    }
+
+    // Same athlete, same route. Not in duplicateEvent, which also makes the
+    // templates a club shares
+    const route = await this.prisma.trainingRoute.findFirst({
+      where: { training: { eventId } },
+    });
+    if (route) {
+      await this.prisma.trainingRoute.create({
+        data: {
+          ...routeCopy(route),
+          training: { connect: { eventId: duplicatedEvent.eventId } },
         },
       });
     }

@@ -343,5 +343,7 @@ export class AccountDeletionService {
     await tx.customExercise.deleteMany({ where: { userId } });
     // Cascades too; the blocks kept for the session editor
     await tx.workoutBlock.deleteMany({ where: { userId } });
+    // Cascades too; the routes a coach kept, not their copies in sessions
+    await tx.coachRoute.deleteMany({ where: { userId } });
   }
 }

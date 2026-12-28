@@ -197,3 +197,33 @@ model WorkoutBlock {
   @@index([userId])
   @@map("workout_block")
 }
+
+/// A route a coach keeps to plan for their athletes, uploaded as GPX or taken
+/// from one of their own runs. Private to them: an athlete only sees the copy
+/// put in a session. The way only, never times or heart rate.
+model CoachRoute {
+  // primary key
+  coachRouteId Int @id @default(autoincrement()) @map("coach_route_id")
+
+  // fields
+  name          String
+  /// Distance in meters
+  distance      Float
+  /// Elevation gain in meters; null when the track has no altitude
+  elevationGain Float?  @map("elevation_gain")
+  /// Simplified track: [[latitude, longitude, altitude or null], ...]
+  points        Json
+  /// Who the track comes from when they must be named ("Garmin fenix 8")
+  source        String?
+
+  // relationships
+  user   User @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  userId Int  @map("user_id")
+
+  // timestamps
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([userId])
+  @@map("coach_route")
+}

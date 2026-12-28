@@ -154,6 +154,7 @@ test('the screens of a coach fit a phone', async ({ page, request }) => {
     `monitoring/${athleteId}`,
     'questionnaires',
     'coach/measures',
+    'routes',
     'messages',
     'settings?tab=athletes',
   ]);

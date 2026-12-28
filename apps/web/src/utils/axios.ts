@@ -78,6 +78,10 @@ export const routes = {
     ) => `/event/${eventId}/related-activity/${activityId}`,
     unsetRelatedActivity: (eventId: Event['eventId']) =>
       `/event/${eventId}/related-activity`,
+    route: (eventId: Event['eventId']) => `/event/${eventId}/route`,
+    routeGpx: (eventId: Event['eventId']) => `/event/${eventId}/route/gpx`,
+    routeCandidates: (eventId: Event['eventId']) =>
+      `/event/${eventId}/route/candidates`,
     sessionDone: (eventId: Event['eventId']) => `/event/${eventId}/done`,
     getMyIcalCalendarSecret: '/event/ical/secret',
     getUnvalidatedSessions: (
@@ -143,6 +147,13 @@ export const routes = {
   workoutBlock: {
     all: '/workout-block',
     one: (id: number) => `/workout-block/${id}`,
+  },
+  coachRoute: {
+    all: '/coach-route',
+    one: (id: number) => `/coach-route/${id}`,
+    gpx: '/coach-route/gpx',
+    run: '/coach-route/run',
+    runs: '/coach-route/runs',
   },
   files: {
     uploadImage: '/files/images',

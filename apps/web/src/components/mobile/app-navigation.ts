@@ -42,7 +42,7 @@ const me: AppTab = {
   label: m.nav_tab_me,
   icon: UserRound,
   path: getPath(['dashboard', 'profile']),
-  sections: ['profile', 'settings', 'plans'],
+  sections: ['profile', 'settings', 'plans', 'routes'],
 };
 
 const ATHLETE_TABS: AppTab[] = [
@@ -104,9 +104,11 @@ export function isTabRoot(tabs: AppTab[], pathname: string) {
   const section = sectionOf(pathname);
   return (
     pathname.split('/').length === 3 &&
-    // Each settings page, and the training plans, are pushed from the Me tab
+    // Each settings page, the training plans and the kept routes are pushed
+    // from the Me tab
     section !== 'settings' &&
     section !== 'plans' &&
+    section !== 'routes' &&
     tabs.some((tab) => section && tab.sections.includes(section))
   );
 }
@@ -125,6 +127,7 @@ export function screenTitle(pathname: string): string {
     summary: m.dashboard,
     notes: m.coach_notes,
     plans: m.training_plans,
+    routes: m.coach_routes,
     questionnaires: m.questionnaires,
     'my-questionnaires': m.nav_tab_progress,
   };

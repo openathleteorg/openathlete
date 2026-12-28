@@ -165,6 +165,7 @@ model User {
   coachSearchRequest        CoachSearchRequest?
   customExercises           CustomExercise[]
   workoutBlocks             WorkoutBlock[]
+  coachRoutes               CoachRoute[]
   clubMemberships           ClubMember[]
   ownedAthleteGroups        AthleteGroup[]
   athleteGroupStaff         AthleteGroupStaff[]

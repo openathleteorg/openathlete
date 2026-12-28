@@ -155,6 +155,7 @@ export function LockedPanel({
       </div>
       <div className="flex flex-wrap gap-2">
         <Button
+          type="button"
           size="sm"
           className="h-11 md:h-8"
           onClick={() => paywall.open(feature, place)}
@@ -165,6 +166,7 @@ export function LockedPanel({
         </Button>
         {secondary && (
           <Button
+            type="button"
             size="sm"
             variant="outline"
             className="h-11 md:h-8"

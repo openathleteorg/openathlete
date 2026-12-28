@@ -45,6 +45,7 @@ const EXPORTED_TABLES = [
   'coach_monitoring_episode',
   'coach_activity_alert_settings',
   'coach_note',
+  'coach_route',
   'coach_search_request',
   'coach_notebook',
   'custom_exercise',
@@ -132,11 +133,12 @@ interface ExportDocument {
   questionnaires: { title: string; questions: { label: string }[] }[];
   customExercises: { name: string }[];
   workoutBlocks: { name: string }[];
+  coachRoutes: { name: string; points: unknown }[];
   aiSettings: { keys: unknown[]; instructions: unknown[] };
   messages: unknown[];
   events: {
     eventId: number;
-    training?: { workout: { steps: unknown[] } };
+    training?: { workout: { steps: unknown[] }; route: unknown };
     activity?: { feedbackQuestions: unknown[]; stream?: unknown };
     questionnaire?: {
       answers: { valueNumber: number | null; question: { label: string } }[];
@@ -230,6 +232,15 @@ describe('AccountExportService (PostgreSQL)', () => {
     expect(data.workoutBlocks).toEqual([
       expect.objectContaining({ name: 'My warm-up' }),
     ]);
+    expect(data.coachRoutes).toEqual([
+      expect.objectContaining({
+        name: 'Heath loop',
+        points: [
+          [51.05, 13.73, 110],
+          [51.06, 13.74, null],
+        ],
+      }),
+    ]);
     expect(data.aiAssistant[0].messages[0].blocks[0].content).toBe('hi');
     // The notes the user wrote, never those their coach wrote about them
     expect(data.coachNotes.map((note) => note.title)).toEqual([
@@ -271,6 +282,13 @@ describe('AccountExportService (PostgreSQL)', () => {
     const training = data.events[0].training;
     expect(training).toMatchObject({ objectives: ['ENDURANCE', 'CLIMBING'] });
     expect(training?.workout.steps.length).toBeGreaterThan(0);
+    expect(training?.route).toMatchObject({
+      name: 'River loop',
+      points: [
+        [51.05, 13.73, 110],
+        [51.06, 13.74, null],
+      ],
+    });
     const activity = data.events[1].activity;
     expect(activity).toMatchObject({ distance: 10000, sport: 'RUNNING' });
     expect(activity?.feedbackQuestions).toHaveLength(1);

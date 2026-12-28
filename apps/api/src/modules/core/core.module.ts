@@ -13,6 +13,7 @@ import { ActivityDuplicatesController } from './controllers/activity-duplicates.
 import { ActivityFeedbackController } from './controllers/activity-feedback.controller';
 import { AthleteController } from './controllers/athlete.controller';
 import { CoachNoteController } from './controllers/coach-note.controller';
+import { CoachRouteController } from './controllers/coach-route.controller';
 import { CoachController } from './controllers/coach.controller';
 import { CycleController } from './controllers/cycle.controller';
 import { EquipmentController } from './controllers/equipment.controller';
@@ -28,6 +29,7 @@ import { SleepNightController } from './controllers/sleep-night.controller';
 import { StatisticsController } from './controllers/statistics.controller';
 import { TrainingLoadController } from './controllers/training-load.controller';
 import { TrainingPlanController } from './controllers/training-plan.controller';
+import { TrainingRouteController } from './controllers/training-route.controller';
 import { TrainingZoneController } from './controllers/training-zone.controller';
 import { WeatherController } from './controllers/weather.controller';
 import { WorkoutBlockController } from './controllers/workout-block.controller';
@@ -52,6 +54,7 @@ import { CalendarWeatherScheduler } from './services/calendar-weather.scheduler'
 import { CalendarWeatherService } from './services/calendar-weather.service';
 import { CoachGettingStartedService } from './services/coach-getting-started.service';
 import { CoachNoteService } from './services/coach-note.service';
+import { CoachRouteService } from './services/coach-route.service';
 import { CoachService } from './services/coach.service';
 import { ConnectNudgeService } from './services/connect-nudge.service';
 import { CustomExerciseService } from './services/custom-exercise.service';
@@ -81,6 +84,7 @@ import {
   WeatherProcessor,
 } from './services/pipeline/processors';
 import { RecordService } from './services/record.service';
+import { RouteRunService } from './services/route-run.service';
 import { SleepNightService } from './services/sleep-night.service';
 import { StatisticsService } from './services/statistics.service';
 import { StrengthSessionService } from './services/strength-session.service';
@@ -88,6 +92,7 @@ import { TileExplorerService } from './services/tile-explorer.service';
 import { TrainingCheckService } from './services/training-check.service';
 import { TrainingLoadService } from './services/training-load.service';
 import { TrainingPlanLibraryService } from './services/training-plan-library.service';
+import { TrainingRouteService } from './services/training-route.service';
 import { TrainingZoneService } from './services/training-zone.service';
 import { WbalService } from './services/wbal.service';
 import { OpenMeteoWeatherProvider } from './services/weather/providers/openmeteo.provider';
@@ -110,6 +115,8 @@ import { YearReviewService } from './services/year-review.service';
     MonitoringViewController,
     ExerciseController,
     WorkoutBlockController,
+    TrainingRouteController,
+    CoachRouteController,
     ActivityDuplicatesController,
     ActivityFeedbackController,
     EventController,
@@ -136,6 +143,9 @@ import { YearReviewService } from './services/year-review.service';
     LabTeaserService,
     CustomExerciseService,
     WorkoutBlockService,
+    TrainingRouteService,
+    RouteRunService,
+    CoachRouteService,
     StrengthSessionService,
     EventService,
     ActivityDuplicateService,
