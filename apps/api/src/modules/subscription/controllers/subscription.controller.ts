@@ -36,6 +36,7 @@ import {
 } from '@nestjs/swagger';
 
 import {
+  BillingProvider,
   Subscription,
   SubscriptionPlan,
   SubscriptionStatus,
@@ -700,7 +701,7 @@ export class SubscriptionController {
   @ApiResponse({
     status: 409,
     description:
-      'MANAGED_BY_APP_STORE; ALREADY_SUPPORTER (a one-time payment while a subscription or other Supporter rights run); ONCE_PAYMENT_RUNNING (a subscription while the months of a one-time payment run)',
+      'MANAGED_BY_APP_STORE or MANAGED_BY_PLAY_STORE (a store bills the user; a Coach plan may be bought once that subscription will not renew); ALREADY_SUPPORTER (a one-time payment while a subscription or other Supporter rights run); ONCE_PAYMENT_RUNNING (a subscription while the months of a one-time payment run)',
   })
   async createCheckoutSession(
     @JwtUser() user: AuthUser,
@@ -718,8 +719,9 @@ export class SubscriptionController {
     // A Supporter changing tier or billing interval
     const currentSubscription =
       await this.subscriptionService.getCurrentSubscription(user.userId);
-    // Supporters through the App Store switch or cancel in iOS settings
-    await this.subscriptionService.assertBilledByStripe(user.userId);
+    // Supporters through a store switch or cancel there; one that will not
+    // renew leaves the way to a Coach plan
+    await this.subscriptionService.assertBilledByStripe(user.userId, offer);
     const once = dto.interval === BillingInterval.ONCE;
     // A one-time payment adds months to nothing but another one: beside a
     // subscription or rights granted by hand, it would be paid for nothing
@@ -735,6 +737,9 @@ export class SubscriptionController {
     }
     if (
       !once &&
+      // A store's row may keep the id of an older Stripe subscription
+      currentSubscription?.provider !== BillingProvider.apple &&
+      currentSubscription?.provider !== BillingProvider.google &&
       currentSubscription?.stripeSubscriptionId &&
       (currentSubscription.status === SubscriptionStatus.active ||
         currentSubscription.status === SubscriptionStatus.trialing)

@@ -1,11 +1,16 @@
 import Stripe from 'stripe';
 
+import { BillingInterval, Offer } from '@openathlete/shared';
+
+import { StoreStillRenewsEvent } from 'src/events';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import {
   appleRenewalInfo,
   appleTransaction,
 } from '../apple/apple-store.fixture';
+import { SubscriptionController } from '../controllers/subscription.controller';
+import { coachProOnStripe } from './stripe-subscription.fixture';
 import { SubscriptionService } from './subscription.service';
 
 // Integration test: needs a migrated, disposable PostgreSQL database.
@@ -25,6 +30,9 @@ describe('SubscriptionService with App Store purchases (PostgreSQL)', () => {
   let service: SubscriptionService;
   let userId: number;
   let otherUserId: number;
+  const emit = jest.fn();
+  /** What Stripe answers when asked again; null: as the event says */
+  const getSubscription = jest.fn().mockResolvedValue(null);
 
   beforeAll(async () => {
     prisma = new PrismaService({ datasourceUrl: databaseUrl });
@@ -32,8 +40,15 @@ describe('SubscriptionService with App Store purchases (PostgreSQL)', () => {
     const stripe = {
       billingEnabled: true,
       intervalOfPrice: () => null,
+      getSubscription,
     };
-    service = new SubscriptionService(prisma, stripe as never);
+    service = new SubscriptionService(
+      prisma,
+      stripe as never,
+      {
+        emit,
+      } as never,
+    );
   });
 
   afterAll(async () => {
@@ -41,6 +56,8 @@ describe('SubscriptionService with App Store purchases (PostgreSQL)', () => {
   });
 
   beforeEach(async () => {
+    emit.mockClear();
+    getSubscription.mockReset().mockResolvedValue(null);
     await prisma.$executeRawUnsafe(
       'TRUNCATE "user", subscription RESTART IDENTITY CASCADE',
     );
@@ -230,6 +247,273 @@ describe('SubscriptionService with App Store purchases (PostgreSQL)', () => {
       status: 'canceled',
     });
     await expect(service.assertBilledByStripe(userId)).resolves.toBeUndefined();
+  });
+
+  describe('and a Coach plan bought on the web', () => {
+    const YEAR_END = Date.now() + 340 * DAY;
+    const renewal = (autoRenewStatus: 0 | 1) =>
+      appleRenewalInfo({ autoRenewStatus }) as never;
+    const row = () => service.getCurrentSubscription(userId);
+    const warnings = () =>
+      emit.mock.calls.filter(([slug]) => slug === StoreStillRenewsEvent.SLUG);
+    const buyCoachPro = () =>
+      service.saveStripeSubscription(userId, 'cus_coach', coachProOnStripe());
+
+    /** Supporter for a year on the App Store, renewal on or off */
+    async function yearly(renews: boolean) {
+      await purchase(userId, { expiresDate: YEAR_END });
+      await service.applyAppleNotification(
+        transaction({ expiresDate: YEAR_END }),
+        renewal(renews ? 1 : 0),
+      );
+    }
+
+    it('may be bought once the subscription will not renew, and nothing else', async () => {
+      await yearly(true);
+      await expect(
+        service.assertBilledByStripe(userId, Offer.COACH_PRO),
+      ).rejects.toThrow('MANAGED_BY_APP_STORE');
+
+      await yearly(false);
+      for (const offer of [Offer.COACH, Offer.COACH_PRO] as const) {
+        await expect(
+          service.assertBilledByStripe(userId, offer),
+        ).resolves.toBeUndefined();
+      }
+      // Supporter again, and the billing portal
+      await expect(
+        service.assertBilledByStripe(userId, Offer.SUPPORTER),
+      ).rejects.toThrow('MANAGED_BY_APP_STORE');
+      await expect(service.assertBilledByStripe(userId)).rejects.toThrow(
+        'MANAGED_BY_APP_STORE',
+      );
+    });
+
+    it.each(['legacyCoaching', 'isFounder'])(
+      'is refused to someone who would lose unlimited athletes (%s)',
+      async (flag) => {
+        await yearly(false);
+        await prisma.subscription.update({
+          where: { userId },
+          data: { [flag]: true },
+        });
+        await expect(
+          service.assertBilledByStripe(userId, Offer.COACH),
+        ).rejects.toThrow('MANAGED_BY_APP_STORE');
+      },
+    );
+
+    it('opens a payment page that keeps the running trial, whatever old Stripe id the row has', async () => {
+      await yearly(false);
+      const trialEnd = new Date(Date.now() + 11 * DAY);
+      await prisma.subscription.update({
+        where: { userId },
+        data: {
+          stripeSubscriptionId: 'sub_old',
+          coachTrialUsedAt: new Date(Date.now() - 19 * DAY),
+          coachTrialEndsAt: trialEnd,
+        },
+      });
+      const createCheckoutSession = jest
+        .fn()
+        .mockResolvedValue({ id: 'cs_1', url: 'https://checkout.test' });
+      const changeSubscriptionPrice = jest.fn();
+      const controller = new SubscriptionController(
+        service,
+        {
+          getOrCreateCustomer: async () => ({ id: 'cus_coach' }),
+          createCheckoutSession,
+          changeSubscriptionPrice,
+        } as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        prisma,
+        { emit } as never,
+        {} as never,
+        {} as never,
+        {} as never,
+      );
+
+      await expect(
+        controller.createCheckoutSession({ userId } as never, {
+          offer: Offer.COACH_PRO,
+          interval: BillingInterval.YEAR,
+          acceptTerms: true,
+          successUrl: 'https://app.test/ok',
+          cancelUrl: 'https://app.test/no',
+        }),
+      ).resolves.toEqual({ sessionId: 'cs_1', url: 'https://checkout.test' });
+      expect(changeSubscriptionPrice).not.toHaveBeenCalled();
+      expect(createCheckoutSession.mock.calls[0]).toContainEqual(trialEnd);
+    });
+
+    it('is received once paid, and survives what the App Store says later', async () => {
+      await yearly(false);
+      await buyCoachPro();
+      const coachPro = {
+        plan: 'COACH_PRO',
+        provider: 'stripe',
+        status: 'trialing',
+        stripeSubscriptionId: 'sub_coach',
+      };
+      expect(await row()).toMatchObject(coachPro);
+      expect(await service.getMaxAthletesForUser(userId)).toBeNull();
+      expect(warnings()).toEqual([]);
+
+      // The end of the store's period, then a refund by Apple
+      await service.applyAppleNotification(
+        transaction({ expiresDate: Date.now() - 1000 }),
+        renewal(0),
+      );
+      await service.applyAppleNotification(
+        transaction({ expiresDate: YEAR_END, revocationDate: Date.now() }),
+        null,
+      );
+      expect(await row()).toMatchObject(coachPro);
+      expect(warnings()).toEqual([]);
+    });
+
+    it('is received by the webhook that comes before the checkout’s', async () => {
+      await yearly(false);
+      await prisma.subscription.update({
+        where: { userId },
+        data: { stripeSubscriptionId: 'sub_coach' },
+      });
+      await service.updateSubscriptionFromWebhook(coachProOnStripe());
+      expect(await row()).toMatchObject({
+        plan: 'COACH_PRO',
+        provider: 'stripe',
+      });
+    });
+
+    it('leaves Supporter alone while its payment is not made', async () => {
+      await yearly(false);
+      await service.saveStripeSubscription(
+        userId,
+        'cus_coach',
+        coachProOnStripe({ status: 'incomplete' }),
+      );
+      expect(await row()).toMatchObject({
+        plan: 'SUPPORTER',
+        provider: 'apple',
+      });
+    });
+
+    it('keeps its place while Stripe retries a payment', async () => {
+      await yearly(false);
+      await buyCoachPro();
+      await service.updateSubscriptionFromWebhook(
+        coachProOnStripe({ status: 'past_due' }),
+      );
+      await service.applyAppleNotification(
+        transaction({ expiresDate: YEAR_END }),
+        renewal(0),
+      );
+      expect(await row()).toMatchObject({
+        plan: 'COACH_PRO',
+        provider: 'stripe',
+        status: 'past_due',
+      });
+    });
+
+    it('is received too when renewal was turned back on before paying, with a warning', async () => {
+      await yearly(true);
+      await buyCoachPro();
+      expect(await row()).toMatchObject({ plan: 'COACH_PRO' });
+      expect(warnings()).toEqual([
+        [
+          StoreStillRenewsEvent.SLUG,
+          {
+            payload: { userId, store: 'apple', renewsAt: new Date(YEAR_END) },
+          },
+        ],
+      ]);
+    });
+
+    it('warns when renewal is turned back on from the phone, even while Coach is ending', async () => {
+      await yearly(false);
+      await buyCoachPro();
+      const turnedOn = () =>
+        service.applyAppleNotification(
+          transaction({ expiresDate: YEAR_END }),
+          renewal(1),
+        );
+      await turnedOn();
+      expect(warnings()).toHaveLength(1);
+      expect(await row()).toMatchObject({ plan: 'COACH_PRO' });
+
+      emit.mockClear();
+      await service.updateSubscriptionFromWebhook(
+        coachProOnStripe({ cancel_at_period_end: true }),
+      );
+      await turnedOn();
+      expect(warnings()).toHaveLength(1);
+    });
+
+    it('keeps its place when a Supporter subscription paid beside it renews', async () => {
+      await yearly(false);
+      await buyCoachPro();
+      const supporter = coachProOnStripe({ id: 'sub_old', status: 'active' });
+      supporter.items.data[0].price.lookup_key = 'supporter_500_month';
+      await service.saveStripeSubscription(userId, 'cus_coach', supporter);
+      expect(await row()).toMatchObject({
+        plan: 'COACH_PRO',
+        stripeSubscriptionId: 'sub_coach',
+      });
+    });
+
+    it('is not erased by an App Store update that read the row just before', async () => {
+      await yearly(false);
+      const read = await row();
+      await buyCoachPro();
+      jest
+        .spyOn(prisma.subscription, 'findUnique')
+        .mockResolvedValueOnce(read as never);
+      await service.applyAppleNotification(
+        transaction({ expiresDate: YEAR_END }),
+        renewal(0),
+      );
+      expect(await row()).toMatchObject({
+        plan: 'COACH_PRO',
+        provider: 'stripe',
+        stripeSubscriptionId: 'sub_coach',
+      });
+    });
+
+    it('does not come back over a restored purchase with a late event', async () => {
+      await yearly(false);
+      await buyCoachPro();
+      const ended = coachProOnStripe({ status: 'canceled' });
+      await service.updateSubscriptionFromWebhook(ended);
+      await purchase(userId, { expiresDate: YEAR_END });
+
+      getSubscription.mockResolvedValue(ended);
+      await service.updateSubscriptionFromWebhook(coachProOnStripe());
+      expect(await row()).toMatchObject({
+        plan: 'SUPPORTER',
+        provider: 'apple',
+      });
+    });
+
+    it('gives the months already paid back, by a restore, when Coach ends first', async () => {
+      await yearly(false);
+      await buyCoachPro();
+      await service.updateSubscriptionFromWebhook(
+        coachProOnStripe({ status: 'canceled', cancel_at_period_end: true }),
+      );
+      expect(await service.hasAIFeaturesAccess(userId)).toBe(false);
+
+      await purchase(userId, { expiresDate: YEAR_END });
+      expect(await row()).toMatchObject({
+        plan: 'SUPPORTER',
+        provider: 'apple',
+        status: 'active',
+        currentPeriodEnd: new Date(YEAR_END),
+        // Not known without renewal info: never taken as cancelled
+        cancelAtPeriodEnd: false,
+      });
+    });
   });
 
   it('ends access at the end of the period even without a notification', async () => {
