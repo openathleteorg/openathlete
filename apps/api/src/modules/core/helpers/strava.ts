@@ -1,4 +1,8 @@
-import { SportType } from '@openathlete/database';
+import { ActivitySegmentType, SportType } from '@openathlete/database';
+import { ActivityStream } from '@openathlete/shared';
+
+import { StravaLap } from '../types/connector';
+import { calculateSegmentMetrics, toSegmentColumns } from './activity-segment';
 
 /**
  * Maps Strava sport type to our sport type
@@ -136,3 +140,34 @@ export const stravaRpe = (
   perceivedExertion <= 10
     ? perceivedExertion / 10
     : null;
+
+/**
+ * The laps of a detailed Strava activity as activity segments. Strava dates
+ * them from the clock, its streams count seconds from the start.
+ */
+export function stravaLaps(
+  activity: { start_date: string; laps?: StravaLap[] },
+  stream: ActivityStream,
+) {
+  if (!stream.time?.length) return [];
+  const start = Date.parse(activity.start_date);
+  return (activity.laps ?? [])
+    .map((lap) => {
+      const from = (Date.parse(lap.start_date) - start) / 1000;
+      return { lap, from, to: from + lap.elapsed_time };
+    })
+    .filter(({ from, to }) => from >= 0 && to > from)
+    .map(({ lap, from, to }, orderIndex) => ({
+      segmentType: ActivitySegmentType.LAP,
+      name: lap.name ?? `Lap ${orderIndex + 1}`,
+      orderIndex,
+      startTimeSeconds: Math.round(from),
+      endTimeSeconds: Math.round(to),
+      ...toSegmentColumns(
+        calculateSegmentMetrics(stream, from, to, {
+          distance: lap.distance,
+          movingTime: lap.moving_time,
+        }),
+      ),
+    }));
+}
