@@ -42,7 +42,7 @@ export class WeatherController {
   ) {}
 
   @Get('places')
-  @Throttle(RATE_LIMITS.publicWrite)
+  @Throttle(RATE_LIMITS.placeSearch)
   @ApiOperation({
     summary: 'Search a place for the calendar weather',
     description:

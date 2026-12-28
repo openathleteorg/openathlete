@@ -94,6 +94,8 @@ export const useSearchWeatherPlacesQuery = (query: string, language: string) =>
     enabled: query.trim().length >= MIN_PLACE_QUERY,
     queryFn: () => WeatherAPI.searchPlaces(query, language),
     queryKey: [weatherKeys.searchPlaces, query, language],
+    // Refused or unreachable: trying three more times only makes it worse
+    retry: false,
     // The rows of the last search stay while the next one is on its way
     placeholderData: (previous) => previous,
     // Typing settles before the next search leaves

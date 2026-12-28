@@ -17,6 +17,9 @@ import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { CalendarWeatherService } from './calendar-weather.service';
 import { weatherCell } from './weather/weather-cell';
 
+/** Kept with the settings, but says when the athlete last looked: not theirs to send */
+const NOT_SETTINGS = { weatherLastSeenAt: true } as const;
+
 @Injectable()
 export class AthleteSettingsService {
   constructor(
@@ -38,6 +41,7 @@ export class AthleteSettingsService {
 
     const settings = await this.prisma.athleteSettings.findUnique({
       where: { athleteId: athleteId },
+      omit: NOT_SETTINGS,
     });
     if (settings) return settings;
 
@@ -50,6 +54,7 @@ export class AthleteSettingsService {
     });
     return this.prisma.athleteSettings.findUniqueOrThrow({
       where: { athleteId: athleteId },
+      omit: NOT_SETTINGS,
     });
   }
 
@@ -92,6 +97,7 @@ export class AthleteSettingsService {
     // Upsert settings
     const settings = await this.prisma.athleteSettings.upsert({
       where: { athleteId: athleteId },
+      omit: NOT_SETTINGS,
       create: {
         athleteId: athleteId,
         requireRpe: dto.requireRpe ?? false,
