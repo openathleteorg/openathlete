@@ -28,6 +28,7 @@ import {
 import { ActivityInProgressError } from '../../providers-sync/errors/activity-in-progress.error';
 import { ProviderRateLimitError } from '../../providers-sync/errors/provider-rate-limit.error';
 import {
+  Concept2ProviderService,
   CorosProviderService,
   GarminProviderService,
   PolarProviderService,
@@ -59,6 +60,8 @@ export class ActivityImportProcessor extends WorkerHost {
     private readonly queueService: QueueService,
     @Inject(forwardRef(() => ActivityDuplicateService))
     private readonly duplicates: ActivityDuplicateService,
+    @Inject(forwardRef(() => Concept2ProviderService))
+    private readonly concept2ProviderService: Concept2ProviderService,
     @Optional() private readonly emitter?: EventEmitter2,
     @Optional() private readonly analytics?: AnalyticsService,
     @Optional()
@@ -246,6 +249,11 @@ export class ActivityImportProcessor extends WorkerHost {
         );
       } else if (account.provider === ConnectorProvider.COROS) {
         result = await this.corosProviderService.importActivity(
+          account,
+          activity,
+        );
+      } else if (account.provider === ConnectorProvider.CONCEPT2) {
+        result = await this.concept2ProviderService.importActivity(
           account,
           activity,
         );

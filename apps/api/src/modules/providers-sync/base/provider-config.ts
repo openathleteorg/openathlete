@@ -13,6 +13,7 @@ const REQUIRED_ENV: Partial<
     'SUUNTO_SUBSCRIPTION_KEY',
   ],
   POLAR: ['POLAR_CLIENT_ID', 'POLAR_CLIENT_SECRET'],
+  CONCEPT2: ['CONCEPT2_CLIENT_ID', 'CONCEPT2_CLIENT_SECRET'],
   // COROS registers a client per connection: it only needs to send users back
   COROS: ['APP_URL'],
 };
@@ -24,7 +25,11 @@ const REQUIRED_ENV: Partial<
 export function configuredProviders(
   get: (key: keyof ApiEnvSchemaType) => unknown,
 ): ConnectorProvider[] {
-  return (Object.keys(REQUIRED_ENV) as ConnectorProvider[]).filter((provider) =>
-    REQUIRED_ENV[provider]!.every((key) => !!get(key)),
+  return (Object.keys(REQUIRED_ENV) as ConnectorProvider[]).filter(
+    (provider) =>
+      REQUIRED_ENV[provider]!.every((key) => !!get(key)) &&
+      (provider !== 'CONCEPT2' ||
+        !!get('CONCEPT2_REDIRECT_URI') ||
+        !!get('APP_URL')),
   );
 }

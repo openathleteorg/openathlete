@@ -225,6 +225,28 @@ export const ApiEnvSchema = z
       .optional()
       .describe('Coros OAuth redirect URI. Defaults to APP_URL (optional)'),
 
+    // Concept2 OAuth (optional)
+    CONCEPT2_CLIENT_ID: z
+      .string()
+      .optional()
+      .describe('Concept2 OAuth client ID (optional)'),
+
+    CONCEPT2_CLIENT_SECRET: z
+      .string()
+      .optional()
+      .describe('Concept2 OAuth client secret (optional)'),
+
+    CONCEPT2_REDIRECT_URI: z
+      .string()
+      .url('CONCEPT2_REDIRECT_URI must be a valid URL')
+      .optional()
+      .describe('Concept2 OAuth redirect URI (optional)'),
+
+    CONCEPT2_WEBHOOK_SECRET: z
+      .string()
+      .optional()
+      .describe('Secret in the Concept2 webhook URL (optional)'),
+
     // Polar OAuth (optional)
     POLAR_CLIENT_ID: z
       .string()

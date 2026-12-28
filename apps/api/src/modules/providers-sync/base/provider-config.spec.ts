@@ -27,4 +27,22 @@ describe('configured providers', () => {
       configuredProviders(env({ APP_URL: 'https://app.example.org' })),
     ).toEqual(['COROS']);
   });
+
+  it('offers Concept2 only when both credentials are set', () => {
+    expect(configuredProviders(env({ CONCEPT2_CLIENT_ID: 'id' }))).toEqual([]);
+    expect(
+      configuredProviders(
+        env({ CONCEPT2_CLIENT_ID: 'id', CONCEPT2_CLIENT_SECRET: 'secret' }),
+      ),
+    ).toEqual([]);
+    expect(
+      configuredProviders(
+        env({
+          CONCEPT2_CLIENT_ID: 'id',
+          CONCEPT2_CLIENT_SECRET: 'secret',
+          CONCEPT2_REDIRECT_URI: 'https://app.example.org/callback',
+        }),
+      ),
+    ).toEqual(['CONCEPT2']);
+  });
 });

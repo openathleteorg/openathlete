@@ -9,4 +9,5 @@ export const connectorProviderLabelMap: Record<ConnectorProvider, string> = {
   SUUNTO: 'Suunto',
   COROS: 'COROS',
   POLAR: 'Polar',
+  CONCEPT2: 'Concept2',
 };

@@ -23,6 +23,7 @@ import { toast } from 'sonner';
 
 import { ConnectorProvider } from '@openathlete/shared';
 
+import { Concept2ImportDialog } from './concept2-import-dialog';
 import { ConnectorsUnavailable } from './connectors-unavailable';
 import { CorosRegionDialog } from './coros-region-dialog';
 import { offeredProviders } from './offered-providers';
@@ -42,6 +43,7 @@ const DEFAULT_SUPPORTED_PROVIDERS: ConnectorProvider[] = [
   'SUUNTO',
   'POLAR',
   'COROS',
+  'CONCEPT2',
 ];
 
 export function ConnectorsList({
@@ -67,6 +69,9 @@ export function ConnectorsList({
   const {
     connect: handleConnect,
     connectCoros,
+    connectConcept2,
+    concept2ImportOpen,
+    setConcept2ImportOpen,
     corosRegionOpen,
     setCorosRegionOpen,
     isPending: isStartingConnection,
@@ -159,9 +164,11 @@ export function ConnectorsList({
                           {connectorProviderLabelMap[provider]}
                         </CardTitle>
                         <CardDescription>
-                          {connected
-                            ? m.connected_and_syncing()
-                            : m.not_connected()}
+                          {provider === 'CONCEPT2' && connected
+                            ? m.concept2_webhook_required()
+                            : connected
+                              ? m.connected_and_syncing()
+                              : m.not_connected()}
                         </CardDescription>
                       </div>
                     </div>
@@ -226,6 +233,11 @@ export function ConnectorsList({
         open={corosRegionOpen}
         onOpenChange={setCorosRegionOpen}
         onSelect={connectCoros}
+      />
+      <Concept2ImportDialog
+        open={concept2ImportOpen}
+        onOpenChange={setConcept2ImportOpen}
+        onSelect={connectConcept2}
       />
       {showSkip && onSkip && (
         <Button variant="ghost" onClick={onSkip} className="w-full">

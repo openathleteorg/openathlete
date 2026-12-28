@@ -71,6 +71,13 @@ const providerSpecificCapabilities: Partial<
     supportsFullImport: false,
     writeActivityDescription: false,
   },
+  CONCEPT2: {
+    importActivities: true,
+    exportWorkouts: false,
+    importMetrics: false,
+    supportsFullImport: true,
+    writeActivityDescription: false,
+  },
 };
 
 /** COROS keeps each account in one region, each with its own server */
