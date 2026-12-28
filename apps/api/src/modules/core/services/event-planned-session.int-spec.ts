@@ -70,10 +70,10 @@ describe('an activity read on its own (PostgreSQL)', () => {
     for (const sql of accountFixtureSql) await prisma.$executeRawUnsafe(sql);
   });
 
-  it('carries the training it was linked to, with its workout', async () => {
+  it('carries the training it was linked to, with its objectives and workout', async () => {
     await prisma.eventTraining.update({
       where: { eventId: TRAINING_EVENT_ID },
-      data: { goalDuration: 3600 },
+      data: { goalDuration: 3600, objectives: ['ENDURANCE', 'TECHNIQUE'] },
     });
 
     const run = await events.getEventById(athlete, RUN_EVENT_ID);
@@ -82,6 +82,7 @@ describe('an activity read on its own (PostgreSQL)', () => {
       plannedSession: {
         type: EVENT_TYPE.TRAINING,
         eventId: TRAINING_EVENT_ID,
+        objectives: ['ENDURANCE', 'TECHNIQUE'],
         goalDuration: 3600,
         goalDistance: null,
       },
@@ -104,6 +105,7 @@ describe('an activity read on its own (PostgreSQL)', () => {
       eventId: 3003,
     });
     expect(run.plannedSession!.workout).toBeUndefined();
+    expect(run.plannedSession).not.toHaveProperty('objectives');
   });
 
   it('carries no plan when nothing is linked', async () => {
