@@ -53,6 +53,19 @@ describe('expandFiles', () => {
     expect(() => [...files]).toThrow(ArchiveTooLargeError);
   });
 
+  it('opens a Garmin export its owner zipped again', () => {
+    const backup = zip({ 'settings.fit': 'fit' });
+    const garmin = zip({
+      'DI-Connect-Device/backups.zip': zip({ 'watch.bak': backup }),
+    });
+    const files = [
+      ...expandFiles([{ path: 'mine.zip', bytes: zip({ 'g.zip': garmin }) }]),
+    ];
+    expect(files.map((f) => f.path)).toEqual([
+      'mine.zip/g.zip/DI-Connect-Device/backups.zip/watch.bak/settings.fit',
+    ]);
+  });
+
   it('refuses zips nested deeper than the limit', () => {
     let nested = zip({ 'a.zwo': 'x' });
     for (let depth = 0; depth < ARCHIVE_LIMITS.depth + 1; depth++) {
