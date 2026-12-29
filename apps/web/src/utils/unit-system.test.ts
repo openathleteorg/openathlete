@@ -12,8 +12,9 @@ import {
 import { chartTotals } from '@/components/statistics/volume-data';
 import { setsSummary } from '@/components/strength/sets-summary';
 import { recordLabel } from '@/components/year-review/records';
+import { overwriteGetLocale } from '@/paraglide/runtime';
 import { formatDuration as formatWorkoutDuration } from '@/utils/workout/formatters';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   METRIC_TYPE,
@@ -86,12 +87,21 @@ describe('unit conversions', () => {
 describe('units of a screen', () => {
   const metric = unitsFor('METRIC');
   const imperial = unitsFor('IMPERIAL');
+  afterEach(() => overwriteGetLocale(() => 'en'));
 
   it('shows distances in km or miles', () => {
     expect(metric.formatDist(5000)).toBe('5.00');
     expect(imperial.formatDist(1609.34)).toBe('1.00');
     expect(metric.distanceLabel).toBe('km');
     expect(imperial.distanceLabel).toBe('mi');
+  });
+
+  it("shows distances with the language's decimal separator", () => {
+    overwriteGetLocale(() => 'de');
+    expect(metric.formatDist(13570)).toBe('13,57');
+    expect(metric.formatDist(1234560)).toBe('1234,56');
+    expect(imperial.formatDist(1609.34)).toBe('1,00');
+    expect(metric.formatSportDist(1000, 'min/km')).toBe('1,00 km');
   });
 
   it('shows yard pool distances in yards, in imperial only', () => {
