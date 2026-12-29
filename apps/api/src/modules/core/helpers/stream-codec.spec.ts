@@ -1,6 +1,11 @@
 import type { ActivityStream } from '@openathlete/shared';
 
-import { STREAM_FORMAT, packStream, unpackStream } from './stream-codec';
+import {
+  STREAM_FORMAT,
+  packStream,
+  streamDifference,
+  unpackStream,
+} from './stream-codec';
 
 const roundTrip = async (stream: ActivityStream) => {
   const { data, format } = await packStream(stream);
@@ -69,6 +74,33 @@ describe('stream codec', () => {
     expect(packed.channels).toEqual(['time', 'latlng']);
     expect((await packStream({})).channels).toEqual([]);
     expect(await roundTrip({})).toEqual({});
+  });
+
+  it('finds what packing would change beyond its precision', () => {
+    const stream: ActivityStream = {
+      distance: [0, 3.214],
+      latlng: [[45.1870414, 5.7], []],
+      heartrate: [120, 121],
+    };
+    const same = {
+      ...stream,
+      distance: [0, 3.21],
+      latlng: [[45.187041, 5.7], []],
+    };
+    expect(streamDifference(stream, same as ActivityStream)).toBeNull();
+    expect(streamDifference({ ...stream, watts: [] }, stream)).toBeNull();
+    expect(streamDifference(stream, { ...stream, distance: [0, 3.2] })).toBe(
+      'distance[1]',
+    );
+    expect(streamDifference(stream, { ...stream, latlng: [[], []] })).toBe(
+      'latlng[0]',
+    );
+    expect(streamDifference(stream, { ...stream, heartrate: [120] })).toContain(
+      'heartrate',
+    );
+    expect(streamDifference(stream, { distance: stream.distance })).toContain(
+      'latlng',
+    );
   });
 
   it('refuses a format it does not know and damaged bytes', async () => {

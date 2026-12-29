@@ -143,6 +143,36 @@ export async function packStream(
   };
 }
 
+/** The first difference beyond the precision kept, or null */
+export function streamDifference(
+  original: ActivityStream,
+  unpacked: ActivityStream,
+): string | null {
+  const before = original as Record<string, unknown[] | undefined>;
+  const after = unpacked as Record<string, unknown[] | undefined>;
+  for (const name of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    // An empty channel is not kept
+    const a = before[name] ?? [];
+    const b = after[name] ?? [];
+    if (a.length !== b.length)
+      return `${name} has ${b.length} values instead of ${a.length}`;
+    const tolerance = 0.5001 * 10 ** -(DECIMALS[name] ?? Infinity);
+    const index = a.findIndex((value, i) => !isClose(value, b[i], tolerance));
+    if (index !== -1) return `${name}[${index}]`;
+  }
+  return null;
+}
+
+function isClose(a: unknown, b: unknown, tolerance: number): boolean {
+  if (typeof a === 'number' && typeof b === 'number')
+    return Math.abs(a - b) <= tolerance;
+  if (Array.isArray(a) && Array.isArray(b))
+    return (
+      a.length === b.length && a.every((v, i) => isClose(v, b[i], tolerance))
+    );
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
 export async function unpackStream(
   data: Uint8Array,
   format: number,

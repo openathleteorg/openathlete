@@ -79,6 +79,13 @@ function setup(users = [{ userId: 7, email: 'ana@example.com' }]) {
       remove: jest.fn().mockResolvedValue(true),
     },
     setStripeCustomerEmail: jest.fn(),
+    streams: {
+      count: jest.fn().mockResolvedValue({ column: 3, table: 2, bucket: 1 }),
+      emptyColumn: jest
+        .fn()
+        .mockResolvedValue({ moved: 2, changed: 1, failed: 0 }),
+      check: jest.fn().mockResolvedValue({ read: 5, faults: ['b: k gone'] }),
+    },
     appUrl: 'https://train.example.org/',
     campaignPreview: jest
       .fn()
@@ -701,5 +708,21 @@ describe('admin commands', () => {
       expect(await run('migration-analyze', 'six', '--yes')).toBe(1);
       expect(deps.queueMigrationAnalyses).not.toHaveBeenCalled();
     });
+  });
+
+  it('moves recordings only with a limit and --yes', async () => {
+    const { deps, lines, run } = setup();
+    expect(await run('streams', 'status')).toBe(0);
+    expect(await run('streams', 'pack', '--yes')).toBe(1);
+    expect(await run('streams', 'pack', '--limit', '100')).toBe(1);
+    expect(deps.streams.emptyColumn).not.toHaveBeenCalled();
+    expect(await run('streams', 'pack', '--limit', '100', '--yes')).toBe(0);
+    expect(deps.streams.emptyColumn).toHaveBeenCalledWith({ limit: 100 });
+    expect(lines.at(-1)).toBe('2 moved, 1 changed meanwhile, 0 failed');
+    expect(await run('streams', 'check', '--limit', '5')).toBe(1);
+    expect(lines.slice(-2)).toEqual([
+      'b: k gone',
+      '5 recordings read, 1 faults',
+    ]);
   });
 });

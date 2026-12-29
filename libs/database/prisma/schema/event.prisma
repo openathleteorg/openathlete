@@ -581,3 +581,13 @@ model StoredStream {
 
   @@map("activity_stream")
 }
+
+/// Objects of the recordings bucket to delete: recordings replaced or deleted
+/// (written by a trigger), and uploads not yet confirmed.
+model StreamObjectGarbage {
+  objectKey   String   @id @map("object_key")
+  deleteAfter DateTime @map("delete_after")
+
+  @@index([deleteAfter])
+  @@map("stream_object_garbage")
+}

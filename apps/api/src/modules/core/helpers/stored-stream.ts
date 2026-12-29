@@ -37,7 +37,7 @@ export function hasChannelSql(alias: string, channel: string): Prisma.Sql {
     END)`;
 }
 
-type ObjectReader = (key: string) => Promise<Uint8Array>;
+type ObjectReader = (key: string, sha256: string) => Promise<Uint8Array>;
 let readObject: ObjectReader | undefined;
 
 /** Set at startup on an instance that keeps old recordings in a bucket */
@@ -77,7 +77,7 @@ export async function readStream({
     throw new Error(
       `The recording of activity ${eventActivityId} is in a bucket this instance has no access to`,
     );
-  const object = await readObject(objectKey);
+  const object = await readObject(objectKey, sha256);
   if (sha256Of(object) !== sha256)
     throw new Error(`The recording of activity ${eventActivityId} is damaged`);
   return unpackStream(object, format);

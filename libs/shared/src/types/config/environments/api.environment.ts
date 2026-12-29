@@ -16,6 +16,22 @@ const PUBLIC_JWT_SECRETS = [
  * before the application starts. Missing or invalid variables will cause
  * the application to fail with clear error messages.
  */
+const BUCKET_SETTINGS = [
+  'BUCKET',
+  'ACCESS_KEY_ID',
+  'SECRET_ACCESS_KEY',
+  'ENDPOINT',
+  'REGION',
+];
+
+function streamBucketsAreComplete(data: Record<string, unknown>): boolean {
+  const [main, copy] = ['STREAMS_S3', 'STREAMS_COPY_S3'].map(
+    (prefix) =>
+      BUCKET_SETTINGS.filter((name) => data[`${prefix}_${name}`]).length,
+  );
+  return [0, BUCKET_SETTINGS.length].includes(main) && [0, main].includes(copy);
+}
+
 export const ApiEnvSchema = z
   .object({
     // Core application configuration
@@ -896,6 +912,63 @@ export const ApiEnvSchema = z
         'Days an original activity file is kept after its import, then deleted; the activity stays. Unset: kept as long as the activity',
       ),
 
+    // Recordings of old activities, on S3-compatible storage (optional)
+    STREAMS_S3_BUCKET: z
+      .string()
+      .optional()
+      .describe(
+        'Private bucket the recordings of activities older than 90 days move to, out of PostgreSQL. Unset: they all stay in PostgreSQL',
+      ),
+
+    STREAMS_S3_ACCESS_KEY_ID: z
+      .string()
+      .optional()
+      .describe('Access key ID of that bucket'),
+
+    STREAMS_S3_SECRET_ACCESS_KEY: z
+      .string()
+      .optional()
+      .describe('Secret access key of that bucket'),
+
+    STREAMS_S3_ENDPOINT: z
+      .string()
+      .url('STREAMS_S3_ENDPOINT must be a valid URL')
+      .optional()
+      .describe('Endpoint of its S3-compatible service'),
+
+    STREAMS_S3_REGION: z
+      .string()
+      .optional()
+      .describe('Region of that bucket (auto on Cloudflare R2)'),
+
+    STREAMS_COPY_S3_BUCKET: z
+      .string()
+      .optional()
+      .describe(
+        'Second bucket, at another provider, holding a copy of every recording of STREAMS_S3_BUCKET; read when the first one does not answer',
+      ),
+
+    STREAMS_COPY_S3_ACCESS_KEY_ID: z
+      .string()
+      .optional()
+      .describe('Access key ID of that bucket'),
+
+    STREAMS_COPY_S3_SECRET_ACCESS_KEY: z
+      .string()
+      .optional()
+      .describe('Secret access key of that bucket'),
+
+    STREAMS_COPY_S3_ENDPOINT: z
+      .string()
+      .url('STREAMS_COPY_S3_ENDPOINT must be a valid URL')
+      .optional()
+      .describe('Endpoint of its S3-compatible service'),
+
+    STREAMS_COPY_S3_REGION: z
+      .string()
+      .optional()
+      .describe('Region of that bucket (auto on Cloudflare R2)'),
+
     // Firebase
     FIREBASE_FUNCTIONS_URL: z
       .string()
@@ -972,6 +1045,12 @@ export const ApiEnvSchema = z
       message: 'Either PORT or SERVER_PORT must be provided',
       path: ['PORT'],
     },
-  );
+  )
+  // A half-configured copy would leave recordings without one, silently
+  .refine((data) => streamBucketsAreComplete(data), {
+    message:
+      'STREAMS_S3_* must be set all together or not at all, and so must STREAMS_COPY_S3_*, which needs STREAMS_S3_*',
+    path: ['STREAMS_S3_BUCKET'],
+  });
 
 export type ApiEnvSchemaType = z.infer<typeof ApiEnvSchema>;

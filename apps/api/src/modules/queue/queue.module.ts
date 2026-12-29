@@ -10,6 +10,7 @@ import { CalendarModule } from '../calendar/calendar.module';
 import { CoreModule } from '../core';
 import { NotificationModule } from '../notification/notification.module';
 import { ProvidersSyncModule } from '../providers-sync/providers-sync.module';
+import { StreamStorageScheduler } from '../stored-streams/stream-storage.scheduler';
 import { ActivityImportProcessor } from './processors/activity-import.processor';
 import { ActivityProcessingProcessor } from './processors/activity-processing.processor';
 import { Concept2NotificationProcessor } from './processors/concept2-notification.processor';
@@ -540,6 +541,7 @@ function parseRedisUrl(redisUrl: string): {
           GapBackfillService,
           IntensityBackfillService,
           TrainingLoadBackfillService,
+          StreamStorageScheduler,
         ]
       : []),
     ...(process.env.ENABLE_TRAINING_LOAD_ESTIMATION === 'true'

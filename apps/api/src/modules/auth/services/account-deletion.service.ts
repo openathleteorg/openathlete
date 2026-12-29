@@ -169,6 +169,8 @@ export class AccountDeletionService {
 
     const endedCoaching = await this.prisma.$transaction(
       async (tx) => {
+        // Its recordings leave the bucket now, not after the backups
+        await tx.$executeRaw`SELECT set_config('openathlete.erase_streams', 'on', true)`;
         // First, as it changes what the user owns: clubs pass to an admin
         // or go (their library back to its authors), and what the user put
         // in other clubs' libraries stays there. Memberships, group seats

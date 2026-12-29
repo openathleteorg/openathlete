@@ -17,6 +17,8 @@ import {
 } from './modules/migration/migration.service';
 import { ResendContactsService } from './modules/notification/services/resend-contacts.service';
 import { PrismaService } from './modules/prisma/services/prisma.service';
+import { StreamBucketsService } from './modules/stored-streams/stream-buckets.service';
+import { StreamMoverService } from './modules/stored-streams/stream-mover.service';
 import { StripeService } from './modules/subscription/services/stripe.service';
 import { SubscriptionService } from './modules/subscription/services/subscription.service';
 import { SupportCampaignService } from './modules/subscription/services/support-campaign.service';
@@ -40,6 +42,8 @@ import { TransparencyService } from './modules/subscription/services/transparenc
     SubscriptionService,
     TransparencyService,
     SupportCampaignService,
+    StreamBucketsService,
+    StreamMoverService,
   ],
 })
 class CliModule {}
@@ -55,6 +59,7 @@ async function main() {
     tokens: app.get(TokenService),
     accountDeletion: app.get(AccountDeletionService),
     resendContacts: app.get(ResendContactsService),
+    streams: app.get(StreamMoverService),
     appUrl: config.get('APP_URL'),
     setStripeCustomerEmail: (customerId, email) =>
       app.get(StripeService).updateClubCustomer(customerId, { email }),

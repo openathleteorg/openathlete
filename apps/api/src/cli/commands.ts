@@ -14,6 +14,8 @@ import { AccountDeletionService } from 'src/modules/auth/services/account-deleti
 import { TokenService } from 'src/modules/auth/services/token.service';
 import { ResendContactsService } from 'src/modules/notification/services/resend-contacts.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+import { StreamMoverService } from 'src/modules/stored-streams/stream-mover.service';
+import { summary } from 'src/modules/stored-streams/stream-storage.scheduler';
 
 export const USAGE = `Usage: openathlete <command>
 
@@ -59,13 +61,26 @@ export const USAGE = `Usage: openathlete <command>
                               --to-owner, a library import goes to its
                               uploader's own calendar instead. An import
                               the user handed to the team is released to them,
-                              and they get an email once it is ready`;
+                              and they get an email once it is ready
+  streams status              How many activity recordings PostgreSQL holds in the
+                              old column and in the packed table, and the bucket
+  streams check --limit <n>   Read n recordings of the bucket again, in both copies
+  streams pack --limit <n> --yes
+                              Move n recordings out of the old column: to the
+                              bucket for activities older than 90 days when there
+                              is one, to the packed table otherwise
+  streams offload --limit <n> --yes
+                              Move n packed recordings of such activities to the
+                              bucket (the worker does it every night)
+  streams bring-back --limit <n> --yes
+                              Move n recordings from the bucket to PostgreSQL`;
 
 export interface CliDeps {
   prisma: PrismaService;
   tokens: TokenService;
   accountDeletion: AccountDeletionService;
   resendContacts: ResendContactsService;
+  streams: StreamMoverService;
   appUrl: string;
   /** Writes the address a Stripe customer gets its invoices at */
   setStripeCustomerEmail: (customerId: string, email: string) => Promise<void>;
@@ -91,7 +106,7 @@ export interface CliDeps {
 }
 
 /** Options followed by a value, which is then not a positional argument */
-const VALUE_OPTIONS = ['--until', '--club', '--source'];
+const VALUE_OPTIONS = ['--until', '--club', '--source', '--limit'];
 
 /** The last instant of a YYYY-MM-DD day (UTC); undefined when it is not one */
 function endOfDay(day: string | undefined): Date | undefined {
@@ -426,6 +441,45 @@ export async function runCommand(
         `Backfill queued for ${accounts.length} Garmin account${accounts.length === 1 ? '' : 's'}`,
       );
       return 0;
+    }
+
+    case 'streams': {
+      const { streams } = deps;
+      const [action] = positional;
+      if (action === 'status') {
+        const { column, table, bucket } = await streams.count();
+        out(
+          `${column} in the old column, ${table} packed, ${bucket} in the bucket`,
+        );
+        return 0;
+      }
+      const limit = Number(option('--limit'));
+      if (!Number.isInteger(limit) || limit <= 0) {
+        out(USAGE);
+        return 1;
+      }
+      if (action === 'check') {
+        const { read, faults } = await streams.check(limit);
+        faults.slice(0, 20).forEach((fault) => out(fault));
+        out(`${read} recordings read, ${faults.length} faults`);
+        return faults.length ? 1 : 0;
+      }
+      const move = {
+        pack: () => streams.emptyColumn({ limit }),
+        offload: () => streams.offload({ limit }),
+        'bring-back': () => streams.bringBack({ limit }),
+      }[action];
+      if (!move) {
+        out(USAGE);
+        return 1;
+      }
+      if (!rest.includes('--yes')) {
+        out(`This moves up to ${limit} recordings. Add --yes to confirm.`);
+        return 1;
+      }
+      const result = await move();
+      out(summary(result));
+      return result.failed ? 1 : 0;
     }
 
     case 'campaign-preview': {
