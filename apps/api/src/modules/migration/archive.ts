@@ -22,8 +22,11 @@ export const ARCHIVE_LIMITS = {
   files: 500_000,
   /** Total uncompressed bytes */
   bytes: 4 * 1024 * 1024 * 1024,
-  /** Zips inside zips */
-  depth: 3,
+  /**
+   * Zips inside zips. A Garmin export holds zipped watch backups (.bak) in
+   * its own zips, and its owner may have zipped it again
+   */
+  depth: 4,
 };
 
 export class ArchiveTooLargeError extends Error {
