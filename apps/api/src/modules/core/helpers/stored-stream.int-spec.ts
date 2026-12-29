@@ -3,11 +3,13 @@ import { Prisma } from '@openathlete/database';
 import { accountFixtureSql } from 'src/modules/auth/services/account-deletion.fixture';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
+import { compressActivityStream } from './activity-stream';
 import {
   HAS_STREAM,
   STREAM_SELECT,
   hasChannelSql,
   readStream,
+  replaceStream,
   setStreamObjectReader,
   streamChannels,
 } from './stored-stream';
@@ -122,6 +124,45 @@ describe('stored stream (PostgreSQL)', () => {
     expect(await seen('watts')).toEqual([true, true]);
     setStreamObjectReader(async () => data.subarray(1));
     await expect(readStream(await row())).rejects.toThrow('damaged');
+  });
+
+  it('replaces a recording wherever it was, for the packed row', async () => {
+    const next = { time: [0, 1], heartrate: [130, 131] };
+    const replace = async () =>
+      prisma.eventActivity.update({
+        where: { eventActivityId },
+        data: await replaceStream(compressActivityStream(next)),
+      });
+    // From the column
+    await setColumn({ watts: [1] });
+    await replace();
+    expect((await row()).stream).toBeNull();
+    expect(await readStream(await row())).toEqual(next);
+    // From the bucket: the key goes, so the old object is not read again
+    await prisma.storedStream.delete({ where: { eventActivityId } });
+    await setRow(true);
+    await replace();
+    expect((await row()).storedStream).toMatchObject({ objectKey: null });
+    expect(await readStream(await row())).toEqual(next);
+  });
+
+  it('keeps one whole recording when two imports write at once', async () => {
+    await setColumn({ watts: [1] });
+    const recordings = Array.from({ length: 6 }, (_, i) => ({
+      time: [0, 1, 2],
+      heartrate: [100 + i, 100 + i, 100 + i],
+    }));
+    const results = await Promise.allSettled(
+      recordings.map(async (recording) =>
+        prisma.eventActivity.update({
+          where: { eventActivityId },
+          data: await replaceStream(compressActivityStream(recording)),
+        }),
+      ),
+    );
+    expect(results.filter((r) => r.status === 'rejected')).toEqual([]);
+    expect(recordings).toContainEqual(await readStream(await row()));
+    expect((await row()).stream).toBeNull();
   });
 
   it('refuses a row in neither place, and goes with its activity', async () => {

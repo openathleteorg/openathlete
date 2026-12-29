@@ -2,14 +2,17 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import { NormalizationFactor, SportType } from '@openathlete/database';
-import { InputJsonValue } from '@openathlete/database/generated/client/runtime/library';
 import { ActivityStream, ApiEnvSchemaType } from '@openathlete/shared';
 
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import { compressActivityStream } from '../../../helpers/activity-stream';
 import { roundSpeed } from '../../../helpers/round-activity-values';
-import { hasStream, readStream } from '../../../helpers/stored-stream';
+import {
+  hasStream,
+  readStream,
+  replaceStream,
+} from '../../../helpers/stored-stream';
 import { ActivityPipelineContext, ActivityProcessor } from '../types';
 
 type FilterContext = {
@@ -304,7 +307,7 @@ export class NormalizationProcessor implements ActivityProcessor {
     await this.prisma.eventActivity.update({
       where: { eventActivityId: ctx.eventActivityId },
       data: {
-        stream: compressed as InputJsonValue,
+        ...(await replaceStream(compressed)),
         averageNormalizedSpeed: roundSpeed(avgNorm) ?? undefined,
       },
     });

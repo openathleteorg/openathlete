@@ -21,6 +21,7 @@ import {
   splitFitSessions,
 } from '../helpers/manual-fit-import';
 import { FitParserStrategy } from '../helpers/strategies/fit-parser.strategy';
+import { unpackStream } from '../helpers/stream-codec';
 import { ActivityDuplicateService } from './activity-duplicate.service';
 import { ManualFitImportService } from './manual-fit-import.service';
 
@@ -695,8 +696,9 @@ describe('Manual FIT ownership and persistence', () => {
     expect(result.name).toBe('Original');
     expect(db.event.create).not.toHaveBeenCalled();
     const update = db.eventActivity.update.mock.calls[0][0];
-    expect(Object.keys(update.data)).toEqual(['stream']);
-    const stream = uncompressActivityStream(update.data.stream);
+    expect(Object.keys(update.data)).toEqual(['stream', 'storedStream']);
+    const { data, format } = update.data.storedStream.upsert.update;
+    const stream = await unpackStream(data, format);
     expect(stream.heartrate).toEqual([99, 100, 101]);
     expect(stream.latlng?.map((p) => p.length)).toEqual([2, 0, 2]);
   });

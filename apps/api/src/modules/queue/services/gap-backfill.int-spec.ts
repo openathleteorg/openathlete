@@ -1,11 +1,9 @@
 import { ActivityStream } from '@openathlete/shared';
 
 import { accountFixtureSql } from 'src/modules/auth/services/account-deletion.fixture';
-import {
-  compressActivityStream,
-  uncompressActivityStream,
-} from 'src/modules/core/helpers/activity-stream';
+import { compressActivityStream } from 'src/modules/core/helpers/activity-stream';
 import { gradeAdjustedSpeed } from 'src/modules/core/helpers/grade-adjusted-speed';
+import { readStream } from 'src/modules/core/helpers/stored-stream';
 import {
   GAP_VERSION,
   GapProcessor,
@@ -79,13 +77,12 @@ describe('GAP backfill (PostgreSQL)', () => {
 
     const activity = await prisma.eventActivity.findUniqueOrThrow({
       where: { eventActivityId: ACTIVITY_ID },
+      include: { storedStream: true },
     });
     expect(activity.gapVersion).toBe(GAP_VERSION);
     expect(activity.averageGapSpeed).toBeCloseTo(gradeAdjustedSpeed(3, 0.1), 1);
-    const { gap } = uncompressActivityStream(
-      activity.stream as Parameters<typeof uncompressActivityStream>[0],
-    );
-    expect(gap?.[60]).toBeCloseTo(gradeAdjustedSpeed(3, 0.1), 1);
+    const stored = await readStream(activity);
+    expect(stored?.gap?.[60]).toBeCloseTo(gradeAdjustedSpeed(3, 0.1), 1);
   });
 
   it('does nothing once every activity is up to date', async () => {

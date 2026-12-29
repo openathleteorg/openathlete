@@ -3,6 +3,10 @@ import axios from 'axios';
 import type { ProviderAccount } from '@openathlete/database';
 
 import { accountFixtureSql } from 'src/modules/auth/services/account-deletion.fixture';
+import {
+  STREAM_SELECT,
+  streamChannels,
+} from 'src/modules/core/helpers/stored-stream';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import type { ImportedActivity } from '../base';
@@ -137,8 +141,9 @@ describe('original files of synced activities (PostgreSQL)', () => {
     files.keep.mockReset().mockImplementation(async (eventActivityId) => {
       const row = await prisma.eventActivity.findUniqueOrThrow({
         where: { eventActivityId },
+        select: STREAM_SELECT,
       });
-      savedTimes.push('time' in ((row.stream as object) ?? {}));
+      savedTimes.push(streamChannels(row).includes('time'));
     });
   });
 

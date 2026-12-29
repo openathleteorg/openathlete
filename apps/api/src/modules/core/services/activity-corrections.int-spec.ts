@@ -16,6 +16,7 @@ import {
   compressActivityStream,
   uncompressActivityStream,
 } from '../helpers/activity-stream';
+import { readStream } from '../helpers/stored-stream';
 import { ActivityCorrectionsService } from './activity-corrections.service';
 import { EventService } from './event.service';
 
@@ -123,7 +124,7 @@ describe('correcting an activity (PostgreSQL)', () => {
   const read = () =>
     prisma.eventActivity.findUniqueOrThrow({
       where: { eventActivityId: ACTIVITY_ID },
-      include: { event: true, segments: true },
+      include: { event: true, segments: true, storedStream: true },
     });
   const streamOf = (value: unknown) =>
     uncompressActivityStream(value as CompressedActivityStream);
@@ -135,7 +136,7 @@ describe('correcting an activity (PostgreSQL)', () => {
     });
 
     const activity = await read();
-    expect(streamOf(activity.stream).heartrate![300]).toBe(150);
+    expect((await readStream(activity))!.heartrate![300]).toBe(150);
     expect(streamOf(activity.originalStream).heartrate![300]).toBe(240);
     expect(activity.maxHeartrate).toBe(150);
     expect(activity.averageHeartrate).toBe(150);
@@ -194,7 +195,7 @@ describe('correcting an activity (PostgreSQL)', () => {
     expect(activity.maxHeartrate).toBe(240);
     expect(activity.originalStream).toBeNull();
     expect(activity.corrections).toBeNull();
-    expect(streamOf(activity.stream).heartrate![300]).toBe(240);
+    expect((await readStream(activity))!.heartrate![300]).toBe(240);
     expect(activity.event.startDate.toISOString()).toBe(
       '2026-01-06T07:00:00.000Z',
     );
@@ -222,7 +223,7 @@ describe('correcting an activity (PostgreSQL)', () => {
 
     const activity = await read();
     expect(streamOf(activity.originalStream).heartrate![100]).toBe(239);
-    expect(streamOf(activity.stream).heartrate![100]).toBe(150);
+    expect((await readStream(activity))!.heartrate![100]).toBe(150);
   });
 
   it("refuses another athlete's activity", async () => {

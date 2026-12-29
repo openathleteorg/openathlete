@@ -1,7 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 
 import { SportType } from '@openathlete/database';
-import { InputJsonValue } from '@openathlete/database/generated/client/runtime/library';
 import { ActivityStream } from '@openathlete/shared';
 
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
@@ -9,7 +8,11 @@ import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { compressActivityStream } from '../../../helpers/activity-stream';
 import { gradeAdjustedSpeed } from '../../../helpers/grade-adjusted-speed';
 import { roundSpeed } from '../../../helpers/round-activity-values';
-import { hasStream, readStream } from '../../../helpers/stored-stream';
+import {
+  hasStream,
+  readStream,
+  replaceStream,
+} from '../../../helpers/stored-stream';
 import { ActivityPipelineContext, ActivityProcessor } from '../types';
 
 /**
@@ -100,7 +103,7 @@ export class GapProcessor implements ActivityProcessor {
     await this.prisma.eventActivity.update({
       where: { eventActivityId: ctx.eventActivityId },
       data: {
-        stream: compressed as InputJsonValue,
+        ...(await replaceStream(compressed)),
         averageGapSpeed: roundSpeed(avgGap) ?? undefined,
         gapVersion: GAP_VERSION,
         // Efficiency is built on it

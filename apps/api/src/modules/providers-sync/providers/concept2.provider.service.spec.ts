@@ -502,7 +502,7 @@ describe('Concept2ProviderService', () => {
         where: { eventActivityId: 12 },
         data: expect.objectContaining({
           averageWatts: 110,
-          stream: expect.any(Object),
+          storedStream: expect.any(Object),
         }),
       });
     });
@@ -550,7 +550,7 @@ describe('Concept2ProviderService', () => {
         averageWatts: 110,
         averageCadence: 24,
         kilojoules: 120,
-        stream: expect.any(Object),
+        storedStream: expect.any(Object),
       }),
     });
   });

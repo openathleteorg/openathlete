@@ -32,7 +32,12 @@ import {
   roundPower,
   roundSpeed,
 } from '../helpers/round-activity-values';
-import { STREAM_SELECT, hasStream, readStream } from '../helpers/stored-stream';
+import {
+  STREAM_SELECT,
+  hasStream,
+  readStream,
+  replaceStream,
+} from '../helpers/stored-stream';
 import { EventService } from './event.service';
 
 /** The activity as recorded, kept beside originalStream */
@@ -190,7 +195,7 @@ export class ActivityCorrectionsService {
       activityData = {
         gapVersion: 0,
         intensityVersion: 0,
-        stream: originalStream as object,
+        ...(await replaceStream(originalStream)),
         originalStream: Prisma.DbNull,
         originalSummary: Prisma.DbNull,
         corrections: Prisma.DbNull,
@@ -207,7 +212,7 @@ export class ActivityCorrectionsService {
         // The stream changed, or came back: the backfill adjusts it again
         gapVersion: 0,
         intensityVersion: 0,
-        stream: compressActivityStream(stream) as object,
+        ...(await replaceStream(compressActivityStream(stream))),
         originalStream: originalStream as object,
         originalSummary: original as unknown as Prisma.InputJsonValue,
         corrections: corrections as unknown as Prisma.InputJsonValue,

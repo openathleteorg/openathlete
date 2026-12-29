@@ -38,6 +38,7 @@ import {
 } from '@openathlete/shared';
 
 import { peppersOf } from 'src/common/security/peppers';
+import { createStream } from 'src/modules/core/helpers/stored-stream';
 import { ActivityFileService } from 'src/modules/stored-files/activity-file.service';
 
 import { CoachActivityNoticeEvent } from '../../../events/coach-activity-notice.event';
@@ -819,7 +820,7 @@ export class GarminPersonalService {
                   ...fit.activity,
                   provider: 'GARMIN',
                   externalId: `garmin-personal:${c.athleteId}:${externalId}`,
-                  stream: json(fit.details.stream),
+                  ...(await createStream(fit.details.stream)),
                   segments: { create: fit.details.segments },
                 },
               },

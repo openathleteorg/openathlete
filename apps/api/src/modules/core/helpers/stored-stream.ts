@@ -5,7 +5,7 @@ import type {
 } from '@openathlete/shared';
 
 import { uncompressActivityStream } from './activity-stream';
-import { sha256Of, unpackStream } from './stream-codec';
+import { packStream, sha256Of, unpackStream } from './stream-codec';
 
 /** What a query selects for readStream() */
 export const STREAM_SELECT = { stream: true, storedStream: true } as const;
@@ -81,4 +81,30 @@ export async function readStream({
   if (sha256Of(object) !== sha256)
     throw new Error(`The recording of activity ${eventActivityId} is damaged`);
   return unpackStream(object, format);
+}
+
+/** What to write to create an activity with its recording */
+export async function createStream(recording: CompressedActivityStream) {
+  return {
+    storedStream: {
+      create: await packStream(uncompressActivityStream(recording)),
+    },
+  };
+}
+
+/**
+ * What to write to replace the recording of an activity, wherever it was:
+ * always here, never straight to the bucket, so that no import depends on it.
+ */
+export async function replaceStream(recording: CompressedActivityStream) {
+  const packed = await packStream(uncompressActivityStream(recording));
+  return {
+    stream: Prisma.DbNull,
+    storedStream: {
+      upsert: {
+        create: packed,
+        update: { ...packed, objectKey: null, writtenAt: new Date() },
+      },
+    },
+  };
 }

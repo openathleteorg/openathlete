@@ -14,6 +14,7 @@ import {
 import { ActivityStream, ApiEnvSchemaType } from '@openathlete/shared';
 
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
+import { createStream } from 'src/modules/core/helpers/stored-stream';
 
 import { compressActivityStream } from '../../core/helpers/activity-stream';
 import {
@@ -634,7 +635,7 @@ export class StravaProviderService
         kilojoules: roundEnergy(activity.kilojoules),
         rpe: stravaRpe(activity.perceived_exertion),
         sport,
-        stream: compressedActivityStream as object,
+        ...(await createStream(compressedActivityStream)),
         externalId: activity.id.toString(),
         event: {
           connect: {

@@ -24,7 +24,10 @@ import { ActivityStream, ApiEnvSchemaType } from '@openathlete/shared';
 
 import { streamUpdate } from 'src/modules/core/helpers/activity-corrections';
 import { fitRecordingFields } from 'src/modules/core/helpers/fit-recording-fields';
-import { streamChannels } from 'src/modules/core/helpers/stored-stream';
+import {
+  createStream,
+  streamChannels,
+} from 'src/modules/core/helpers/stored-stream';
 import { ActivityFileService } from 'src/modules/stored-files/activity-file.service';
 
 import { ActivityFileParserService } from '../../core/helpers/activity-file-parser.service';
@@ -825,7 +828,7 @@ export class SuuntoProviderService
           ? roundEnergy(workout.energyConsumption * 4.184)
           : undefined,
         sport,
-        stream: compressedActivityStream as object,
+        ...(await createStream(compressedActivityStream)),
         externalId: workout.workoutKey,
         // Created with the activity, so a failure leaves no empty event
         event: {

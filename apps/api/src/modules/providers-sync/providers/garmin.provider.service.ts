@@ -25,10 +25,10 @@ import { ApiEnvSchemaType } from '@openathlete/shared';
 import { isRecentActivity } from 'src/common/constants/recent-activity.constant';
 import { streamUpdate } from 'src/modules/core/helpers/activity-corrections';
 import { fitRecordingFields } from 'src/modules/core/helpers/fit-recording-fields';
+import { createStream } from 'src/modules/core/helpers/stored-stream';
 import { ActivityFileService } from 'src/modules/stored-files/activity-file.service';
 
 import { ActivityFileParserService } from '../../core/helpers/activity-file-parser.service';
-import { compressActivityStream } from '../../core/helpers/activity-stream';
 import { buildFitActivityDetails } from '../../core/helpers/fit-activity-details';
 import {
   extractGarminFitNutrition,
@@ -1305,7 +1305,7 @@ export class GarminProviderService
           provider: ConnectorProvider.GARMIN,
           ...metrics,
           // The activity file brings the stream, in its own notification
-          stream: compressActivityStream({}) as object,
+          ...(await createStream({})),
           externalId: activity.externalId,
           event: { connect: { eventId: event.eventId } },
         },

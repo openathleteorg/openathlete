@@ -34,7 +34,7 @@ import {
   roundPower,
   roundSpeed,
 } from '../../core/helpers/round-activity-values';
-import { streamChannels } from '../../core/helpers/stored-stream';
+import { createStream, streamChannels } from '../../core/helpers/stored-stream';
 import { PrismaService } from '../../prisma/services/prisma.service';
 import {
   Concept2NotificationJobData,
@@ -490,7 +490,7 @@ export class Concept2ProviderService extends BaseProviderService {
               ) ?? null,
             ...measured,
             ...(parsed && {
-              stream: compressActivityStream(parsed.stream) as object,
+              ...(await createStream(compressActivityStream(parsed.stream))),
               ...fitRecordingFields(parsed),
             }),
           },

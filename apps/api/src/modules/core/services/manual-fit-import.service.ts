@@ -39,7 +39,11 @@ import {
 } from '../helpers/manual-fit-import';
 import { prepareManualGpx } from '../helpers/manual-gpx-import';
 import { prepareManualTcx } from '../helpers/manual-tcx-import';
-import { readStream } from '../helpers/stored-stream';
+import {
+  createStream,
+  readStream,
+  replaceStream,
+} from '../helpers/stored-stream';
 import { FitParserStrategy } from '../helpers/strategies/fit-parser.strategy';
 import { ActivityDuplicateService } from './activity-duplicate.service';
 
@@ -358,12 +362,10 @@ export class ManualFitImportService {
             ) {
               await tx.eventActivity.update({
                 where: { eventActivityId: existing.eventActivityId },
-                data: {
-                  stream: {
-                    ...compressActivityStream(oldStream),
-                    latlng: fit.details.stream.latlng,
-                  } as Prisma.InputJsonObject,
-                },
+                data: await replaceStream({
+                  ...compressActivityStream(oldStream),
+                  latlng: fit.details.stream.latlng,
+                }),
               });
             }
             return { activity: existing, alreadyImported: true };
@@ -406,8 +408,7 @@ export class ManualFitImportService {
                     : {}),
                   externalId,
                   provider,
-                  stream: fit.details
-                    .stream as unknown as Prisma.InputJsonObject,
+                  ...(await createStream(fit.details.stream)),
                   segments: { create: fit.details.segments },
                 },
               },

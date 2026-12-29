@@ -12,6 +12,7 @@ import {
   compressActivityStream,
   uncompressActivityStream,
 } from './activity-stream';
+import { replaceStream } from './stored-stream';
 
 export const storedCorrections = (
   value: Prisma.JsonValue | null | undefined,
@@ -33,13 +34,13 @@ export async function streamUpdate(
     select: { corrections: true },
   });
   const corrections = storedCorrections(activity?.corrections);
-  if (!corrections.length) return { stream: compressed as object };
+  if (!corrections.length) return replaceStream(compressed);
   const { stream } = applyCorrections(
     uncompressActivityStream(compressed) as ActivityStream,
     corrections,
   );
   return {
     originalStream: compressed as object,
-    stream: compressActivityStream(stream) as object,
+    ...(await replaceStream(compressActivityStream(stream))),
   };
 }
