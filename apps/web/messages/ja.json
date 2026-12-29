@@ -1063,7 +1063,7 @@
   "metrics_min": "最小値",
   "metrics_max": "最大値",
   "metrics_history": "履歴",
-  "metrics_show_all_history": "{count}件の値をすべて表示",
+  "metrics_browse_history": "履歴を見る（{count}件）",
   "metrics_show_less_history": "表示を減らす",
   "metrics_add_value": "値を追加",
   "metrics_edit_value": "{date}の値を編集",

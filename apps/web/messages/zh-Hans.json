@@ -1063,7 +1063,7 @@
   "metrics_min": "最低",
   "metrics_max": "最高",
   "metrics_history": "历史",
-  "metrics_show_all_history": "显示全部 {count} 个读数",
+  "metrics_browse_history": "浏览历史记录（{count} 条）",
   "metrics_show_less_history": "显示更少",
   "metrics_add_value": "添加读数",
   "metrics_edit_value": "编辑 {date} 的读数",

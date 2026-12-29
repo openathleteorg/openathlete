@@ -1083,7 +1083,7 @@
   "metrics_min": "Minimum",
   "metrics_max": "Maximum",
   "metrics_history": "Verlauf",
-  "metrics_show_all_history": "Alle {count} Werte anzeigen",
+  "metrics_browse_history": "Verlauf durchsuchen ({count})",
   "metrics_show_less_history": "Weniger anzeigen",
   "metrics_add_value": "Wert hinzufügen",
   "metrics_edit_value": "Wert vom {date} bearbeiten",

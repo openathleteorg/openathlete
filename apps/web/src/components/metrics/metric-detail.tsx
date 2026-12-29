@@ -1,7 +1,6 @@
 import {
   AthleteMetric,
   useCreateMetricMutation,
-  useDeleteMetricMutation,
   useGetMetricHistoryQuery,
   useUpdateMetricMutation,
 } from '@/api/metric';
@@ -13,21 +12,15 @@ import { metricTypeLabelMap } from '@/utils/label-map/core/metric-type.label-map
 import { getMetricUnit } from '@/utils/metric-unit';
 import { cn } from '@/utils/shadcn';
 import { statusToneClass } from '@/utils/status-tone';
-import {
-  AlertTriangle,
-  Check,
-  Pencil,
-  Pin,
-  PinOff,
-  Trash2,
-} from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { AlertTriangle, Check, Pin, PinOff } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { CreateMetricDto, METRIC_TYPE } from '@openathlete/shared';
 
 import { MetricChart } from './metric-chart';
 import { MetricForm } from './metric-form';
+import { MetricHistory } from './metric-history';
 import {
   MetricAnalysis,
   analyzeMetric,
@@ -39,7 +32,6 @@ import { isMetricOutdated, useMetricDateLabel } from './metric-utils';
 
 const RANGES = [7, 30, 90, 365];
 const DEFAULT_RANGE = 30;
-const HISTORY_PREVIEW = 5;
 
 function StatusChip({ analysis }: { analysis: MetricAnalysis }) {
   const outdated = analysis.last && isMetricOutdated(analysis.last.day);
@@ -81,100 +73,6 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-interface EntryProps {
-  metric: AthleteMetric;
-  hidden: boolean;
-  onEdit: () => void;
-  athleteId?: number;
-}
-
-function HistoryEntry({ metric, hidden, onEdit, athleteId }: EntryProps) {
-  const units = useUnits();
-  const dateLabel = useMetricDateLabel();
-  const [confirming, setConfirming] = useState(false);
-  const deleteMetric = useDeleteMetricMutation();
-  const label = dateLabel(toMetricDay(metric.date));
-
-  const handleDelete = async () => {
-    try {
-      await deleteMetric.mutateAsync({ id: metric.athleteMetricId, athleteId });
-      toast.success(m.metrics_value_deleted());
-    } catch {
-      toast.error(m.metrics_save_failed());
-      setConfirming(false);
-    }
-  };
-
-  return (
-    <li className="flex min-h-11 items-center gap-2 border-t text-sm tabular-nums">
-      <span className="flex min-w-0 flex-1 flex-col py-1">
-        <span className="text-muted-foreground">
-          {label}
-          {metric.source === 'GARMIN' && (
-            <span data-garmin-attribution="metric"> · Garmin</span>
-          )}
-        </span>
-        {metric.notes && (
-          <span className="truncate text-xs text-muted-foreground">
-            {metric.notes}
-          </span>
-        )}
-      </span>
-      {hidden && (
-        <span className="text-xs text-muted-foreground">
-          {m.metrics_hidden_badge()}
-        </span>
-      )}
-      <span className="font-medium">
-        {formatMetricValue(metric.type, metric.value, units.unitSystem)}
-        {!hasOwnUnit(metric.type) && (
-          <span className="ml-1 text-xs font-normal text-muted-foreground">
-            {getMetricUnit(metric.type, units.unitSystem)}
-          </span>
-        )}
-      </span>
-      {confirming ? (
-        <>
-          <Button
-            variant="destructive"
-            size="sm"
-            isLoading={deleteMetric.isPending}
-            onClick={handleDelete}
-          >
-            {m.metrics_delete_confirm()}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setConfirming(false)}
-          >
-            {m.cancel()}
-          </Button>
-        </>
-      ) : (
-        <>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={m.metrics_edit_value_label({ date: label })}
-            onClick={onEdit}
-          >
-            <Pencil className="size-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={m.metrics_delete_value_label({ date: label })}
-            onClick={() => setConfirming(true)}
-          >
-            <Trash2 className="size-4" />
-          </Button>
-        </>
-      )}
-    </li>
-  );
-}
-
 interface P {
   type: METRIC_TYPE;
   pinned: boolean;
@@ -187,7 +85,12 @@ export function MetricDetail({ type, pinned, onTogglePinned, athleteId }: P) {
   const dateLabel = useMetricDateLabel();
   const [days, setDays] = useState(DEFAULT_RANGE);
   const [editing, setEditing] = useState<AthleteMetric | null>(null);
-  const [showAll, setShowAll] = useState(false);
+  const editor = useRef<HTMLDivElement>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (editing) editor.current?.focus();
+    else editButton.current?.focus();
+  }, [editing]);
 
   const { data: history = [], isPending } = useGetMetricHistoryQuery(
     type,
@@ -222,7 +125,6 @@ export function MetricDetail({ type, pinned, onTogglePinned, athleteId }: P) {
         metric.source === 'GARMIN' && toMetricDay(metric.date) === last.day,
     );
   const chartFromGarmin = history.some((metric) => metric.source === 'GARMIN');
-  const shown = showAll ? newestFirst : newestFirst.slice(0, HISTORY_PREVIEW);
 
   const handleSubmit = async ({ value, notes, ...entry }: CreateMetricDto) => {
     try {
@@ -369,36 +271,21 @@ export function MetricDetail({ type, pinned, onTogglePinned, athleteId }: P) {
 
       <div className="flex flex-wrap items-start gap-6">
         {newestFirst.length > 0 && (
-          <div className="min-w-0 flex-[3_1_18rem]">
-            <h3 className="mb-1.5 text-sm font-semibold">
-              {m.metrics_history()}
-            </h3>
-            <ul>
-              {shown.map((metric) => (
-                <HistoryEntry
-                  key={metric.athleteMetricId}
-                  metric={metric}
-                  hidden={hiddenDays.has(toMetricDay(metric.date))}
-                  onEdit={() => setEditing(metric)}
-                  athleteId={athleteId}
-                />
-              ))}
-            </ul>
-            {newestFirst.length > HISTORY_PREVIEW && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="mt-1"
-                onClick={() => setShowAll((all) => !all)}
-              >
-                {showAll
-                  ? m.metrics_show_less_history()
-                  : m.metrics_show_all_history({ count: newestFirst.length })}
-              </Button>
-            )}
-          </div>
+          <MetricHistory
+            entries={newestFirst}
+            hiddenDays={hiddenDays}
+            athleteId={athleteId}
+            onEdit={(entry, button) => {
+              editButton.current = button;
+              setEditing(entry);
+            }}
+          />
         )}
-        <div className="flex min-w-0 flex-[2_1_14rem] flex-col gap-3 rounded-xl bg-muted p-3.5">
+        <div
+          ref={editor}
+          tabIndex={-1}
+          className="flex min-w-0 flex-[2_1_14rem] flex-col gap-3 rounded-xl bg-muted p-3.5"
+        >
           <h3 className="text-sm font-semibold">
             {editing
               ? m.metrics_edit_value({
