@@ -2332,6 +2332,7 @@
   "features_mcp_t_move": "Przesuwa lub kopiuje treningi o dni, powtarza trening co kilka tygodni.",
   "features_mcp_t_delete": "Usuwa tylko zaplanowane treningi.",
   "features_mcp_t_period": "Bloki treningowe i okresy bez treningu: podróż, choroba, kontuzja.",
+  "features_mcp_t_injury": "Dziennik urazów: zapisuje, co boli i jak mocno w skali do 10, śledzi przebieg aż do wyleczenia, usuwa wpis dodany przez pomyłkę.",
   "features_mcp_t_log": "Zapisuje pomiary i ustawia strefy dla każdej dyscypliny ręcznie lub na podstawie progu.",
   "features_mcp_setup_kicker": "Konfiguracja",
   "features_mcp_setup_title": "Połączone w dwie minuty",

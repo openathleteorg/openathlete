@@ -1119,6 +1119,7 @@
   "injury_delete": "Eliminar lesión",
   "injury_delete_confirm": "¿Eliminar esta entrada? Un bloque de entrenamiento en el calendario sigue ahí: bórralo desde allí.",
   "injury_delete_failed": "No se pudo eliminar esta lesión. Inténtalo de nuevo.",
+  "injury_edit": "Editar lesión",
   "injury_location_placeholder": "p. ej. tendón de Aquiles izquierdo",
   "injury_logged": "Lesión registrada",
   "injury_logged_with_block": "Lesión registrada, entrenamiento bloqueado hasta el {date}",

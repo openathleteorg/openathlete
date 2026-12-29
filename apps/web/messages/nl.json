@@ -1119,6 +1119,7 @@
   "injury_delete": "Blessure verwijderen",
   "injury_delete_confirm": "Dit item verwijderen? Een trainingsblok in de agenda blijft staan: verwijder het daar.",
   "injury_delete_failed": "Kon deze blessure niet verwijderen. Probeer het opnieuw.",
+  "injury_edit": "Blessure bewerken",
   "injury_location_placeholder": "bijv. Achillespees links",
   "injury_logged": "Blessure vastgelegd",
   "injury_logged_with_block": "Blessure vastgelegd, training geblokkeerd tot {date}",

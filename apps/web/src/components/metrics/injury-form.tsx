@@ -25,7 +25,15 @@ import { SelectItem } from '../ui/select';
  */
 const injuryFormSchema = z.object({
   location: z.string().trim().min(1).max(100),
-  painOutOf10: z.coerce.number().int().min(0).max(10),
+  // Not coerced: an empty field would become 0, a pain nobody gave
+  painOutOf10: z
+    .number({
+      required_error: m.required(),
+      invalid_type_error: m.required(),
+    })
+    .int()
+    .min(0)
+    .max(10),
   status: z.nativeEnum(INJURY_STATUS),
   context: z.string().max(2000),
   blockTraining: z.boolean(),
@@ -71,7 +79,8 @@ export function InjuryForm({
         }
       : {
           location: '',
-          painOutOf10: 3,
+          // Empty: the athlete gives the number, the form does not suggest one
+          painOutOf10: undefined,
           status: INJURY_STATUS.STABLE,
           context: '',
           blockTraining: false,

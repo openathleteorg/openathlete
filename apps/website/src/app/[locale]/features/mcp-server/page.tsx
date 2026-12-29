@@ -240,7 +240,7 @@ export default async function McpServerPage({ params }: Props) {
               <ToolList
                 tone="write"
                 title={m.features_mcp_write_title()}
-                badge="write · 15"
+                badge="write · 19"
                 rows={[
                   { tools: ['plan_sessions'], body: m.features_mcp_t_plan() },
                   {
@@ -270,6 +270,10 @@ export default async function McpServerPage({ params }: Props) {
                   {
                     tools: ['create_period', 'update_period', 'delete_period'],
                     body: m.features_mcp_t_period(),
+                  },
+                  {
+                    tools: ['log_injury', 'update_injury', 'delete_injury'],
+                    body: m.features_mcp_t_injury(),
                   },
                   {
                     tools: [

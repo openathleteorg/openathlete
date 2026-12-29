@@ -1099,6 +1099,7 @@
   "injury_delete": "刪除傷患紀錄",
   "injury_delete_confirm": "要刪除此傷患紀錄嗎？日曆中的訓練暫停期會保留：請在日曆中刪除。",
   "injury_delete_failed": "無法刪除此傷患紀錄，請再試一次。",
+  "injury_edit": "編輯傷患紀錄",
   "injury_location_placeholder": "例如：左側跟腱",
   "injury_logged": "已記錄傷患",
   "injury_logged_with_block": "已記錄傷患，訓練暫停至 {date}",

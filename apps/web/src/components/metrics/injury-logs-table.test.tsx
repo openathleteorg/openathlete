@@ -118,7 +118,7 @@ describe('Injury log table', () => {
     const statusIndex = headers.findIndex((header) => header === 'status');
     expect(statusIndex).toBeGreaterThan(-1);
     expect(cells[statusIndex]?.contains(trigger!)).toBe(true);
-    // And the last column is the actions one, with the trash button alone
+    // And the last column is the actions one, without the status
     expect(headers[headers.length - 1]).toBe('actions');
     const trash = cells[cells.length - 1]?.querySelector(
       'button[aria-label^="injury_delete"]',
@@ -141,5 +141,84 @@ describe('Injury log table', () => {
     expect(byLabel('injury_delete Achilles left')).toBeTruthy();
     expect(byLabel('injury_delete Knee')).toBeTruthy();
     expect(byLabel('restore_equipment Achilles left')).toBeNull();
+  });
+
+  describe('changing an entry', () => {
+    const field = (name: string) =>
+      document.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+        `[role="dialog"] [name="${name}"]`,
+      )!;
+    const type = async (name: string, value: string) => {
+      const input = field(name);
+      // React only sees a change made through the native setter
+      const setter = Object.getOwnPropertyDescriptor(
+        Object.getPrototypeOf(input) as object,
+        'value',
+      )!.set!;
+      await act(async () => {
+        setter.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    };
+    const save = async () => {
+      await act(async () => {
+        document
+          .querySelector('[role="dialog"] form')!
+          .dispatchEvent(
+            new Event('submit', { bubbles: true, cancelable: true }),
+          );
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    };
+    const isOpen = () => document.querySelector('[role="dialog"]') !== null;
+
+    beforeEach(async () => {
+      // 0.45: the AI reads scores that fall between two whole numbers
+      api.getInjuries.mockResolvedValue([
+        {
+          ...entry(1, INJURY_STATUS.STABLE, 'Achilles left'),
+          painScore: 0.45,
+        },
+      ]);
+      await render();
+      await act(async () => byLabel('injury_edit Achilles left')!.click());
+    });
+
+    it('opens on the values of the entry', () => {
+      expect(field('location').value).toBe('Achilles left');
+      expect(field('painOutOf10').value).toBe('5');
+      expect(field('context').value).toBe('Sore since the long run');
+    });
+
+    it('sends only what changed, so the pain score is not rounded', async () => {
+      await type('context', 'Better after rest');
+      await save();
+      expect(api.updateInjury).toHaveBeenCalledExactlyOnceWith(1, {
+        context: 'Better after rest',
+      });
+      expect(isOpen()).toBe(false);
+    });
+
+    it('sends a new pain score', async () => {
+      await type('painOutOf10', '2');
+      await save();
+      expect(api.updateInjury).toHaveBeenCalledExactlyOnceWith(1, {
+        painOutOf10: 2,
+      });
+    });
+
+    it('saves nothing when nothing changed', async () => {
+      await save();
+      expect(api.updateInjury).not.toHaveBeenCalled();
+      expect(isOpen()).toBe(false);
+    });
+
+    it('stays open with what was typed when saving fails', async () => {
+      api.updateInjury.mockRejectedValue(new Error('offline'));
+      await type('context', 'Better after rest');
+      await save();
+      expect(isOpen()).toBe(true);
+      expect(field('context').value).toBe('Better after rest');
+    });
   });
 });

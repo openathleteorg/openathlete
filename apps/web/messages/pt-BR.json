@@ -1119,6 +1119,7 @@
   "injury_delete": "Excluir lesão",
   "injury_delete_confirm": "Excluir este registro? Um bloco de treino no calendário continua lá: exclua-o por lá.",
   "injury_delete_failed": "Não foi possível excluir esta lesão. Tente de novo.",
+  "injury_edit": "Editar lesão",
   "injury_location_placeholder": "ex.: tendão de Aquiles esquerdo",
   "injury_logged": "Lesão registrada",
   "injury_logged_with_block": "Lesão registrada, treino bloqueado até {date}",

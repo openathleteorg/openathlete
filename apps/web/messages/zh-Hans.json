@@ -1099,6 +1099,7 @@
   "injury_delete": "删除伤病记录",
   "injury_delete_confirm": "要删除此伤病记录吗？日历中的训练暂停期会保留：请在日历中删除。",
   "injury_delete_failed": "无法删除此伤病记录，请重试。",
+  "injury_edit": "编辑伤病记录",
   "injury_location_placeholder": "例如：左侧跟腱",
   "injury_logged": "已记录伤病",
   "injury_logged_with_block": "已记录伤病，训练暂停至 {date}",
