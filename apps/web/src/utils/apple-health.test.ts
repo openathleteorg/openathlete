@@ -120,6 +120,20 @@ describe('syncAppleHealth', () => {
     expect(readAppleHealthState(USER)?.anchor).toBe('OLD');
   });
 
+  it('reads the same days again when Health could not be read', async () => {
+    connect({ anchor: 'OLD', metricsUntil: '2026-12-01' });
+    const d = deps({
+      plugin: {
+        ...deps().plugin,
+        readDailyMetrics: vi.fn().mockRejectedValue(new Error('READ_FAILED')),
+      },
+    });
+
+    await expect(syncAppleHealth(USER, () => 'Run', d)).rejects.toThrow();
+    expect(d.uploadMetrics).not.toHaveBeenCalled();
+    expect(readAppleHealthState(USER)?.metricsUntil).toBe('2026-12-01');
+  });
+
   it('reads the last nights again, in requests of 2,000 values', async () => {
     connect({ metricsUntil: '2026-12-07' });
     const metrics = Array.from({ length: 2500 }, () => ({

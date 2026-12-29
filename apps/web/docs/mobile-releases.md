@@ -4,7 +4,7 @@ The iOS and Android apps are the web build wrapped by Capacitor. They are publis
 
 | Step                               | Trigger                                                                                            | Where it goes                                                   |
 | ---------------------------------- | -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| Unsigned build of both apps        | A pull request or push to `main` that touches the native projects (`.github/workflows/mobile.yml`) | Nowhere, it only checks they build                              |
+| Unsigned build of both apps        | A pull request or push to `main` that touches the native projects (`.github/workflows/mobile.yml`) | Nowhere, it only runs the Swift tests and checks they build     |
 | Signed build, uploaded for testing | Pushing a `vX.Y.Z` tag (`.github/workflows/release.yml`)                                           | TestFlight (internal testers) and the Google Play testing track |
 | Public release                     | Running **Mobile promote** from the Actions tab (`.github/workflows/mobile-promote.yml`)           | App Store review and Google Play production                     |
 
