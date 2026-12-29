@@ -13,12 +13,20 @@ type Props = {
   altitudes?: (number | null)[];
   /** Metres */
   length: number;
+  /** Metres, as the route is known by; null when it is not */
+  elevationGain: number | null;
   /** Size of the map */
   mapClassName: string;
 };
 
 /** A route on the map, and how it climbs below: both from its own track */
-export function RouteTrack({ track, altitudes, length, mapClassName }: Props) {
+export function RouteTrack({
+  track,
+  altitudes,
+  length,
+  elevationGain,
+  mapClassName,
+}: Props) {
   const [hovered, setHovered] = useState<ProfilePoint | null>(null);
   const profile = useMemo(
     () => altitudes && routeProfile(track, altitudes, length),
@@ -37,6 +45,7 @@ export function RouteTrack({ track, altitudes, length, mapClassName }: Props) {
         <ElevationProfile
           profile={profile}
           length={length}
+          elevationGain={elevationGain}
           hovered={shown}
           onHover={setHovered}
         />

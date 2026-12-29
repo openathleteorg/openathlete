@@ -762,6 +762,7 @@
   "training_route_hint_any": "Riprendi il percorso di una corsa precedente o uno dei tuoi percorsi.",
   "training_route_runs": "Corse passate",
   "training_route_profile": "Profilo altimetrico",
+  "training_route_steepest": "Salita più ripida",
   "training_route_no_altitude": "Mancano i dati di altitudine per questo percorso.",
   "coach_routes": "I miei percorsi",
   "coach_routes_private_hint": "Solo tu vedi questo elenco. Un percorso inserito in una sessione è visibile a chiunque possa vedere la sessione.",

@@ -119,6 +119,11 @@ test('an athlete plans a repeated run with a route they keep', async ({
   const preview = page.getByRole('dialog', { name: 'Heath loop' });
   const profile = preview.locator('[data-route-profile]');
   await expect(profile).toContainText('180 m – 245 m');
+  await expect(profile.locator('[data-route-climb] dd')).toHaveText([
+    '65 m',
+    '35 m',
+    /^\d\.\d%$/,
+  ]);
   await profile.getByRole('img', { name: 'Elevation profile' }).hover();
   await expect(profile).toContainText('· 245 m');
   // The route and the point

@@ -762,6 +762,7 @@
   "training_route_hint_any": "Repite el recorrido de una carrera anterior o una de tus rutas.",
   "training_route_runs": "Carreras anteriores",
   "training_route_profile": "Perfil de altitud",
+  "training_route_steepest": "Subida más empinada",
   "training_route_no_altitude": "No hay datos de altitud para esta ruta.",
   "coach_routes": "Mis rutas",
   "coach_routes_private_hint": "Solo tú ves esta lista. Una ruta añadida a una sesión la ven todos los que pueden ver esa sesión.",

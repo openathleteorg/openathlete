@@ -50,3 +50,68 @@ export const nearestOnProfile = (profile: ProfilePoint[], metres: number) =>
       ? point
       : best,
   );
+
+/** Climbs smaller than this, in metres, are altitude noise: as for uploads */
+const NOISE = 2;
+/** Metres a slope is measured over: between two points it is mostly noise */
+const SLOPE_WINDOW = 100;
+
+function gainOf(profile: ProfilePoint[]) {
+  let gain = 0;
+  let reference = profile[0].altitude;
+  for (const { altitude } of profile) {
+    if (altitude < reference) reference = altitude;
+    else if (altitude - reference >= NOISE) {
+      gain += altitude - reference;
+      reference = altitude;
+    }
+  }
+  return gain;
+}
+
+/** Altitude at positions along the way, asked for in rising order */
+function altitudeReader(profile: ProfilePoint[]) {
+  let i = 0;
+  return (position: number) => {
+    while (i < profile.length - 2 && profile[i + 1].distance < position) i++;
+    const [from, to] = [profile[i], profile[i + 1]];
+    const step = to.distance - from.distance;
+    const share = step ? Math.min(1, (position - from.distance) / step) : 0;
+    return from.altitude + share * (to.altitude - from.altitude);
+  };
+}
+
+/** Metres climbed per metre on the steepest 100 m up; 0 when none goes up */
+function steepestOf(profile: ProfilePoint[]) {
+  const first = profile[0].distance;
+  const last = profile[profile.length - 1].distance;
+  const window = Math.min(SLOPE_WINDOW, last - first);
+  if (!window) return 0;
+  // The steepest stretch begins or ends on a point of the profile
+  const starts = profile
+    .flatMap(({ distance }) => [distance, distance - window])
+    .filter((start) => start >= first && start <= last - window)
+    .sort((a, b) => a - b);
+  const low = altitudeReader(profile);
+  const high = altitudeReader(profile);
+  return starts.reduce(
+    (most, start) =>
+      Math.max(most, (high(start + window) - low(start)) / window),
+    0,
+  );
+}
+
+/**
+ * How much a route goes up and down, in metres, and its steepest climb as a
+ * share. The gain it is known by is kept, so it reads the same everywhere;
+ * the loss follows from it with the altitudes of the start and the end.
+ */
+export function routeClimb(profile: ProfilePoint[], knownGain: number | null) {
+  const gain = knownGain ?? gainOf(profile);
+  const net = profile[profile.length - 1].altitude - profile[0].altitude;
+  return {
+    gain,
+    loss: Math.max(0, gain - net),
+    steepest: steepestOf(profile),
+  };
+}

@@ -19,6 +19,8 @@ const PREVIEW_POINTS = 600;
 const PREVIEW_KEYS = ['latlng', 'altitude'];
 const MAP_CLASS = 'h-80 w-full rounded-md';
 
+type RouteFacts = { length: number; elevationGain: number | null };
+
 type Props = {
   route: PickedRoute;
   /** The buttons under the map */
@@ -37,16 +39,24 @@ export function RoutePreview({ route, children }: Props) {
         </DialogDescription>
       </DialogHeader>
       {'coachRouteId' in route ? (
-        <CoachRouteMap id={route.coachRouteId} length={route.distance} />
+        <CoachRouteMap
+          id={route.coachRouteId}
+          length={route.distance}
+          elevationGain={route.elevationGain}
+        />
       ) : (
-        <RunMap eventId={route.eventId} length={route.distance} />
+        <RunMap
+          eventId={route.eventId}
+          length={route.distance}
+          elevationGain={route.elevationGain}
+        />
       )}
       <DialogFooter>{children}</DialogFooter>
     </>
   );
 }
 
-function RunMap({ eventId, length }: { eventId: number; length: number }) {
+function RunMap({ eventId, ...facts }: { eventId: number } & RouteFacts) {
   const { data, isPending } = useGetEventStreamQuery(
     eventId,
     PREVIEW_POINTS,
@@ -57,7 +67,7 @@ function RunMap({ eventId, length }: { eventId: number; length: number }) {
     <RouteTrack
       track={data.latlng}
       altitudes={data.altitude}
-      length={length}
+      {...facts}
       mapClassName={MAP_CLASS}
     />
   ) : (
@@ -65,13 +75,13 @@ function RunMap({ eventId, length }: { eventId: number; length: number }) {
   );
 }
 
-function CoachRouteMap({ id, length }: { id: number; length: number }) {
+function CoachRouteMap({ id, ...facts }: { id: number } & RouteFacts) {
   const { data, isPending } = useCoachRouteQuery(id);
   if (isPending) return <MapSkeleton />;
   return data ? (
     <StoredRouteTrack
       points={data.points}
-      length={length}
+      {...facts}
       mapClassName={MAP_CLASS}
     />
   ) : (
@@ -80,7 +90,7 @@ function CoachRouteMap({ id, length }: { id: number; length: number }) {
 }
 
 /** As high as the map and the profile, so the buttons stay in place */
-const MapSkeleton = () => <Skeleton className="h-[29.5rem] w-full" />;
+const MapSkeleton = () => <Skeleton className="h-[33rem] w-full" />;
 
 const LoadFailed = () => (
   <p className="py-6 text-center text-sm text-muted-foreground">

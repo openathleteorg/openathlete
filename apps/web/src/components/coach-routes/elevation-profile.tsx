@@ -1,8 +1,13 @@
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
+import { getLocale } from '@/paraglide/runtime';
 import { type PointerEvent, useMemo } from 'react';
 
-import { type ProfilePoint, nearestOnProfile } from './route-profile';
+import {
+  type ProfilePoint,
+  nearestOnProfile,
+  routeClimb,
+} from './route-profile';
 
 const WIDTH = 400;
 const HEIGHT = 100;
@@ -15,13 +20,20 @@ type Props = {
   profile: ProfilePoint[];
   /** Metres of the whole route: its ends may have no altitude */
   length: number;
+  elevationGain: number | null;
   hovered: ProfilePoint | null;
   /** The point under the pointer, to show it on the map */
   onHover: (point: ProfilePoint | null) => void;
 };
 
 /** How a route climbs; pointing at it tells where and how high */
-export function ElevationProfile({ profile, length, hovered, onHover }: Props) {
+export function ElevationProfile({
+  profile,
+  length,
+  elevationGain,
+  hovered,
+  onHover,
+}: Props) {
   const units = useUnits();
   const total = length || profile[profile.length - 1].distance;
   const x = (metres: number) => (metres / total) * WIDTH;
@@ -39,11 +51,28 @@ export function ElevationProfile({ profile, length, hovered, onHover }: Props) {
     return { low, high, line };
   }, [profile, total]);
 
+  const climb = useMemo(
+    () => routeClimb(profile, elevationGain),
+    [profile, elevationGain],
+  );
+
   const height = (metres: number) =>
     `${units.elevation(metres)} ${units.elevationLabel}`;
   const distance = (metres: number) =>
     `${units.formatDist(metres)} ${units.distanceUnit}`;
   const range = `${height(low)} – ${height(high)}`;
+
+  const facts = [
+    [m.elevation_gain(), height(climb.gain)],
+    [m.elevation_loss(), height(climb.loss)],
+    [
+      m.training_route_steepest(),
+      new Intl.NumberFormat(getLocale(), {
+        style: 'percent',
+        maximumFractionDigits: 1,
+      }).format(climb.steepest),
+    ],
+  ];
 
   const point = (event: PointerEvent<SVGSVGElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
@@ -93,6 +122,14 @@ export function ElevationProfile({ profile, length, hovered, onHover }: Props) {
             : distance(total)}
         </span>
       </p>
+      <dl className="grid grid-cols-3 gap-3 pt-2" data-route-climb>
+        {facts.map(([name, value]) => (
+          <div key={name} className="flex flex-col justify-between">
+            <dt className="text-xs text-muted-foreground">{name}</dt>
+            <dd className="text-sm font-medium tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }

@@ -231,6 +231,9 @@ describe('the route of a session', () => {
     await render();
     const profile = container.querySelector('[data-route-profile]')!;
     expect(profile.textContent).toContain('110 meters – 155 meters');
+    expect(
+      [...profile.querySelectorAll('dd')].map((value) => value.textContent),
+    ).toEqual(['45 meters', '35 meters', '2.2%']);
     const chart = profile.querySelector('svg')!;
     chart.getBoundingClientRect = () => ({ left: 0, width: 400 }) as DOMRect;
     const pins = () =>

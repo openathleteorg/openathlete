@@ -96,6 +96,7 @@ export function TrainingRouteCard({ eventId }: { eventId: number }) {
             <StoredRouteTrack
               points={route.points}
               length={route.distance}
+              elevationGain={route.elevationGain}
               mapClassName="h-56 w-full rounded-md md:h-72"
             />
             <div className="space-y-1">

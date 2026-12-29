@@ -762,6 +762,7 @@
   "training_route_hint_any": "Neem de route over van een eerdere loop of kies een van je eigen routes.",
   "training_route_runs": "Eerdere lopen",
   "training_route_profile": "Hoogteprofiel",
+  "training_route_steepest": "Steilste klim",
   "training_route_no_altitude": "Voor deze route ontbreken hoogtegegevens.",
   "coach_routes": "Mijn routes",
   "coach_routes_private_hint": "Alleen jij ziet deze lijst. Een route in een training is zichtbaar voor iedereen die de training kan zien.",
