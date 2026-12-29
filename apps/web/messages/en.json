@@ -741,6 +741,8 @@
   "training_route_choose_any": "Choose a route",
   "training_route_hint_any": "Reuse the route of an earlier run, or one of your own routes.",
   "training_route_runs": "Earlier runs",
+  "training_route_profile": "Elevation profile",
+  "training_route_no_altitude": "There is no elevation data for this route.",
   "coach_routes": "My routes",
   "coach_routes_private_hint": "Only you can see this list. A route you put in a session is visible to everyone who can see that session.",
   "coach_routes_upload": "Upload GPX",

@@ -741,6 +741,8 @@
   "training_route_choose_any": "ルートを選ぶ",
   "training_route_hint_any": "過去のランのルート、または自分のルートを使えます。",
   "training_route_runs": "過去のラン",
+  "training_route_profile": "標高プロフィール",
+  "training_route_no_altitude": "このコースの標高データがありません。",
   "coach_routes": "マイルート",
   "coach_routes_private_hint": "このリストはあなただけが見られます。セッションに追加したルートは、そのセッションを見られる全員に表示されます。",
   "coach_routes_upload": "GPXをアップロード",

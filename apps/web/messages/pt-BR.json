@@ -761,6 +761,8 @@
   "training_route_choose_any": "Escolher um percurso",
   "training_route_hint_any": "Repita o percurso de uma corrida anterior ou use um dos seus percursos.",
   "training_route_runs": "Corridas anteriores",
+  "training_route_profile": "Perfil de elevação",
+  "training_route_no_altitude": "Não há dados de elevação para este percurso.",
   "coach_routes": "Meus percursos",
   "coach_routes_private_hint": "Só você vê esta lista. Um percurso colocado em uma sessão fica visível para todos que podem ver a sessão.",
   "coach_routes_upload": "Enviar GPX",

@@ -752,6 +752,8 @@
   "training_route_choose_any": "Choisir un parcours",
   "training_route_hint_any": "Reprenez le parcours d'une course précédente ou l'un de vos parcours.",
   "training_route_runs": "Courses passées",
+  "training_route_profile": "Profil d'altitude",
+  "training_route_no_altitude": "Pas de données d'altitude pour ce parcours.",
   "coach_routes": "Mes parcours",
   "coach_routes_private_hint": "Vous seul voyez cette liste. Un parcours ajouté à une séance est visible par tous ceux qui peuvent voir la séance.",
   "coach_routes_upload": "Importer un GPX",

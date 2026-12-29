@@ -48,7 +48,11 @@ vi.mock('../supporter-perks/locks', async () => {
 });
 const downloadFile = vi.hoisted(() => vi.fn());
 vi.mock('@/utils/csv', () => ({ downloadFile }));
-vi.mock('../map/map', () => ({ Map: () => <div data-map /> }));
+vi.mock('../map/map', () => ({
+  Map: ({ pins }: { pins?: number[][] }) => (
+    <div data-map data-pins={JSON.stringify(pins)} />
+  ),
+}));
 // Every message renders as its key.
 vi.mock('@/paraglide/messages', () => ({
   m: new Proxy({}, { get: (_target, key) => () => String(key) }),
@@ -211,6 +215,50 @@ describe('the route of a session', () => {
     });
     expect(container.textContent).toContain('12.00 kmHeath loop');
     expect(container.textContent).not.toContain('training_route_from');
+  });
+
+  it('shows where a point of the elevation profile is on the map', async () => {
+    vi.spyOn(TrainingRouteAPI, 'getRoute').mockResolvedValue({
+      ...route,
+      points: [
+        [51, 13, 110],
+        [51.01, 13, 155],
+        [51.04, 13, 120],
+      ],
+    });
+    // Everyone who sees the route sees how it climbs
+    access.current = 'locked';
+    await render();
+    const profile = container.querySelector('[data-route-profile]')!;
+    expect(profile.textContent).toContain('110 meters – 155 meters');
+    const chart = profile.querySelector('svg')!;
+    chart.getBoundingClientRect = () => ({ left: 0, width: 400 }) as DOMRect;
+    const pins = () =>
+      container.querySelector('[data-map]')!.getAttribute('data-pins');
+    const pointer = (type: string, clientX = 0) =>
+      act(async () => {
+        chart.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX }));
+      });
+    await pointer('pointermove', 110);
+    expect(pins()).toBe('[[51.01,13]]');
+    expect(profile.textContent).toContain('2.05 km · 155 meters');
+    // React takes leaving from the pointer going out
+    await pointer('pointerout');
+    expect(pins()).toBeNull();
+  });
+
+  it('says so when the route has no altitude', async () => {
+    vi.spyOn(TrainingRouteAPI, 'getRoute').mockResolvedValue({
+      ...route,
+      elevationGain: null,
+      points: [
+        [51, 13, null],
+        [51.1, 13.1, null],
+      ],
+    });
+    await render();
+    expect(container.querySelector('[data-route-profile]')).toBeNull();
+    expect(container.textContent).toContain('training_route_no_altitude');
   });
 
   it('downloads the route as GPX', async () => {

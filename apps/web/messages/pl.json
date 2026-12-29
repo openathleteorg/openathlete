@@ -761,6 +761,8 @@
   "training_route_choose_any": "Wybierz trasę",
   "training_route_hint_any": "Wykorzystaj trasę wcześniejszego biegu lub jedną ze swoich tras.",
   "training_route_runs": "Wcześniejsze biegi",
+  "training_route_profile": "Profil wysokości",
+  "training_route_no_altitude": "Brak danych o wysokości dla tej trasy.",
   "coach_routes": "Moje trasy",
   "coach_routes_private_hint": "Tylko Ty widzisz tę listę. Trasę dodaną do treningu widzą wszyscy, którzy mogą zobaczyć ten trening.",
   "coach_routes_upload": "Prześlij GPX",

@@ -761,6 +761,8 @@
   "training_route_choose_any": "Strecke wählen",
   "training_route_hint_any": "Übernimm die Strecke eines früheren Laufs oder eine deiner eigenen Strecken.",
   "training_route_runs": "Frühere Läufe",
+  "training_route_profile": "Höhenprofil",
+  "training_route_no_altitude": "Für diese Strecke fehlen Höhendaten.",
   "coach_routes": "Meine Strecken",
   "coach_routes_private_hint": "Nur du siehst diese Liste. Eine Strecke in einer Einheit sehen alle, die auch die Einheit sehen können.",
   "coach_routes_upload": "GPX hochladen",

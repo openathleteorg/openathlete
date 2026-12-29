@@ -741,6 +741,8 @@
   "training_route_choose_any": "選擇路線",
   "training_route_hint_any": "重用以往跑步的路線，或你自己的路線。",
   "training_route_runs": "以往的跑步",
+  "training_route_profile": "海拔剖面",
+  "training_route_no_altitude": "此路線沒有海拔資料。",
   "coach_routes": "我的路線",
   "coach_routes_private_hint": "只有你能看到這份清單。你放進課表的路線，所有能看到該課表的人都能看到。",
   "coach_routes_upload": "上傳 GPX",
