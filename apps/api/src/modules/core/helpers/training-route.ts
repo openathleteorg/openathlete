@@ -17,6 +17,8 @@ const STRETCH = 100;
 /** A point at least this often, so the altitude profile survives straights */
 const MAX_SPACING = 50;
 const METRES_PER_DEGREE = 111_195;
+// Taken once: under Jest, each lookup on the global Math is slow
+const { max, min, sqrt } = Math;
 
 /** Metres east and north of the first point: exact enough over a run */
 function project(points: RoutePoint[]): [number, number][] {
@@ -44,15 +46,12 @@ function distanceToSegment(
   const length = dx * dx + dy * dy;
   // An out and back closes on itself: the chord is then a point
   const t = length
-    ? Math.min(
-        1,
-        Math.max(0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / length),
-      )
+    ? min(1, max(0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / length))
     : 0;
   const x = p[0] - a[0] - t * dx;
   const y = p[1] - a[1] - t * dy;
   // Called millions of times: Math.hypot is many times slower
-  return Math.sqrt(x * x + y * y);
+  return sqrt(x * x + y * y);
 }
 
 /** Ramer-Douglas-Peucker, on a stack: a long run would overflow a recursion */
