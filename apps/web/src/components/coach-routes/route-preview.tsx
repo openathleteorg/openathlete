@@ -90,7 +90,7 @@ function CoachRouteMap({ id, ...facts }: { id: number } & RouteFacts) {
 }
 
 /** As high as the map and the profile, so the buttons stay in place */
-const MapSkeleton = () => <Skeleton className="h-[33rem] w-full" />;
+const MapSkeleton = () => <Skeleton className="h-[29.5rem] w-full" />;
 
 const LoadFailed = () => (
   <p className="py-6 text-center text-sm text-muted-foreground">

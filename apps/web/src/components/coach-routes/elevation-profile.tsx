@@ -1,6 +1,7 @@
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
+import { ArrowDown, ArrowUp, TrendingUp } from 'lucide-react';
 import { type PointerEvent, useMemo } from 'react';
 
 import {
@@ -63,15 +64,17 @@ export function ElevationProfile({
   const range = `${height(low)} – ${height(high)}`;
 
   const facts = [
-    [m.elevation_gain(), height(climb.gain)],
-    [m.elevation_loss(), height(climb.loss)],
-    [
-      m.training_route_steepest(),
-      new Intl.NumberFormat(getLocale(), {
-        style: 'percent',
-        maximumFractionDigits: 1,
-      }).format(climb.steepest),
-    ],
+    { name: m.elevation_gain(), Icon: ArrowUp, value: height(climb.gain) },
+    { name: m.elevation_loss(), Icon: ArrowDown, value: height(climb.loss) },
+    {
+      name: m.training_route_steepest(),
+      Icon: TrendingUp,
+      value: m.world_route_max_grade({
+        grade: new Intl.NumberFormat(getLocale(), {
+          maximumFractionDigits: 1,
+        }).format(climb.steepest * 100),
+      }),
+    },
   ];
 
   const point = (event: PointerEvent<SVGSVGElement>) => {
@@ -82,7 +85,20 @@ export function ElevationProfile({
 
   return (
     <div className="space-y-1" data-route-profile>
-      <p className="text-sm font-medium">{m.training_route_profile()}</p>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 text-sm">
+        <p className="font-medium">{m.training_route_profile()}</p>
+        <dl className="flex gap-3 tabular-nums" data-route-climb>
+          {facts.map(({ name, Icon, value }) => (
+            <div key={name} title={name} className="flex items-center gap-1">
+              <dt>
+                <Icon className="size-3.5 text-muted-foreground" aria-hidden />
+                <span className="sr-only">{name}</span>
+              </dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
       <svg
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         preserveAspectRatio="none"
@@ -122,14 +138,6 @@ export function ElevationProfile({
             : distance(total)}
         </span>
       </p>
-      <dl className="grid grid-cols-3 gap-3 pt-2" data-route-climb>
-        {facts.map(([name, value]) => (
-          <div key={name} className="flex flex-col justify-between">
-            <dt className="text-xs text-muted-foreground">{name}</dt>
-            <dd className="text-sm font-medium tabular-nums">{value}</dd>
-          </div>
-        ))}
-      </dl>
     </div>
   );
 }

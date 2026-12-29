@@ -122,7 +122,7 @@ test('an athlete plans a repeated run with a route they keep', async ({
   await expect(profile.locator('[data-route-climb] dd')).toHaveText([
     '65 m',
     '35 m',
-    /^\d\.\d%$/,
+    /^max \d\.\d%$/,
   ]);
   await profile.getByRole('img', { name: 'Elevation profile' }).hover();
   await expect(profile).toContainText('· 245 m');

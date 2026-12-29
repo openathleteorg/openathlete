@@ -55,7 +55,15 @@ vi.mock('../map/map', () => ({
 }));
 // Every message renders as its key.
 vi.mock('@/paraglide/messages', () => ({
-  m: new Proxy({}, { get: (_target, key) => () => String(key) }),
+  m: new Proxy(
+    {},
+    {
+      get:
+        (_target, key) =>
+        ({ grade }: { grade?: string } = {}) =>
+          grade ? `${String(key)} ${grade}` : String(key),
+    },
+  ),
 }));
 vi.mock('@/paraglide/runtime', () => ({ getLocale: () => 'en' }));
 
@@ -233,8 +241,8 @@ describe('the route of a session', () => {
     expect(profile.textContent).toContain('110 meters – 155 meters');
     expect(
       [...profile.querySelectorAll('dd')].map((value) => value.textContent),
-    ).toEqual(['45 meters', '35 meters', '2.2%']);
-    const chart = profile.querySelector('svg')!;
+    ).toEqual(['45 meters', '35 meters', 'world_route_max_grade 2.2']);
+    const chart = profile.querySelector('svg[role="img"]')!;
     chart.getBoundingClientRect = () => ({ left: 0, width: 400 }) as DOMRect;
     const pins = () =>
       container.querySelector('[data-map]')!.getAttribute('data-pins');
