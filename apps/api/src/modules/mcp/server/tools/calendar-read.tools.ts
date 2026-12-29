@@ -1,11 +1,14 @@
 import { z } from 'zod';
 
 import { Prisma, SportType } from '@openathlete/database';
-import { CompressedActivityStream, isClubStaff } from '@openathlete/shared';
+import { isClubStaff } from '@openathlete/shared';
 
 import { formatZoned, zonedClock } from 'src/common/utils/time-zone';
 import { accessibleBy } from 'src/modules/auth/services/casl-prisma';
-import { uncompressActivityStream } from 'src/modules/core/helpers/activity-stream';
+import {
+  STREAM_SELECT,
+  readStream,
+} from 'src/modules/core/helpers/stored-stream';
 import { libraryWhere } from 'src/modules/core/helpers/template-library';
 
 import {
@@ -506,10 +509,11 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
         ) {
           throw new ToolError('toSeconds must come after fromSeconds.');
         }
-        const { stream } = await prisma.eventActivity.findUniqueOrThrow({
+        const row = await prisma.eventActivity.findUniqueOrThrow({
           where: { eventActivityId: activity.eventActivityId },
-          select: { stream: true },
+          select: STREAM_SELECT,
         });
+        const stream = await readStream(row);
         // Only what the means read: route, temperature and the rest stay packed
         const needed = new Set<string>([
           'time',
@@ -520,12 +524,8 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
         ]);
         const averaged = stream
           ? averageStreams(
-              uncompressActivityStream(
-                Object.fromEntries(
-                  Object.entries(stream as CompressedActivityStream).filter(
-                    ([key]) => needed.has(key),
-                  ),
-                ) as CompressedActivityStream,
+              Object.fromEntries(
+                Object.entries(stream).filter(([key]) => needed.has(key)),
               ),
               {
                 intervalSeconds,

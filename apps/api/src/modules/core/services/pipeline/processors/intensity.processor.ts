@@ -1,13 +1,13 @@
 import { Injectable } from '@nestjs/common';
 
-import { ActivityStream, ZoneRange } from '@openathlete/shared';
+import { ZoneRange } from '@openathlete/shared';
 
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import { activityEfficiency } from '../../../helpers/activity-efficiency';
 import { activityIntensity } from '../../../helpers/activity-intensity';
 import { activityProfile } from '../../../helpers/activity-profile';
-import { uncompressActivityStream } from '../../../helpers/activity-stream';
+import { STREAM_SELECT, readStream } from '../../../helpers/stored-stream';
 import { ActivityPipelineContext, ActivityProcessor } from '../types';
 
 /**
@@ -52,15 +52,16 @@ export class IntensityProcessor implements ActivityProcessor {
     const activity = await this.prisma.eventActivity.findUnique({
       where: { eventActivityId },
       select: {
-        stream: true,
+        ...STREAM_SELECT,
         sport: true,
         event: { select: { athleteId: true } },
       },
     });
-    if (!activity?.stream || !activity.event.athleteId) return;
+    if (!activity?.event.athleteId) return;
 
     const { athleteId } = activity.event;
-    const stream = uncompressActivityStream(activity.stream as ActivityStream);
+    const stream = await readStream(activity);
+    if (!stream) return;
     const { seconds, efficiencyFactor, decouplingPercent } = activityIntensity(
       stream,
       activity.sport,

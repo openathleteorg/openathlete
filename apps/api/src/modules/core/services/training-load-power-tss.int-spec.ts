@@ -5,6 +5,7 @@ import {
 } from 'src/modules/auth/services/account-deletion.fixture';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
+import { packStream } from '../helpers/stream-codec';
 import { TrainingLoadService } from './training-load.service';
 
 const databaseUrl = process.env.INTEGRATION_DATABASE_URL;
@@ -84,5 +85,23 @@ describe('recalculating POWER_TSS (PostgreSQL)', () => {
       },
     });
     expect(remaining).toBe(0);
+  });
+
+  it('keeps the entries of a ride whose recording left the JSON column', async () => {
+    await prisma.storedStream.create({
+      data: {
+        ...(await packStream({ watts: [200, 210], time: [0, 60] })),
+        eventActivityId: RIDE_ACTIVITY_ID,
+        data: null,
+        objectKey: 'streams/v1/ride',
+      },
+    });
+    await prisma.$executeRawUnsafe(
+      `UPDATE event_activity SET stream = NULL WHERE event_activity_id = ${RIDE_ACTIVITY_ID}`,
+    );
+    // Only the run's stale entry goes; the ride is still one to score
+    expect(
+      await service.recalculateAthletePowerTss(DELETED_ATHLETE_ID),
+    ).toEqual({ processed: 0, errors: 0, skipped: 1, deleted: 1 });
   });
 });

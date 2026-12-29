@@ -23,6 +23,7 @@ import { ActivityStream, ApiEnvSchemaType } from '@openathlete/shared';
 
 import { streamUpdate } from 'src/modules/core/helpers/activity-corrections';
 import { fitRecordingFields } from 'src/modules/core/helpers/fit-recording-fields';
+import { streamChannels } from 'src/modules/core/helpers/stored-stream';
 
 import { ActivityFileParserService } from '../../core/helpers/activity-file-parser.service';
 import { FitFileSegment } from '../../core/helpers/activity-parser.interface';
@@ -730,11 +731,10 @@ export class SuuntoProviderService
         provider: ConnectorProvider.SUUNTO,
         externalId: activity.externalId,
       },
+      include: { storedStream: true },
     });
     // Saved, but its FIT file failed last time: try the file again
-    const missingStream =
-      existing &&
-      (!existing.stream || Object.keys(existing.stream as object).length === 0);
+    const missingStream = existing && !streamChannels(existing).length;
     if (existing) await this.applyTitles([activity]);
     if (existing && !missingStream) {
       return { activity: existing, created: false };
@@ -991,7 +991,16 @@ export class SuuntoProviderService
     const withoutStream = await this.prisma.eventActivity.findMany({
       where: {
         externalId: { in: externalIds },
-        OR: [{ stream: { equals: Prisma.DbNull } }, { stream: { equals: {} } }],
+        OR: [
+          {
+            stream: { equals: Prisma.DbNull },
+            OR: [
+              { storedStream: { is: null } },
+              { storedStream: { is: { channels: { isEmpty: true } } } },
+            ],
+          },
+          { stream: { equals: {} } },
+        ],
       },
       select: { externalId: true },
     });

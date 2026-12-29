@@ -1,7 +1,6 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 
-import { Prisma } from '@openathlete/database';
-
+import { HAS_STREAM } from '../../core/helpers/stored-stream';
 import {
   ActivityRecordsService,
   RECORDS_VERSION,
@@ -39,7 +38,7 @@ export class RecordsBackfillService implements OnApplicationBootstrap {
       const batch = await this.prisma.eventActivity.findMany({
         where: {
           recordsVersion: { lt: RECORDS_VERSION },
-          stream: { not: Prisma.DbNull },
+          ...HAS_STREAM,
         },
         select: { eventActivityId: true },
         orderBy: { eventActivityId: 'asc' },

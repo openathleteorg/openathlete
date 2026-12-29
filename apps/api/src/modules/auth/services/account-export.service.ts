@@ -1,5 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 
+import { compressActivityStream } from 'src/modules/core/helpers/activity-stream';
+import { readStream } from 'src/modules/core/helpers/stored-stream';
 import { EVENT_INCLUDES } from 'src/modules/core/services/event-includes';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
@@ -697,6 +699,7 @@ export class AccountExportService {
           },
           activity: {
             include: {
+              storedStream: true,
               feedbackQuestions: true,
               segments: true,
               weather: true,
@@ -710,12 +713,16 @@ export class AccountExportService {
       });
       for (const event of events) {
         const { activity } = event;
+        const stream =
+          activity && includeStreams ? await readStream(activity) : null;
         const exported = activity
           ? {
               ...event,
-              activity: includeStreams
-                ? activity
-                : { ...activity, stream: undefined },
+              activity: {
+                ...activity,
+                stream: stream ? compressActivityStream(stream) : undefined,
+                storedStream: undefined,
+              },
             }
           : event;
         sink.write(`${first ? '' : ','}${JSON.stringify(exported)}`);

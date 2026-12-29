@@ -1,10 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 
-import { ActivityStream, isValidGpsPoint } from '@openathlete/shared';
+import { isValidGpsPoint } from '@openathlete/shared';
 
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
-import { uncompressActivityStream } from '../../../helpers/activity-stream';
+import { hasStream, readStream } from '../../../helpers/stored-stream';
 import { WeatherService } from '../../weather/weather.service';
 import { ActivityPipelineContext, ActivityProcessor } from '../types';
 
@@ -34,15 +34,15 @@ export class WeatherProcessor implements ActivityProcessor {
     // Load activity and event
     const activity = await this.prisma.eventActivity.findUnique({
       where: { eventActivityId: ctx.eventActivityId },
-      include: { event: true },
+      include: { event: true, storedStream: true },
     });
-    if (!activity || !activity.stream || !activity.event) return;
+    if (!activity || !hasStream(activity) || !activity.event) return;
 
     // Determine sampling resolution (meters)
     const resolutionM = 500; // could be read from config later
 
     // Decode the activity stream
-    const stream = uncompressActivityStream(activity.stream as ActivityStream);
+    const stream = (await readStream(activity))!;
     const latlng = (stream['latlng'] as Array<[number, number]>) || [];
     const dist = stream['distance'] as number[] | undefined;
     const time = stream['time'] as number[] | undefined;

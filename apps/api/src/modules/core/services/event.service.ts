@@ -26,7 +26,6 @@ import {
 import {
   ActivityStream,
   CompetitionByRefQuery,
-  CompressedActivityStream,
   CreateEventDto,
   DuplicateWorkoutDto,
   EVENT_TYPE,
@@ -70,16 +69,14 @@ import {
   garminSourceLabel,
   gpxFileName,
 } from '../helpers/activity-gpx';
-import {
-  reductActivityStreamToResolution,
-  uncompressActivityStream,
-} from '../helpers/activity-stream';
+import { reductActivityStreamToResolution } from '../helpers/activity-stream';
 import { OWN_SESSION, resolveStepsOrRefuse } from '../helpers/athlete-targets';
 import {
   ensurePrimaryEquipmentPivot,
   primaryEquipmentId,
   setActivityEquipment,
 } from '../helpers/equipment-assignment';
+import { STREAM_SELECT, readStream } from '../helpers/stored-stream';
 import {
   PLANNED_LOAD_METRICS,
   PlannedWorkoutStep,
@@ -441,7 +438,7 @@ export class EventService {
         activity: {
           select: {
             sport: true,
-            stream: true,
+            ...STREAM_SELECT,
             provider: true,
             deviceName: true,
           },
@@ -451,10 +448,9 @@ export class EventService {
     if (!event) {
       throw new NotFoundException('Event not found');
     }
-    const compressed = event.activity
-      ?.stream as CompressedActivityStream | null;
+    const stream = event.activity && (await readStream(event.activity));
     const gpx =
-      event.activity && compressed
+      event.activity && stream
         ? activityToGpx(
             {
               ...event,
@@ -465,7 +461,7 @@ export class EventService {
                   ? garminSourceLabel(event.activity.deviceName)
                   : null,
             },
-            uncompressActivityStream(compressed),
+            stream,
           )
         : null;
     if (!gpx) {
@@ -492,7 +488,7 @@ export class EventService {
         activity: {
           select: {
             sport: true,
-            stream: true,
+            ...STREAM_SELECT,
             provider: true,
             deviceName: true,
             distance: true,
@@ -509,9 +505,9 @@ export class EventService {
       throw new NotFoundException('Event not found');
     }
     const { activity } = event;
-    const compressed = activity?.stream as CompressedActivityStream | null;
+    const stream = activity && (await readStream(activity));
     const fit =
-      activity && compressed
+      activity && stream
         ? activityToFit(
             {
               ...activity,
@@ -524,7 +520,7 @@ export class EventService {
                   ? { name: activity.deviceName }
                   : null,
             },
-            uncompressActivityStream(compressed),
+            stream,
           )
         : null;
     if (!fit) {
@@ -1674,15 +1670,14 @@ export class EventService {
 
     const activity = await this.prisma.eventActivity.findUnique({
       where: { eventId: eventId },
-      select: { stream: true },
+      select: STREAM_SELECT,
     });
 
     if (!activity) {
       throw new NotFoundException('Activity not found');
     }
 
-    const compressedStream = activity.stream as CompressedActivityStream;
-    const stream = uncompressActivityStream(compressedStream);
+    const stream = await readStream(activity);
 
     if (!stream) {
       throw new NotFoundException('Stream not found');

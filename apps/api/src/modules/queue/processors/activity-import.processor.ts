@@ -9,6 +9,10 @@ import { isSportExcluded } from '@openathlete/shared';
 
 import { AnalyticsService } from 'src/modules/analytics/analytics.service';
 import { reportJobFailure } from 'src/modules/analytics/job-failure';
+import {
+  STREAM_SELECT,
+  hasStream,
+} from 'src/modules/core/helpers/stored-stream';
 
 import { CoachActivityNoticeEvent } from '../../../events/coach-activity-notice.event';
 import {
@@ -282,7 +286,7 @@ export class ActivityImportProcessor extends WorkerHost {
 
       const activityWithStream = await this.prisma.eventActivity.findUnique({
         where: { eventActivityId: savedActivity.eventActivityId },
-        select: { stream: true },
+        select: STREAM_SELECT,
       });
 
       // Records are computed by the processing pipeline queued below
@@ -290,7 +294,7 @@ export class ActivityImportProcessor extends WorkerHost {
 
       if (
         account.provider === ConnectorProvider.GARMIN &&
-        !activityWithStream?.stream
+        !(activityWithStream && hasStream(activityWithStream))
       ) {
         return {
           success: true,

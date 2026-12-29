@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 
 import { Prisma, SportType } from '@openathlete/database';
 import {
-  ActivityStream,
   SPORT_TYPE,
   encodeTrack,
   simplifyTrack,
@@ -11,7 +10,11 @@ import {
 
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
-import { uncompressActivityStream } from '../../../helpers/activity-stream';
+import {
+  HAS_STREAM,
+  STREAM_SELECT,
+  readStream,
+} from '../../../helpers/stored-stream';
 import { ActivityPipelineContext, ActivityProcessor } from '../types';
 
 /**
@@ -33,8 +36,15 @@ export const VIRTUAL_SPORTS = [
 
 /** The recordings the maps still miss, never read or by an older version */
 export const UNREAD_TILES: Prisma.EventActivityWhereInput = {
-  stream: { not: Prisma.DbNull },
-  OR: [{ tiles: { is: null } }, { tiles: { version: { lt: TILES_VERSION } } }],
+  AND: [
+    HAS_STREAM,
+    {
+      OR: [
+        { tiles: { is: null } },
+        { tiles: { version: { lt: TILES_VERSION } } },
+      ],
+    },
+  ],
 };
 
 /**
@@ -50,13 +60,10 @@ export class TilesProcessor implements ActivityProcessor {
   async run({ eventActivityId }: ActivityPipelineContext) {
     const activity = await this.prisma.eventActivity.findUnique({
       where: { eventActivityId },
-      select: { stream: true },
+      select: STREAM_SELECT,
     });
     if (!activity) return;
-    const latlng = activity.stream
-      ? (uncompressActivityStream(activity.stream as ActivityStream).latlng ??
-        [])
-      : [];
+    const latlng = (await readStream(activity))?.latlng ?? [];
     const lines = simplifyTrack(latlng);
     await this.save(
       eventActivityId,

@@ -1,12 +1,10 @@
 import { Injectable } from '@nestjs/common';
 
-import { CompressedActivityStream } from '@openathlete/shared';
-
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
-import { uncompressActivityStream } from '../helpers/activity-stream';
 import { computeRecords } from '../helpers/record';
 import { isPlausibleRecord } from '../helpers/record-plausibility';
+import { STREAM_SELECT, readStream } from '../helpers/stored-stream';
 
 /**
  * Bump when computeRecords or its plausibility filter changes: activities
@@ -24,21 +22,19 @@ export class ActivityRecordsService {
     const activity = await this.prisma.eventActivity.findUnique({
       where: { eventActivityId },
       select: {
-        stream: true,
+        ...STREAM_SELECT,
         sport: true,
         event: { select: { athleteId: true, startDate: true } },
       },
     });
     if (!activity) return 0;
     const { athleteId, startDate } = activity.event;
+    const stream = athleteId ? await readStream(activity) : null;
     const records =
-      activity.stream && athleteId
-        ? computeRecords(
-            uncompressActivityStream(
-              activity.stream as CompressedActivityStream,
-            ),
-            activity.sport,
-          ).filter((record) => isPlausibleRecord(record, activity.sport))
+      stream && athleteId
+        ? computeRecords(stream, activity.sport).filter((record) =>
+            isPlausibleRecord(record, activity.sport),
+          )
         : [];
 
     await this.prisma.$transaction(async (tx) => {

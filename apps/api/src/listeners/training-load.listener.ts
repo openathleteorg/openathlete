@@ -4,6 +4,7 @@ import { OnEvent } from '@nestjs/event-emitter';
 import { TrainingLoadCalculationType } from '@openathlete/database';
 
 import { ActivityImportedEvent } from 'src/events';
+import { streamChannels } from 'src/modules/core/helpers/stored-stream';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import { activityDayStart } from '../modules/core/helpers/training-load';
@@ -40,6 +41,7 @@ export class TrainingLoadListener {
           eventActivityId: eventActivityId,
         },
         include: {
+          storedStream: true,
           event: {
             select: {
               athleteId: true,
@@ -166,10 +168,7 @@ export class TrainingLoadListener {
       // estimated power) are not scored and must not trigger a calculation —
       // runs/swims have GPS/HR streams but no power, so gating on
       // `stream != null` alone made every such import attempt an error.
-      const streamHasWatts =
-        activity.stream != null &&
-        typeof activity.stream === 'object' &&
-        'watts' in (activity.stream as object);
+      const streamHasWatts = streamChannels(activity).includes('watts');
       if (streamHasWatts) {
         const ftp = await this.trainingLoadService.getFtp(
           athleteId,

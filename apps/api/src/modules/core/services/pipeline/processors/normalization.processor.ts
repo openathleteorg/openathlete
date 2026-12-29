@@ -7,11 +7,9 @@ import { ActivityStream, ApiEnvSchemaType } from '@openathlete/shared';
 
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
-import {
-  compressActivityStream,
-  uncompressActivityStream,
-} from '../../../helpers/activity-stream';
+import { compressActivityStream } from '../../../helpers/activity-stream';
 import { roundSpeed } from '../../../helpers/round-activity-values';
+import { hasStream, readStream } from '../../../helpers/stored-stream';
 import { ActivityPipelineContext, ActivityProcessor } from '../types';
 
 type FilterContext = {
@@ -75,11 +73,12 @@ export class NormalizationProcessor implements ActivityProcessor {
       where: { eventActivityId: ctx.eventActivityId },
       include: {
         event: true,
+        storedStream: true,
         weather: true,
         normalization: { include: { factors: true } },
       },
     });
-    if (!activity || !activity.stream) return;
+    if (!activity || !hasStream(activity)) return;
 
     if (
       activity.sport !== SportType.RUNNING &&
@@ -96,7 +95,7 @@ export class NormalizationProcessor implements ActivityProcessor {
       this.configService.get('NORMALIZATION_MIN_SPEED_DEN_MS') ?? '0.3',
     ); // denominator clamp
 
-    const stream = uncompressActivityStream(activity.stream as ActivityStream);
+    const stream = (await readStream(activity))!;
     const time = stream['time'] as number[] | undefined;
     const dist = stream['distance'] as number[] | undefined;
     const alt = stream['altitude'] as number[] | undefined;

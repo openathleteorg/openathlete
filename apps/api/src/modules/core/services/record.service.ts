@@ -16,7 +16,6 @@ import {
 } from '@openathlete/database';
 import {
   BestRecordDto,
-  CompressedActivityStream,
   CreateRecordExclusionDto,
   FTP_MODEL_DAYS,
   FTP_MODEL_EFFORTS,
@@ -41,7 +40,7 @@ import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
-import { uncompressActivityStream } from '../helpers/activity-stream';
+import { STREAM_SELECT, readStream } from '../helpers/stored-stream';
 
 interface BestRecordRow {
   record_id: number;
@@ -364,7 +363,9 @@ export class RecordService {
         AND a.sport::text IN (${Prisma.join([...FTP_MODEL_SPORTS.running])})
         AND a.distance >= ${RUNNING_ECONOMY_MIN_DISTANCE}
         AND a.elevation_gain <= a.distance * ${RUNNING_ECONOMY_MAX_CLIMB}
-        AND a.stream IS NOT NULL
+        AND (a.stream IS NOT NULL OR EXISTS (
+          SELECT 1 FROM activity_stream s
+          WHERE s.event_activity_id = a.event_activity_id))
       ORDER BY e.start_date DESC
       LIMIT ${RUNNING_ECONOMY_CANDIDATES}`;
     const order = new Map(candidates.map((run, index) => [run.id, index]));
@@ -372,19 +373,16 @@ export class RecordService {
       ? (
           await this.prisma.eventActivity.findMany({
             where: { eventActivityId: { in: [...order.keys()] } },
-            select: { eventActivityId: true, stream: true },
+            select: { eventActivityId: true, ...STREAM_SELECT },
           })
         ).sort(
           (a, b) =>
             order.get(a.eventActivityId)! - order.get(b.eventActivityId)!,
         )
       : [];
-    const values = runs
-      .map((run) =>
-        runEnergyPerMetre(
-          uncompressActivityStream(run.stream as CompressedActivityStream),
-        ),
-      )
+    const streams = await Promise.all(runs.map(readStream));
+    const values = streams
+      .map((stream) => stream && runEnergyPerMetre(stream))
       .filter((value): value is number => value !== null)
       .slice(0, RUNNING_ECONOMY_MAX_RUNS);
     const value = values.length >= 3 ? median(values) : null;

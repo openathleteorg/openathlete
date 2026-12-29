@@ -31,6 +31,7 @@ import {
   roundPower,
   roundSpeed,
 } from '../../core/helpers/round-activity-values';
+import { streamChannels } from '../../core/helpers/stored-stream';
 import { PrismaService } from '../../prisma/services/prisma.service';
 import {
   Concept2NotificationJobData,
@@ -398,8 +399,9 @@ export class Concept2ProviderService extends BaseProviderService {
   ): Promise<ImportResult> {
     const existing = await this.prisma.eventActivity.findUnique({
       where: { externalId: activity.externalId },
+      include: { storedStream: true },
     });
-    if (existing && Object.keys((existing.stream as object) ?? {}).length) {
+    if (existing && streamChannels(existing).length) {
       return { activity: existing, created: false };
     }
 

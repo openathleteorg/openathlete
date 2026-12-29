@@ -11,11 +11,7 @@ import {
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import { Athlete, ConnectorProvider, Prisma } from '@openathlete/database';
-import {
-  CompressedActivityStream,
-  SPORT_TYPE,
-  isValidGpsPoint,
-} from '@openathlete/shared';
+import { SPORT_TYPE, isValidGpsPoint } from '@openathlete/shared';
 
 import { isRecentActivity } from 'src/common/constants/recent-activity.constant';
 
@@ -23,7 +19,10 @@ import { CoachActivityNoticeEvent } from '../../../events/coach-activity-notice.
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import { PrismaService } from '../../prisma/services/prisma.service';
 import { QueueService } from '../../queue/queue.service';
-import { uncompressActivityStream } from '../helpers/activity-stream';
+import {
+  compressActivityStream,
+  uncompressActivityStream,
+} from '../helpers/activity-stream';
 import {
   MAX_MANUAL_FIT_BYTES,
   prepareManualFit,
@@ -31,6 +30,7 @@ import {
 } from '../helpers/manual-fit-import';
 import { prepareManualGpx } from '../helpers/manual-gpx-import';
 import { prepareManualTcx } from '../helpers/manual-tcx-import';
+import { readStream } from '../helpers/stored-stream';
 import { FitParserStrategy } from '../helpers/strategies/fit-parser.strategy';
 import { ActivityDuplicateService } from './activity-duplicate.service';
 
@@ -318,7 +318,7 @@ export class ManualFitImportService {
     const findExisting = () =>
       this.prisma.eventActivity.findUnique({
         where: { externalId },
-        include: { event: true },
+        include: { event: true, storedStream: true },
       });
     const store = () =>
       this.prisma.$transaction(
@@ -330,13 +330,12 @@ export class ManualFitImportService {
           await tx.$executeRaw`SELECT pg_advisory_xact_lock(7139, ${athlete.athleteId}::int)`;
           const existing = await tx.eventActivity.findUnique({
             where: { externalId },
-            include: { event: true },
+            include: { event: true, storedStream: true },
           });
           if (existing) {
             // Restore only missing GPS from the exact same owned file. Keep
             // name, feedback, summaries, laps and processed sensor data intact.
-            const stored = (existing.stream ?? {}) as CompressedActivityStream;
-            const oldStream = uncompressActivityStream(stored);
+            const oldStream = (await readStream(existing)) ?? {};
             const newStream = uncompressActivityStream(fit.details.stream);
             if (
               !oldStream.latlng?.some(isValidGpsPoint) &&
@@ -348,7 +347,7 @@ export class ManualFitImportService {
                 where: { eventActivityId: existing.eventActivityId },
                 data: {
                   stream: {
-                    ...stored,
+                    ...compressActivityStream(oldStream),
                     latlng: fit.details.stream.latlng,
                   } as Prisma.InputJsonObject,
                 },
@@ -400,7 +399,7 @@ export class ManualFitImportService {
                 },
               },
             },
-            include: { activity: true },
+            include: { activity: { include: { storedStream: true } } },
           });
           return {
             activity: { ...event.activity!, event },

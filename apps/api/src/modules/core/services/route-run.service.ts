@@ -6,7 +6,6 @@ import {
 
 import { Prisma } from '@openathlete/database';
 import {
-  CompressedActivityStream,
   ROUTE_SPORTS,
   RouteCandidatesDto,
   RouteCandidatesQuery,
@@ -19,7 +18,7 @@ import { accessibleBy } from 'src/modules/auth/services/casl-prisma';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import { garminSourceLabel } from '../helpers/activity-gpx';
-import { uncompressActivityStream } from '../helpers/activity-stream';
+import { STREAM_SELECT, readStream } from '../helpers/stored-stream';
 import { routePointsOf } from '../helpers/training-route';
 
 const PAGE = 20;
@@ -72,7 +71,13 @@ export class RouteRunService {
                 lte: query.maxElevationGain,
               },
               // Imports store positions only when there is a valid one
-              stream: { path: ['latlng', '0'], not: Prisma.AnyNull },
+              OR: [
+                { stream: { path: ['latlng', '0'], not: Prisma.AnyNull } },
+                {
+                  stream: { equals: Prisma.DbNull },
+                  storedStream: { is: { channels: { has: 'latlng' } } },
+                },
+              ],
             },
           },
         ],
@@ -133,7 +138,7 @@ export class RouteRunService {
           select: {
             distance: true,
             elevationGain: true,
-            stream: true,
+            ...STREAM_SELECT,
             provider: true,
             deviceName: true,
           },
@@ -142,13 +147,8 @@ export class RouteRunService {
     });
     if (!run?.activity) throw new NotFoundException('Run not found');
     const { activity } = run;
-    const points = activity.stream
-      ? routePointsOf(
-          uncompressActivityStream(
-            activity.stream as unknown as CompressedActivityStream,
-          ),
-        )
-      : null;
+    const stream = await readStream(activity);
+    const points = stream ? routePointsOf(stream) : null;
     if (!points) throw new BadRequestException('No GPS track for this run');
     return {
       name: run.name,

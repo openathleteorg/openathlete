@@ -272,7 +272,8 @@ model EventActivity {
   externalId             String             @map("external_id")
   /// Sport type
   sport                  SportType
-  /// Time-series data stream (GPS, heart rate, power, etc.) stored as JSON
+  /// Time-series data stream (GPS, heart rate, power, etc.) as JSON: the
+  /// former place of storedStream. Not null, it is the current one
   stream                 Json?
   /// Version of the record computation its records come from: older ones
   /// are recomputed in the background
@@ -342,6 +343,7 @@ model EventActivity {
   trainingLoadEntries TrainingLoadEntry[]
   profileBins         ActivityProfileBin[]
   tiles               ActivityTiles?
+  storedStream        StoredStream?
   messageThread       MessageThread?              @relation("ActivityCommentThread") // comment thread for this activity
   segments            ActivitySegment[]
   feedbackQuestions   ActivityFeedbackQuestion[]
@@ -542,4 +544,28 @@ model ActivityTiles {
 
   @@index([version])
   @@map("activity_tiles")
+}
+
+/// The recording of an activity (GPS, heart rate, power...), packed
+/// (core/helpers/stream-codec.ts). Read it with readStream(), which also
+/// knows the JSON column it replaces.
+model StoredStream {
+  eventActivityId Int      @id @map("event_activity_id")
+  /// Version of the packing
+  format          Int      @db.SmallInt
+  /// The packed recording, or null once it is in the bucket
+  data            Bytes?
+  /// Key of the packed recording in the bucket, or null while it is here
+  objectKey       String?  @map("object_key")
+  /// Of the packed bytes, in hexadecimal
+  sha256          String
+  /// Of the packed bytes
+  size            Int
+  /// The channels it holds, so that SQL can filter without unpacking
+  channels        String[]
+  writtenAt       DateTime @default(now()) @map("written_at")
+
+  eventActivity EventActivity @relation(fields: [eventActivityId], references: [eventActivityId], onDelete: Cascade)
+
+  @@map("activity_stream")
 }

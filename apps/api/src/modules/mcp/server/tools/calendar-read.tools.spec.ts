@@ -91,7 +91,7 @@ describe('get_activity_streams', () => {
     expect(result.isError).toBeFalsy();
     expect(findUniqueOrThrow).toHaveBeenCalledWith({
       where: { eventActivityId: 3 },
-      select: { stream: true },
+      select: { stream: true, storedStream: true },
     });
     expect(result.structuredContent).toEqual({
       eventId: 7,
