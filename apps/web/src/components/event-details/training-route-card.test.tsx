@@ -252,7 +252,10 @@ describe('the route of a session', () => {
       });
     await pointer('pointermove', 110);
     expect(pins()).toBe('[[51.01,13]]');
-    expect(profile.textContent).toContain('2.05 km · 155 meters');
+    expect(profile.textContent).toContain('2.05 km · 155 meters · -0.6');
+    // The same point, from the side the route climbs to it
+    await pointer('pointermove', 90);
+    expect(profile.textContent).toContain('2.05 km · 155 meters · +2.2');
     // React takes leaving from the pointer going out
     await pointer('pointerout');
     expect(pins()).toBeNull();

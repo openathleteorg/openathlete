@@ -72,6 +72,11 @@
   --chart-5: #12a594;
   --chart-6: #d05ab4;
   --chart-7: #8a93ad;
+  /* How steep a climb is, from flat to very steep. Always with the figure. */
+  --slope-1: #35b56a;
+  --slope-2: #f5cf2e;
+  --slope-3: #f58a1f;
+  --slope-4: #d92d20;
   /* Status of an athlete or a value: text colours pass AA on their soft
      background and on the page. Always paired with an icon or a word. */
   --status-ok: #11703f;
@@ -358,6 +363,10 @@
   --color-chart-5: var(--chart-5);
   --color-chart-6: var(--chart-6);
   --color-chart-7: var(--chart-7);
+  --color-slope-1: var(--slope-1);
+  --color-slope-2: var(--slope-2);
+  --color-slope-3: var(--slope-3);
+  --color-slope-4: var(--slope-4);
   --color-event-activity: var(--event-activity);
   --color-event-activity-hover: var(--event-activity-hover);
   --color-event-activity-border: var(--event-activity-border);

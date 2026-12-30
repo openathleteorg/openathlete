@@ -125,7 +125,7 @@ test('an athlete plans a repeated run with a route they keep', async ({
     /^max \d\.\d%$/,
   ]);
   await profile.getByRole('img', { name: 'Elevation profile' }).hover();
-  await expect(profile).toContainText('· 245 m');
+  await expect(profile).toContainText(/· 245 m · [+-]\d(\.\d)?%/);
   // The route and the point
   await expect(preview.locator('.leaflet-overlay-pane path')).toHaveCount(2);
   await page.keyboard.press('Escape');

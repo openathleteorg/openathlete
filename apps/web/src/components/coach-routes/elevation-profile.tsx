@@ -2,12 +2,15 @@ import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
 import { ArrowDown, ArrowUp, TrendingUp } from 'lucide-react';
-import { type PointerEvent, useMemo } from 'react';
+import { type PointerEvent, useMemo, useState } from 'react';
 
 import {
   type ProfilePoint,
+  SLOPE_STEPS,
   nearestOnProfile,
   routeClimb,
+  slopeLevel,
+  stretchSlopes,
 } from './route-profile';
 
 const WIDTH = 400;
@@ -16,6 +19,13 @@ const HEIGHT = 100;
 const MARGIN = 6;
 /** Metres of altitude shown at least, so a flat route does not look hilly */
 const MIN_SPAN = 40;
+/** From flat to the steepest, one for each slope level */
+const LEVEL_COLORS = [
+  { fill: 'fill-slope-1/60', swatch: 'bg-slope-1/60' },
+  { fill: 'fill-slope-2/60', swatch: 'bg-slope-2/60' },
+  { fill: 'fill-slope-3/60', swatch: 'bg-slope-3/60' },
+  { fill: 'fill-slope-4/60', swatch: 'bg-slope-4/60' },
+];
 
 type Props = {
   profile: ProfilePoint[];
@@ -37,20 +47,34 @@ export function ElevationProfile({
 }: Props) {
   const units = useUnits();
   const total = length || profile[profile.length - 1].distance;
-  const x = (metres: number) => (metres / total) * WIDTH;
-  const { low, high, line } = useMemo(() => {
+  const { low, high, line, slopes, areas } = useMemo(() => {
     const altitudes = profile.map(({ altitude }) => altitude);
     const low = altitudes.reduce((a, b) => Math.min(a, b));
     const high = altitudes.reduce((a, b) => Math.max(a, b));
     const scale = (HEIGHT - 2 * MARGIN) / Math.max(high - low, MIN_SPAN);
-    const line = profile
-      .map(({ distance, altitude }) => {
-        const y = HEIGHT - MARGIN - (altitude - low) * scale;
-        return `${((distance / total) * WIDTH).toFixed(1)},${y.toFixed(1)}`;
-      })
-      .join(' ');
-    return { low, high, line };
+    const corners = profile.map(({ distance, altitude }) => {
+      const y = HEIGHT - MARGIN - (altitude - low) * scale;
+      return [((distance / total) * WIDTH).toFixed(1), y.toFixed(1)];
+    });
+    const slopes = stretchSlopes(profile);
+    // One path per colour, however long the route: an element for each
+    // stretch would be thousands
+    const areas = LEVEL_COLORS.map(() => '');
+    let level = -1;
+    slopes.forEach((slope, i) => {
+      const next = slopeLevel(slope);
+      if (next !== level) {
+        if (i) areas[level] += `V${HEIGHT}Z`;
+        areas[next] += `M${corners[i][0]},${HEIGHT}V${corners[i][1]}`;
+        level = next;
+      }
+      areas[level] += `L${corners[i + 1].join()}`;
+    });
+    areas[level] += `V${HEIGHT}Z`;
+    return { low, high, line: corners.join(' '), slopes, areas };
   }, [profile, total]);
+  /** The stretch under the pointer: a point lies between two of them */
+  const [stretch, setStretch] = useState(0);
 
   const climb = useMemo(
     () => routeClimb(profile, elevationGain),
@@ -61,6 +85,11 @@ export function ElevationProfile({
     `${units.elevation(metres)} ${units.elevationLabel}`;
   const distance = (metres: number) =>
     `${units.formatDist(metres)} ${units.distanceUnit}`;
+  const percent = (share: number, options?: Intl.NumberFormatOptions) =>
+    new Intl.NumberFormat(getLocale(), {
+      maximumFractionDigits: 1,
+      ...options,
+    }).format(share * 100);
   const range = `${height(low)} – ${height(high)}`;
 
   const facts = [
@@ -70,9 +99,7 @@ export function ElevationProfile({
       name: m.training_route_steepest(),
       Icon: TrendingUp,
       value: m.world_route_max_grade({
-        grade: new Intl.NumberFormat(getLocale(), {
-          maximumFractionDigits: 1,
-        }).format(climb.steepest * 100),
+        grade: percent(climb.steepest),
       }),
     },
   ];
@@ -80,7 +107,12 @@ export function ElevationProfile({
   const point = (event: PointerEvent<SVGSVGElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
     const share = (event.clientX - box.left) / box.width;
-    onHover(nearestOnProfile(profile, share * total));
+    const metres = share * total;
+    const nearest = nearestOnProfile(profile, metres);
+    const after =
+      profile.indexOf(nearest) - (metres < nearest.distance ? 1 : 0);
+    setStretch(Math.min(Math.max(after, 0), slopes.length - 1));
+    onHover(nearest);
   };
 
   return (
@@ -110,19 +142,27 @@ export function ElevationProfile({
         onPointerMove={point}
         onPointerLeave={() => onHover(null)}
       >
-        <polygon
-          points={`${x(profile[0].distance)},${HEIGHT} ${line} ${x(profile[profile.length - 1].distance)},${HEIGHT}`}
-          className="fill-chart-2/20"
-        />
+        {areas.map(
+          (area, level) =>
+            area && (
+              <path
+                key={level}
+                d={area}
+                // No seams where two colours meet
+                shapeRendering="crispEdges"
+                className={LEVEL_COLORS[level].fill}
+              />
+            ),
+        )}
         <polyline
           points={line}
           vectorEffect="non-scaling-stroke"
-          className="fill-none stroke-chart-2 stroke-2"
+          className="fill-none stroke-foreground/70 stroke-2"
         />
         {hovered && (
           <line
-            x1={x(hovered.distance)}
-            x2={x(hovered.distance)}
+            x1={(hovered.distance / total) * WIDTH}
+            x2={(hovered.distance / total) * WIDTH}
             y1={0}
             y2={HEIGHT}
             vectorEffect="non-scaling-stroke"
@@ -134,9 +174,23 @@ export function ElevationProfile({
         <span>{range}</span>
         <span>
           {hovered
-            ? `${distance(hovered.distance)} · ${height(hovered.altitude)}`
+            ? `${distance(hovered.distance)} · ${height(hovered.altitude)} · ${percent(slopes[stretch], { signDisplay: 'exceptZero' })}${m.percent_symbol()}`
             : distance(total)}
         </span>
+      </p>
+      <p
+        className="flex flex-wrap gap-x-3 text-xs text-muted-foreground tabular-nums"
+        data-route-slopes
+      >
+        <span>{m.slope()}</span>
+        {LEVEL_COLORS.map(({ swatch }, level) => (
+          <span key={swatch} className="flex items-center gap-1">
+            <span className={`size-2.5 rounded-xs ${swatch}`} aria-hidden />
+            {level ? '≥ ' : '< '}
+            {percent(SLOPE_STEPS[Math.max(level - 1, 0)])}
+            {m.percent_symbol()}
+          </span>
+        ))}
       </p>
     </div>
   );

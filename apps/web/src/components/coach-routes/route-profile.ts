@@ -102,6 +102,32 @@ function steepestOf(profile: ProfilePoint[]) {
 }
 
 /**
+ * How steep each stretch between two points of a profile is, as a share, and
+ * negative downhill. A short stretch is measured over the 100 m around it, so
+ * none is steeper than the steepest climb.
+ */
+export function stretchSlopes(profile: ProfilePoint[]) {
+  const first = profile[0].distance;
+  const last = profile[profile.length - 1].distance;
+  const window = Math.min(SLOPE_WINDOW, last - first);
+  const low = altitudeReader(profile);
+  const high = altitudeReader(profile);
+  return profile.slice(1).map(({ distance }, i) => {
+    if (!window) return 0;
+    const middle = (profile[i].distance + distance) / 2;
+    const start = Math.min(Math.max(middle - window / 2, first), last - window);
+    return (high(start + window) - low(start)) / window;
+  });
+}
+
+/** Slopes from which the colour changes, as on the rides of OpenAthlete World */
+export const SLOPE_STEPS = [0.03, 0.06, 0.09];
+
+/** 0 for flat or downhill, up to 3 for the steepest climbs */
+export const slopeLevel = (slope: number) =>
+  SLOPE_STEPS.filter((step) => slope >= step).length;
+
+/**
  * How much a route goes up and down, in metres, and its steepest climb as a
  * share. The gain it is known by is kept, so it reads the same everywhere;
  * the loss follows from it with the altitudes of the start and the end.
