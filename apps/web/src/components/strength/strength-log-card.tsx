@@ -50,7 +50,7 @@ export function StrengthLogCard({
   className?: string;
 }) {
   const units = useUnits();
-  const { resolve } = useExercises();
+  const { resolve, nameOf } = useExercises();
   const parsed = strengthLogSchema.safeParse(raw);
   if (!parsed.success) return null;
   const log: StrengthLog = parsed.data;
@@ -75,7 +75,9 @@ export function StrengthLogCard({
                 className="size-12 shrink-0 rounded-lg bg-muted/50 [&>div]:m-1"
               />
               <div className="min-w-0 flex-1">
-                <p className="truncate font-medium">{group.name}</p>
+                <p className="truncate font-medium">
+                  {nameOf(group.ref, group.name)}
+                </p>
                 <div className="mt-1 flex flex-wrap gap-1">
                   {group.sets.map((set) => (
                     <span

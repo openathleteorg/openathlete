@@ -11,7 +11,7 @@ import { trainingLoadKeys } from '../training-load/training-load.keys';
 import { ExerciseAPI } from './exercise.api';
 import { exerciseKeys } from './exercise.keys';
 
-export const useExerciseCatalogQuery = () => {
+export const useExerciseCatalogQuery = ({ enabled = true } = {}) => {
   const locale = getLocale();
   return useQuery({
     queryKey: [exerciseKeys.catalog, locale],
@@ -19,13 +19,15 @@ export const useExerciseCatalogQuery = () => {
     // Shipped with the app: it changes with a release only
     staleTime: Infinity,
     gcTime: Infinity,
+    enabled,
   });
 };
 
-export const useCustomExercisesQuery = () =>
+export const useCustomExercisesQuery = ({ enabled = true } = {}) =>
   useQuery({
     queryKey: [exerciseKeys.custom],
     queryFn: ExerciseAPI.getCustom,
+    enabled,
   });
 
 function useCustomMutation<TArgs, TResult>(

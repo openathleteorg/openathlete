@@ -7,6 +7,8 @@ import { useMemo } from 'react';
 
 import type { CustomExerciseDto } from '@openathlete/shared';
 
+import { exerciseName } from './exercise-name';
+
 /** What the builder and the player show of an exercise, whatever its source */
 export interface ExerciseInfo {
   ref: string;
@@ -63,10 +65,13 @@ export function customInfo(exercise: CustomExerciseDto): ExerciseInfo {
   };
 }
 
-/** Every exercise the user can pick, the bundled ones and the custom ones */
-export function useExercises() {
-  const catalog = useExerciseCatalogQuery();
-  const custom = useCustomExercisesQuery();
+/**
+ * Every exercise the user can pick, the bundled ones and the custom ones.
+ * `enabled: false` where there may be none to show: the catalog is large.
+ */
+export function useExercises({ enabled = true } = {}) {
+  const catalog = useExerciseCatalogQuery({ enabled });
+  const custom = useCustomExercisesQuery({ enabled });
   return useMemo(() => {
     const all = [
       ...(custom.data ?? []).map(customInfo),
@@ -95,6 +100,9 @@ export function useExercises() {
               custom: null,
             } satisfies ExerciseInfo)
           : null),
+      /** The name to show for a step's exercise, in the reader's language */
+      nameOf: (ref: string | null | undefined, stored?: string | null) =>
+        exerciseName(ref, stored, ref ? byRef.get(ref)?.name : undefined),
     };
   }, [catalog.data, catalog.isLoading, custom.data]);
 }

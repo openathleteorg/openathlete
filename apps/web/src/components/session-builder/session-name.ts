@@ -13,15 +13,19 @@ export function suggestSessionName(
   sportLabel: string,
   totalSeconds: number | null,
   unitSystem: UnitSystem = 'METRIC',
+  /** The name of an exercise in the reader's language */
+  exerciseName: (ref: string, stored?: string | null) => string = (_, stored) =>
+    stored ?? '',
 ): string {
   // A strength session is named after its first exercises
   const exercises = steps
     .flatMap((step) =>
       step.repeatBlock ? step.repeatBlock.childSteps : [step],
     )
-    .filter((step) => step.exerciseRef && step.name)
-    .map((step) => step.name as string)
-    .filter((name, index, names) => names.indexOf(name) === index);
+    .map((step) =>
+      step.exerciseRef ? exerciseName(step.exerciseRef, step.name) : '',
+    )
+    .filter((name, index, names) => name && names.indexOf(name) === index);
   if (exercises.length) {
     const shown = exercises.slice(0, 3).join(', ');
     return exercises.length > 3 ? `${shown}…` : shown;

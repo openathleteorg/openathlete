@@ -141,10 +141,12 @@ function Stepper({
 
 function ExerciseHeader({
   info,
+  name,
   exercise,
   menu,
 }: {
   info: ExerciseInfo | null;
+  name: string;
   exercise: StrengthExercise;
   menu?: ReactNode;
 }) {
@@ -159,7 +161,7 @@ function ExerciseHeader({
       </div>
       <div className="min-w-0 flex-1">
         <p className="truncate font-semibold leading-tight" data-exercise-name>
-          {exercise.name || info?.name}
+          {name}
         </p>
         <p className="truncate text-xs text-muted-foreground">
           {[
@@ -228,6 +230,7 @@ interface CardProps<B extends UBlock = UBlock> {
   update: (block: UBlock) => void;
   apply: (change: (blocks: UBlock[]) => UBlock[]) => void;
   resolve: ReturnType<typeof useExercises>['resolve'];
+  nameOf: ReturnType<typeof useExercises>['nameOf'];
   onReplace: (index: number, member?: number) => void;
   onAddToGroup: (index: number) => void;
 }
@@ -291,6 +294,7 @@ function ExerciseCard({
   update,
   apply,
   resolve,
+  nameOf,
   onReplace,
 }: CardProps<Block<'exercise'>>) {
   const { exercise } = block;
@@ -313,6 +317,7 @@ function ExerciseCard({
     >
       <ExerciseHeader
         info={info}
+        name={nameOf(exercise.exerciseRef, exercise.name)}
         exercise={exercise}
         menu={
           <BlockMenu index={index} count={count} apply={apply}>
@@ -381,6 +386,7 @@ function GroupCard({
   update,
   apply,
   resolve,
+  nameOf,
   onReplace,
   onAddToGroup,
 }: CardProps<Block<'group'>>) {
@@ -565,7 +571,7 @@ function GroupCard({
                   className="size-9 shrink-0 rounded-md bg-muted/50 [&>div]:m-0.5"
                 />
                 <span className="truncate text-sm font-medium">
-                  {exercise.name}
+                  {nameOf(exercise.exerciseRef, exercise.name)}
                 </span>
               </button>
               {set ? (
@@ -621,7 +627,13 @@ function GroupCard({
   );
 }
 
-function StepCard({ block, index, count, apply }: CardProps<Block<'step'>>) {
+function StepCard({
+  block,
+  index,
+  count,
+  apply,
+  nameOf,
+}: CardProps<Block<'step'>>) {
   const units = useUnits();
   const step = block.step;
   const length = step.repeatBlock
@@ -634,7 +646,7 @@ function StepCard({ block, index, count, apply }: CardProps<Block<'step'>>) {
     >
       <span className="text-base font-semibold tabular-nums">{length}</span>
       <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
-        {step.name}
+        {nameOf(step.exerciseRef, step.name)}
       </span>
       <BlockMenu index={index} count={count} apply={apply} />
     </div>
@@ -845,6 +857,7 @@ export function StrengthBuilder({
     update,
     apply,
     resolve: exercises.resolve,
+    nameOf: exercises.nameOf,
     onReplace: (i, member) => setPicker({ mode: 'replace', index: i, member }),
     onAddToGroup: (i) => setPicker({ mode: 'join', index: i }),
   });

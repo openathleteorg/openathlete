@@ -27,7 +27,7 @@ function ExerciseLine({
   exercise: StrengthExercise;
   detail: string;
 }) {
-  const { resolve } = useExercises();
+  const { resolve, nameOf } = useExercises();
   const info = resolve(exercise.exerciseRef, exercise.name);
   return (
     <li className="group flex items-center gap-3" data-session-exercise>
@@ -37,7 +37,9 @@ function ExerciseLine({
         className="size-14 shrink-0 rounded-lg bg-muted/50 [&>div]:m-1"
       />
       <div className="min-w-0">
-        <p className="truncate font-medium">{exercise.name || info?.name}</p>
+        <p className="truncate font-medium">
+          {nameOf(exercise.exerciseRef, exercise.name)}
+        </p>
         <p className="text-sm tabular-nums text-muted-foreground">
           {[
             detail,
@@ -66,6 +68,7 @@ export function StrengthSessionView({
   className?: string;
 }) {
   const units = useUnits();
+  const { nameOf } = useExercises();
   const blocks = useMemo(() => strengthBlocks(steps), [steps]);
   return (
     <ol className={cn('space-y-3', className)} data-strength-view>
@@ -133,7 +136,7 @@ export function StrengthSessionView({
             <span className="font-medium text-foreground">
               {formatStepLength(block.step, units.unitSystem)}
             </span>{' '}
-            {block.step.name}
+            {nameOf(block.step.exerciseRef, block.step.name)}
           </li>
         );
       })}
