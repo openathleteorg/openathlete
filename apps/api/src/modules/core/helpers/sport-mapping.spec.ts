@@ -46,6 +46,31 @@ describe('martial arts sport mapping', () => {
   });
 });
 
+describe('SkiErg sport mapping', () => {
+  it('reads indoor skiing FIT files as Nordic skiing', () => {
+    // Synthetic: the session Concept2 writes for a SkiErg workout
+    const session = {
+      sport: 4, // fitness_equipment
+      subSport: 25, // indoor_skiing
+      totalElapsedTime: 2100,
+      totalTimerTime: 2100,
+      totalDistance: 6807.99,
+      avgCadence: 34,
+      avgPower: 95,
+      avgHeartRate: 119,
+    };
+    expect(fitSport(session.sport, session.subSport)).toBe(
+      SportType.NORDIC_SKI,
+    );
+  });
+
+  it('keeps the other fitness equipment sub-sports as they were', () => {
+    expect(fitSport(4, 14)).toBe(SportType.ROWING);
+    expect(fitSport(4, 15)).toBe(SportType.ELLIPTICAL);
+    expect(fitSport(4, 0)).toBe(SportType.WORKOUT);
+  });
+});
+
 describe('Strava sport mapping', () => {
   it('reads the detailed sport_type, not the type that folds it', () => {
     // What Strava sends for a trail run: type is still "Run"

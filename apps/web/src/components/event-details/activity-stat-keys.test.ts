@@ -112,6 +112,24 @@ describe('getActivityStatKeys', () => {
     expect(keys).toContain('averageCadence');
   });
 
+  it('shows Nordic ski power only when it was recorded', () => {
+    const powerKeys = ['averagePower', 'normalizedPower', 'maxPower'];
+    const skiErg = getActivityStatKeys(
+      activity({
+        sport: SPORT_TYPE.NORDIC_SKI,
+        averageWatts: 95,
+        maxWatts: 144,
+      }),
+    );
+    expect(skiErg).toContain('averagePower');
+    expect(skiErg).toContain('maxPower');
+
+    const outdoor = getActivityStatKeys(
+      activity({ sport: SPORT_TYPE.NORDIC_SKI }),
+    );
+    expect(outdoor.filter((key) => powerKeys.includes(key))).toEqual([]);
+  });
+
   it('keeps strength to time and heart rate', () => {
     expect(
       getActivityStatKeys(
