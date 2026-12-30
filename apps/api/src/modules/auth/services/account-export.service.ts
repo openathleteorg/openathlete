@@ -625,6 +625,7 @@ export class AccountExportService {
         select: {
           coachRouteId: true,
           name: true,
+          sport: true,
           distance: true,
           elevationGain: true,
           points: true,

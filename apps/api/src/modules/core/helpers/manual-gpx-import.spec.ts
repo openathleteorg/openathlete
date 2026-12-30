@@ -4,11 +4,7 @@ import { join } from 'node:path';
 import { BadRequestException } from '@nestjs/common';
 
 import { uncompressActivityStream } from './activity-stream';
-import {
-  extensionValue,
-  gpxSport,
-  prepareManualGpx,
-} from './manual-gpx-import';
+import { extensionValue, prepareManualGpx } from './manual-gpx-import';
 
 type Point = {
   lat?: number;
@@ -231,18 +227,6 @@ describe('prepareManualGpx', () => {
       at: i,
     }));
     expectCode(() => prepareManualGpx(gpx([huge])), 'GPX_LIMIT');
-  });
-});
-
-describe('gpxSport', () => {
-  it('recognizes common track types and Strava numbers', () => {
-    expect(gpxSport('running')).toBe('RUNNING');
-    expect(gpxSport('Trail Running')).toBe('TRAIL_RUNNING');
-    expect(gpxSport('mountain-biking')).toBe('MOUNTAIN_BIKE_RIDE');
-    expect(gpxSport('9')).toBe('RUNNING');
-    expect(gpxSport(1)).toBe('CYCLING');
-    expect(gpxSport('parkour')).toBeUndefined();
-    expect(gpxSport(undefined)).toBeUndefined();
   });
 });
 

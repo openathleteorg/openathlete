@@ -623,6 +623,7 @@ export function CreateEventDialog({
                 <RouteField
                   eventId={'event' in rest ? rest.event?.eventId : undefined}
                   athleteId={workoutAthleteId ?? undefined}
+                  sport={sportValue}
                   choice={routeChoice}
                   onChange={setRouteChoice}
                 />

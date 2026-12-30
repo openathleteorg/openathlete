@@ -8,6 +8,7 @@ import { Prisma } from '@openathlete/database';
 import {
   CompressedActivityStream,
   ROUTE_SPORTS,
+  ROUTE_SPORT_GROUPS,
   RouteCandidatesDto,
   RouteCandidatesQuery,
   SPORT_TYPE,
@@ -33,7 +34,7 @@ const sourceOf = (activity: {
     ? garminSourceLabel(activity.deviceName)
     : null;
 
-/** The runs of one athlete a route can be taken from */
+/** The runs and rides of one athlete a route can be taken from */
 @Injectable()
 export class RouteRunService {
   constructor(
@@ -60,7 +61,13 @@ export class RouteRunService {
             }),
             ...(query.since && { startDate: { gte: query.since } }),
             activity: {
-              sport: query.sport ?? { in: [...ROUTE_SPORTS] },
+              sport: query.sport ?? {
+                in: [
+                  ...(query.group
+                    ? ROUTE_SPORT_GROUPS[query.group]
+                    : ROUTE_SPORTS),
+                ],
+              },
               distance: {
                 // A recording that went nowhere is no route
                 gt: 0,
@@ -115,7 +122,7 @@ export class RouteRunService {
     };
   }
 
-  /** The way of one run, never of another athlete's: where people run is theirs */
+  /** The way of one activity, never of another athlete's: where people go is theirs */
   async route(user: AuthUser, athleteId: number, activityEventId: number) {
     const ability = await this.abilities.getFor({ user });
     const run = await this.prisma.event.findFirst({
@@ -131,6 +138,7 @@ export class RouteRunService {
         startDate: true,
         activity: {
           select: {
+            sport: true,
             distance: true,
             elevationGain: true,
             stream: true,
@@ -140,7 +148,7 @@ export class RouteRunService {
         },
       },
     });
-    if (!run?.activity) throw new NotFoundException('Run not found');
+    if (!run?.activity) throw new NotFoundException('Activity not found');
     const { activity } = run;
     const points = activity.stream
       ? routePointsOf(
@@ -149,9 +157,11 @@ export class RouteRunService {
           ),
         )
       : null;
-    if (!points) throw new BadRequestException('No GPS track for this run');
+    if (!points)
+      throw new BadRequestException('No GPS track for this activity');
     return {
       name: run.name,
+      sport: activity.sport,
       recordedAt: run.startDate,
       distance: activity.distance,
       elevationGain: activity.elevationGain,

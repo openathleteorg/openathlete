@@ -33,8 +33,8 @@ export const useUploadCoachRouteMutation = () =>
 export const useCreateCoachRouteFromRunMutation = () =>
   useCoachRouteMutation(CoachRouteAPI.createFromRun);
 
-export const useRenameCoachRouteMutation = () =>
-  useCoachRouteMutation(CoachRouteAPI.rename);
+export const useUpdateCoachRouteMutation = () =>
+  useCoachRouteMutation(CoachRouteAPI.update);
 
 export const useDeleteCoachRouteMutation = () =>
   useCoachRouteMutation(CoachRouteAPI.remove);

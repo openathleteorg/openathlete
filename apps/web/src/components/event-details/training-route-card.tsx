@@ -15,7 +15,7 @@ import { Download, MapPinned, Share2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
-import { Feature } from '@openathlete/shared';
+import { Feature, type SPORT_TYPE } from '@openathlete/shared';
 
 import { routeSource } from '../coach-routes/picked-route';
 import { useRouteFacts } from '../coach-routes/use-route-facts';
@@ -27,8 +27,10 @@ import { Skeleton } from '../ui/skeleton';
 import { activityFileName } from './activity-file-name';
 import { TrainingRouteDialog } from './training-route-dialog';
 
-/** Where to run a planned session, from an earlier run or a kept route */
-export function TrainingRouteCard({ eventId }: { eventId: number }) {
+type Props = { eventId: number; sport: SPORT_TYPE };
+
+/** Where a planned session goes, from an earlier activity or a kept route */
+export function TrainingRouteCard({ eventId, sport }: Props) {
   const facts = useRouteFacts();
   const native = isCapacitor();
   const { available, hidden } = useFeature(Feature.TRAINING_ROUTES);
@@ -172,6 +174,7 @@ export function TrainingRouteCard({ eventId }: { eventId: number }) {
       </CardContent>
       <TrainingRouteDialog
         owner={{ eventId }}
+        sport={sport}
         open={choosing}
         onClose={() => setChoosing(false)}
         isSaving={saving.isPending}

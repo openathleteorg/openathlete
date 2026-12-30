@@ -14,7 +14,7 @@ import { Skeleton } from '../ui/skeleton';
 import type { PickedRoute } from './picked-route';
 import { useRouteFacts } from './use-route-facts';
 
-/** Enough points for the shape of a run on a map this small */
+/** Enough points for the shape of a route on a map this small */
 const PREVIEW_POINTS = 600;
 const PREVIEW_KEYS = ['latlng'];
 

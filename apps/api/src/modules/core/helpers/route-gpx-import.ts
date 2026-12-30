@@ -1,5 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 
+import { gpxSport, isRouteSport } from '@openathlete/shared';
+
 import { toNumber } from './activity-parser.utils';
 import { MAX_MANUAL_GPX_POINTS, parseGpx } from './manual-gpx-import';
 import {
@@ -9,7 +11,7 @@ import {
 } from './manual-track-import';
 import { routePointsOf } from './training-route';
 
-/** Longer than any run, and what a query for one accepts */
+/** Longer than any run or ride, and what a query for one accepts */
 const MAX_DISTANCE = 1_000_000;
 
 const text = (value: unknown) =>
@@ -45,9 +47,11 @@ export function prepareRouteGpx(buffer: Buffer) {
   });
   if (!points) throw new BadRequestException('GPX_INVALID');
 
+  const sport = gpxSport(track.type);
   const known = altitude.filter((value) => value !== null);
   return {
     name: text(track.name) ?? text(name),
+    sport: sport && isRouteSport(sport) ? sport : null,
     distance: Math.round(total),
     elevationGain: known.length ? elevationGain(known) : null,
     points,

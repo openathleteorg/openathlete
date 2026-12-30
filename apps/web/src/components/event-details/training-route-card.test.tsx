@@ -102,7 +102,7 @@ describe('the route of a session', () => {
       root.render(
         <QueryClientProvider client={new QueryClient()}>
           <MemoryRouter>
-            <TrainingRouteCard eventId={7} />
+            <TrainingRouteCard eventId={7} sport={SPORT_TYPE.TRAIL_RUNNING} />
           </MemoryRouter>
         </QueryClientProvider>,
       ),
@@ -151,7 +151,11 @@ describe('the route of a session', () => {
     await settle(260);
     expect(candidates).toHaveBeenLastCalledWith(
       { eventId: 7 },
-      expect.objectContaining({ maxDistance: 8500, minDistance: undefined }),
+      expect.objectContaining({
+        group: 'RUNNING',
+        maxDistance: 8500,
+        minDistance: undefined,
+      }),
       undefined,
     );
 
@@ -170,6 +174,7 @@ describe('the route of a session', () => {
     const kept = {
       coachRouteId: 3,
       name: 'Heath loop',
+      sport: null,
       distance: 12_000,
       elevationGain: null,
       source: null,
@@ -275,7 +280,7 @@ describe('the route of a session', () => {
             new QueryClient({ defaultOptions: { queries: { retry: false } } })
           }
         >
-          <TrainingRouteCard eventId={7} />
+          <TrainingRouteCard eventId={7} sport={SPORT_TYPE.TRAIL_RUNNING} />
         </QueryClientProvider>,
       ),
     );

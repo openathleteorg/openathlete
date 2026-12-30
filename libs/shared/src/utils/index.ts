@@ -2,6 +2,7 @@ export * from './numeric-stats.formatter';
 export * from './numeric-stats.converter';
 export * from './activity';
 export * from './geoposition';
+export * from './gpx-sport';
 export * from './date';
 export * from './metric-unit.map';
 export * from './ftp-model';

@@ -18,6 +18,7 @@ describe('prepareRouteGpx', () => {
     );
     expect(route).toEqual({
       name: 'Heath',
+      sport: null,
       distance: expect.any(Number),
       elevationGain: null,
       points: [
@@ -27,6 +28,18 @@ describe('prepareRouteGpx', () => {
     });
     expect(route.distance).toBeGreaterThan(11_000);
     expect(route.distance).toBeLessThan(11_200);
+  });
+
+  it('reads the sport, if it is one with routes', () => {
+    const sportOf = (type: string) =>
+      prepareRouteGpx(
+        gpx(
+          `<trk><type>${type}</type><trkseg>${point('trkpt', 51)}${point('trkpt', 51.001)}</trkseg></trk>`,
+        ),
+      ).sport;
+    expect(sportOf('gravel_cycling')).toBe('GRAVEL_RIDE');
+    expect(sportOf('virtual_ride')).toBeNull();
+    expect(sportOf('swimming')).toBeNull();
   });
 
   it('takes the first track with points, before any route', () => {

@@ -10,6 +10,7 @@ import {
   ActivityStream,
   MAX_COACH_ROUTES,
   SPORT_TYPE,
+  type UploadCoachRouteDto,
   routeCandidatesQuerySchema,
 } from '@openathlete/shared';
 
@@ -53,7 +54,7 @@ const TRACK: ActivityStream = {
   heartrate: [100, 120, 150, 140],
 };
 
-describe('the route of a planned run (PostgreSQL)', () => {
+describe('the route of a planned run or ride (PostgreSQL)', () => {
   let prisma: PrismaService;
   let routes: TrainingRouteService;
   let library: CoachRouteService;
@@ -173,19 +174,21 @@ describe('the route of a planned run (PostgreSQL)', () => {
       )
     ).runs.map(({ name }) => name);
 
-  it('offers the runs with a GPS track only, newest first', async () => {
+  it('offers the runs and rides with a GPS track only, newest first', async () => {
     await addRun({ name: 'Old', day: 1 });
     await addRun({ name: 'Trail', day: 3, sport: 'TRAIL_RUNNING' });
     await addRun({ name: 'Treadmill', day: 4, stream: { heartrate: [1, 2] } });
     await addRun({ name: 'By hand', day: 5, stream: null });
     await addRun({ name: 'Empty track', day: 6, stream: { latlng: [] } });
     await addRun({ name: 'Zwift', day: 7, sport: 'VIRTUAL_RUN' });
-    await addRun({ name: 'Ride', day: 8, sport: 'CYCLING' });
+    await addRun({ name: 'Ride', day: 8, sport: 'E_BIKE_RIDE' });
+    await addRun({ name: 'Indoors', day: 8, sport: 'VIRTUAL_RIDE' });
+    await addRun({ name: 'Swim', day: 8, sport: 'SWIMMING' });
     await addRun({ name: 'Coach', day: 9, athleteId: COACH_ATHLETE_ID });
 
-    expect(await names()).toEqual(['Trail', 'Old']);
-    // The coach plans with the runs of the athlete, not with their own
-    expect(await names({}, coach)).toEqual(['Trail', 'Old']);
+    expect(await names()).toEqual(['Ride', 'Trail', 'Old']);
+    // The coach plans with the activities of the athlete, not with their own
+    expect(await names({}, coach)).toEqual(['Ride', 'Trail', 'Old']);
   });
 
   it('filters by name, sport, distance, elevation gain and date', async () => {
@@ -204,6 +207,41 @@ describe('the route of a planned run (PostgreSQL)', () => {
     expect(await names({ minElevationGain: '200' })).toEqual(['Heath']);
     expect(await names({ maxElevationGain: '200' })).toEqual(['Elbe loop']);
     expect(await names({ since: '2025-06-05T00:00:00Z' })).toEqual(['Heath']);
+  });
+
+  it('filters by a group of sports, or one of them', async () => {
+    await addRun({ name: 'Run', day: 1 });
+    await addRun({ name: 'Road', day: 2, sport: 'CYCLING' });
+    await addRun({ name: 'Gravel', day: 3, sport: 'GRAVEL_RIDE' });
+    await addRun({ name: 'E-MTB', day: 4, sport: 'E_MOUNTAIN_BIKE_RIDE' });
+    expect(await names({ group: 'CYCLING' })).toEqual([
+      'E-MTB',
+      'Gravel',
+      'Road',
+    ]);
+    expect(await names({ group: 'RUNNING' })).toEqual(['Run']);
+    expect(await names({ group: 'CYCLING', sport: 'CYCLING' })).toEqual([
+      'Road',
+    ]);
+  });
+
+  it('plans a ride, and names its sport in the file', async () => {
+    const ride = await addRun({ name: 'Ride', sport: 'CYCLING' });
+    const planned = (sport: SportType) =>
+      prisma.eventTraining.update({
+        where: { eventId: TRAINING_EVENT_ID },
+        data: { sport },
+      });
+    const type = async () =>
+      /<type>(.*)<\/type>/.exec(
+        (await routes.getGpx(athlete, TRAINING_EVENT_ID)).content,
+      )?.[1];
+    await planned('GRAVEL_RIDE');
+    await routes.set(athlete, TRAINING_EVENT_ID, { activityEventId: ride });
+    const gravel = await type();
+    await planned('RUNNING');
+    expect(gravel).toBeDefined();
+    expect(await type()).not.toBe(gravel);
   });
 
   it('pages through every run once', async () => {
@@ -256,10 +294,10 @@ describe('the route of a planned run (PostgreSQL)', () => {
     ).resolves.toBeUndefined();
   });
 
-  it('refuses what is not the athlete’s, not a run or has no track', async () => {
+  it('refuses what is not the athlete’s, of no sport with routes or has no track', async () => {
     const own = await addRun();
     const coachRun = await addRun({ athleteId: COACH_ATHLETE_ID });
-    const ride = await addRun({ name: 'Ride', sport: 'CYCLING' });
+    const ride = await addRun({ name: 'Zwift', sport: 'VIRTUAL_RIDE' });
     const treadmill = await addRun({ name: 'Treadmill', stream: null });
     const set = (user: AuthUser, activityEventId: number, eventId = 3001) =>
       routes.set(user, eventId, { activityEventId });
@@ -281,7 +319,7 @@ describe('the route of a planned run (PostgreSQL)', () => {
 
     await prisma.eventTraining.update({
       where: { eventId: 3001 },
-      data: { sport: SPORT_TYPE.CYCLING },
+      data: { sport: SPORT_TYPE.VIRTUAL_RIDE },
     });
     await expect(set(athlete, own)).rejects.toThrow(BadRequestException);
   });
@@ -387,6 +425,28 @@ describe('the route of a planned run (PostgreSQL)', () => {
       expect(fileName).toMatch(/Heath-loop\.gpx$/);
     });
 
+    it('has the sport chosen, else the file’s, else none yet', async () => {
+      const ride = file(
+        '<trk><type>cycling</type><trkseg><trkpt lat="51.1" lon="13.7"/><trkpt lat="51.101" lon="13.7"/></trkseg></trk>',
+      );
+      const sportOf = async (dto: UploadCoachRouteDto, from = ride) =>
+        (await library.upload(coach, from, dto)).sport;
+      expect(await sportOf({})).toBe('CYCLING');
+      expect(await sportOf({ sport: SPORT_TYPE.GRAVEL_RIDE })).toBe(
+        'GRAVEL_RIDE',
+      );
+      expect(await sportOf({}, file(PLAN))).toBeNull();
+
+      const [first] = await library.list(coach);
+      await library.update(coach, first.coachRouteId, {
+        sport: SPORT_TYPE.RUNNING,
+      });
+      expect(await library.get(coach, first.coachRouteId)).toMatchObject({
+        name: first.name,
+        sport: 'RUNNING',
+      });
+    });
+
     it('is theirs alone: no one else reads, plans or changes it', async () => {
       const { coachRouteId } = await library.upload(coach, file(PLAN), {
         name: 'Secret',
@@ -394,7 +454,7 @@ describe('the route of a planned run (PostgreSQL)', () => {
       expect(await library.list(athlete)).toEqual([]);
       for (const attempt of [
         () => library.get(athlete, coachRouteId),
-        () => library.rename(athlete, coachRouteId, { name: 'Mine' }),
+        () => library.update(athlete, coachRouteId, { name: 'Mine' }),
         () => library.remove(athlete, coachRouteId),
         () => routes.set(athlete, TRAINING_EVENT_ID, { coachRouteId }),
         // Even an athlete who coaches someone else
@@ -452,9 +512,10 @@ describe('the route of a planned run (PostgreSQL)', () => {
       ).rejects.toThrow(NotFoundException);
 
       const kept = await library.createFromRun(coach, { activityEventId: own });
-      await library.rename(coach, kept.coachRouteId, { name: 'Hills' });
+      await library.update(coach, kept.coachRouteId, { name: 'Hills' });
       expect(await library.get(coach, kept.coachRouteId)).toMatchObject({
         name: 'Hills',
+        sport: 'RUNNING',
         source: 'Garmin fenix 8',
         elevationGain: 100,
       });
