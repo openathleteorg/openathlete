@@ -134,6 +134,7 @@ export const useSubmitQuestionnaireAnswersMutation = () => {
       for (const key of [
         metricKeys.getMetrics,
         metricKeys.getLatestMetrics,
+        metricKeys.getRecentlyUpdatedMetrics,
         metricKeys.getMetricHistory,
       ]) {
         queryClient.invalidateQueries({ queryKey: [key] });

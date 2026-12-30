@@ -78,10 +78,10 @@ export function AutoAlertsPanel() {
           href={MONITORING_METHOD_URL}
           target="_blank"
           rel="noreferrer"
-          className="text-foreground inline-flex items-center gap-1 underline underline-offset-2"
+          className="text-foreground underline underline-offset-2"
         >
           {m.monitoring_method_link()}
-          <ExternalLink className="size-3" aria-hidden />
+          <ExternalLink className="ml-1 inline size-3" aria-hidden />
         </a>
       </p>
       <FeatureGate

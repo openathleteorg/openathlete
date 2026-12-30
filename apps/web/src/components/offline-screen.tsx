@@ -1,7 +1,8 @@
 import { Button } from '@/components/ui/button';
 import { m } from '@/paraglide/messages';
 import { CloudOff } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
 
 interface P {
   onRetry: () => Promise<void>;
@@ -41,4 +42,22 @@ export function OfflineScreen({ onRetry }: P) {
       </Button>
     </div>
   );
+}
+
+/** Over the screens kept from the last visit, until the connection is back */
+export function OfflineNotice() {
+  useEffect(() => {
+    // Once the toaster is on screen
+    const timer = window.setTimeout(() =>
+      toast.info(m.offline_snapshot(), {
+        id: 'offline-snapshot',
+        duration: Infinity,
+      }),
+    );
+    return () => {
+      window.clearTimeout(timer);
+      toast.dismiss('offline-snapshot');
+    };
+  }, []);
+  return null;
 }

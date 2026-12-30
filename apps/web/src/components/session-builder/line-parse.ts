@@ -27,6 +27,7 @@ export function parseLines(
     sport: env.sport,
     zones: env.zones,
     stepType,
+    exclusiveTargetVariables: true,
   });
 }
 
@@ -98,5 +99,6 @@ export function keepHiddenTargets(
     sport: env.sport,
     zones: env.zones,
     unitSystem: env.unitSystem,
+    exclusiveTargetVariables: true,
   });
 }

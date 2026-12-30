@@ -1,4 +1,5 @@
 import axios, { isAxiosError } from 'axios';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 import { Inject, Injectable, forwardRef } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -24,7 +25,11 @@ import {
   roundPower,
   roundSpeed,
 } from '../../core/helpers/round-activity-values';
-import { stravaActivitySport, stravaRpe } from '../../core/helpers/strava';
+import {
+  stravaActivitySport,
+  stravaLaps,
+  stravaRpe,
+} from '../../core/helpers/strava';
 import { StravaSteam, StravaSummaryActivity } from '../../core/types/connector';
 import { PrismaService } from '../../prisma/services/prisma.service';
 import { QueueService } from '../../queue/queue.service';
@@ -54,6 +59,7 @@ export function hasStravaWriteScope(scopes: string | null | undefined) {
 
 // Strava's quotas reset every 15 minutes
 const STRAVA_RATE_LIMIT_RETRY_MS = 15 * 60 * 1000;
+const STREAM_RETRY_DELAYS_MS = [2_000, 10_000];
 const EXPIRY_MARGIN_MS = 5 * 60 * 1000;
 
 function tokenExpiry(token: OAuthTokenResponse): Date | null {
@@ -504,6 +510,10 @@ export class StravaProviderService
       throw new Error('Athlete not found');
     }
 
+    // Read first: a refusal that delays the job must not leave an empty event
+    const stravaActivity = activity.raw as StravaSummaryActivity;
+    const streams = await this.fetchStreams(account, stravaActivity);
+
     // Create event
     const event = await this.prisma.event.create({
       data: {
@@ -515,62 +525,76 @@ export class StravaProviderService
       },
     });
 
-    // Fetch full activity data with streams
-    const stravaActivity = activity.raw as StravaSummaryActivity;
-    const savedActivity = await this.fetchStravaActivityData(
-      account,
+    const savedActivity = await this.saveActivity(
       event,
       stravaActivity,
+      streams,
     );
 
     return { activity: savedActivity, created: true };
   }
 
   /**
-   * Fetch full activity data with streams (from original StravaConnectorService)
+   * The recording is read only once, when the activity is saved: a server
+   * error is tried again before giving up on it, a quota waits its turn.
    */
-  private async fetchStravaActivityData(
+  private async fetchStreams(
     account: ProviderAccount,
+    activity: StravaSummaryActivity,
+  ): Promise<StravaSteam[]> {
+    // A manual entry has no recording: nothing is wrong
+    if (activity.manual) return [];
+
+    try {
+      return await this.makeAuthenticatedRequest(account, (accessToken) =>
+        this.requestStreams(activity.id, accessToken),
+      );
+    } catch (error) {
+      return this.rethrowRateLimit(error);
+    }
+  }
+
+  private async requestStreams(
+    activityId: number,
+    accessToken: string,
+  ): Promise<StravaSteam[]> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const response = await axios.get<StravaSteam[]>(
+          `https://www.strava.com/api/v3/activities/${activityId}/streams`,
+          {
+            headers: { Authorization: `Bearer ${accessToken}` },
+            params: {
+              keys: 'time,distance,latlng,altitude,heartrate,cadence,watts,temp',
+            },
+            timeout: 45000, // 45 seconds: large activities are slow to come
+          },
+        );
+        return response.data;
+      } catch (error) {
+        const status = isAxiosError(error) ? error.response?.status : undefined;
+        // The token is refreshed, or the job delayed, by the callers
+        if (status === 401 || status === 429) throw error;
+        // Strava's answer for an activity without a recording
+        if (status === 404) return [];
+        const passing = !status || status >= 500;
+        if (passing && attempt < STREAM_RETRY_DELAYS_MS.length) {
+          await sleep(STREAM_RETRY_DELAYS_MS[attempt]);
+          continue;
+        }
+        this.logger.error(
+          `Strava activity ${activityId} saved without its recording: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        return [];
+      }
+    }
+  }
+
+  private async saveActivity(
     event: { eventId: number },
     activity: StravaSummaryActivity,
+    streams: StravaSteam[],
   ): Promise<EventActivity> {
-    const shouldFetchStreams = !activity.manual;
-
-    let streams: StravaSteam[] = [];
-
-    if (shouldFetchStreams) {
-      streams = await this.makeAuthenticatedRequest<StravaSteam[]>(
-        account,
-        async (accessToken) => {
-          try {
-            const response = await axios.get(
-              `https://www.strava.com/api/v3/activities/${activity.id}/streams`,
-              {
-                headers: {
-                  Authorization: `Bearer ${accessToken}`,
-                },
-                params: {
-                  keys: 'time,distance,latlng,altitude,heartrate,cadence,watts,temp',
-                },
-                timeout: 45000, // 45 seconds timeout for stream fetching (increased for large activities)
-              },
-            );
-            return response.data;
-          } catch (error) {
-            this.logger.error(
-              `Error fetching Strava activity data for activity ${activity.id}: ${error instanceof Error ? error.message : String(error)}`,
-            );
-            return [];
-          }
-        },
-      );
-    } else {
-      // A manual entry has no recording: nothing is wrong
-      this.logger.debug(
-        `Skipping stream fetch for Strava activity ${activity.id} (manual: ${activity.manual}, hasPolyline: ${!!activity.map?.summary_polyline?.length}, distance: ${activity.distance})`,
-      );
-    }
-
     const mergedData: ActivityStream = {};
     for (const stream of streams) {
       const key = stream.type as keyof ActivityStream;
@@ -616,6 +640,7 @@ export class StravaProviderService
             eventId: event.eventId,
           },
         },
+        segments: { create: stravaLaps(activity, mergedData) },
       },
     });
 

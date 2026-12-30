@@ -123,7 +123,7 @@ function WidgetBody({ question, points, athletes, from, to }: P) {
                   title={label}
                   aria-label={label}
                   className={cn(
-                    'flex size-6 items-center justify-center rounded-sm text-[10px] font-semibold',
+                    'flex size-6 items-center justify-center rounded-sm text-2xs font-semibold',
                     isYes
                       ? 'bg-primary text-primary-foreground'
                       : 'bg-muted text-muted-foreground',

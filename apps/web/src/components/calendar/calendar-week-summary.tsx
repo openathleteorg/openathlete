@@ -8,6 +8,7 @@ import {
   formatForm,
   getFormStatus,
 } from '@/utils/training-form';
+import { formatAcRatio } from '@/utils/training-ratio';
 import { getISOWeek } from 'date-fns';
 import { Clock, Gauge, LucideIcon, Mountain, Route } from 'lucide-react';
 import { useMemo } from 'react';
@@ -16,6 +17,7 @@ import {
   CalendarWeekLoadSummary,
   EVENT_TYPE,
   Event,
+  acuteChronicRatio,
 } from '@openathlete/shared';
 
 import { Skeleton } from '../ui/skeleton';
@@ -231,6 +233,46 @@ function FormRow({ load }: { load: CalendarWeekLoadSummary }) {
   );
 }
 
+function AcRatioRow({ load }: { load: CalendarWeekLoadSummary }) {
+  if (load.atl === undefined || load.ctl === undefined) return null;
+  const ratio = acuteChronicRatio(load.atl, load.ctl);
+  if (ratio === null) return null;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <div
+          className="flex cursor-default items-baseline justify-between gap-1"
+          data-week-ac-ratio
+        >
+          <span className="truncate text-muted-foreground">
+            {m.calendar_week_ac_ratio()}
+            {load.formProjected && (
+              <span className="italic">
+                {' '}
+                · {m.calendar_week_form_projected()}
+              </span>
+            )}
+          </span>
+          <span className="font-semibold tabular-nums">
+            {formatAcRatio(ratio)}
+          </span>
+        </div>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-64">
+        <p>
+          {m.calendar_week_ac_ratio_detail({
+            ctl: Math.round(load.ctl),
+            atl: Math.round(load.atl),
+          })}
+        </p>
+        {load.formProjected && <p>{m.calendar_week_form_projected_detail()}</p>}
+        {/* Contested in the literature: say so where the figure is read */}
+        <p className="mt-1 opacity-80">{m.metric_ac_ratio_limits()}</p>
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
 function SessionCounts({
   sessions,
 }: {
@@ -291,6 +333,7 @@ export function CalendarWeekSummary({ events, week, withActions }: P) {
     events: allEvents,
     display,
     dailyForm,
+    acRatioShown,
   } = useCalendarContext();
   const shown = display.summary;
   const weekLoad = weeklyLoadSummary[getWeekKey(week[0])];
@@ -385,8 +428,11 @@ export function CalendarWeekSummary({ events, week, withActions }: P) {
         </div>
         <div className="mt-auto flex flex-col gap-1.5 @md:mt-0 @md:flex-row @md:items-center @md:justify-between">
           <SessionCounts sessions={totals.sessions} />
-          {shown.form && !isLoadLoading && weekLoad && (
-            <FormRow load={weekLoad} />
+          {(shown.form || acRatioShown) && !isLoadLoading && weekLoad && (
+            <div className="flex flex-col gap-1 @md:flex-row @md:gap-4">
+              {shown.form && <FormRow load={weekLoad} />}
+              {acRatioShown && <AcRatioRow load={weekLoad} />}
+            </div>
           )}
         </div>
       </div>

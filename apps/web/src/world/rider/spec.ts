@@ -1,5 +1,7 @@
 import type * as THREE from 'three';
 
+import type { Standing } from './people';
+
 /**
  * What a rider and a bike are made of: every choice a player can make in
  * the garage, as plain data. The garage edits these, the island builds
@@ -143,15 +145,19 @@ export type Posture = 'hoods' | 'tops' | 'aero' | 'climb' | 'sprint';
 /** A built rider, posed on a bike */
 export interface RiderModel {
   object: THREE.Group;
+  /** Resolves once the hair, read apart, is on: only a still picture waits */
+  ready: Promise<void>;
   /** Puts the hands, hips and feet on this bike's contact points */
   mount(fit: BikeFit): void;
   /**
    * Poses the rider for a crank angle (rad, as BikeModel.setCrank), with a
    * little life: breathing, a slight sway with the effort, the head
-   * turning now and then. `effort` 0 cruising to 1 sprinting
+   * turning now and then. `effort` 0 cruising to 1 sprinting. The bike
+   * tips from side to side under the rider: `object` is tilted by as much
+   * (its rotation.x), and the bike must be too
    */
   pose(crank: number, dtS: number, effort?: number): void;
-  /** Moves to a posture over the next second, or at once */
+  /** Moves to a posture over the next second or two, or at once */
   setPosture(posture: Posture, instant?: boolean): void;
   /** The pedals' pitch for a crank angle in this pose, left and right, rad */
   pedalPitch(crank: number): [number, number];
@@ -159,7 +165,7 @@ export interface RiderModel {
    * Off the bike, on foot (see anatomy's standing): for the figures by the
    * road. Undone by the next pose on the bike
    */
-  stand(kind: 'watch' | 'cheer' | 'clap' | 'wave'): void;
+  stand(kind: Standing): void;
   dispose(): void;
 }
 

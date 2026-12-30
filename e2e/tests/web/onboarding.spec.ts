@@ -23,9 +23,8 @@ test('an athlete answers in a few taps and finds their race on the calendar', as
 
   await page.goto('/dashboard');
   await expect(page).toHaveURL(/\/dashboard\/onboarding/);
-  await expect(
-    page.getByRole('heading', { name: 'Welcome to OpenAthlete' }),
-  ).toBeVisible();
+  // The first step is told by its role buttons, not by the wording of its title
+  await expect(page.getByRole('button', { name: /^Train/ })).toBeVisible();
   await page.getByRole('button', { name: /^Train/ }).click();
 
   await expect(

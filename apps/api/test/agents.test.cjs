@@ -349,6 +349,116 @@ test('custom OpenAI-compatible endpoints get the schema in the prompt', async ()
   assert.deepEqual(result, { extractedRpe: 0.7 });
 });
 
+test('the instance endpoint serves a workout through one gateway, on a free-form model', async () => {
+  providersAnswer(JSON.stringify(generatedEvent));
+
+  const event = await ai.generateObject(
+    eventGenerationAgent,
+    {
+      ...model(
+        {
+          providerId: 'custom',
+          modelId: 'openrouter/vendor/model:free',
+          url: 'http://litellm.test:4000/v1',
+          apiKey: 'sk-gateway',
+        },
+        'hosted',
+      ),
+      provider: 'custom',
+      modelId: 'openrouter/vendor/model:free',
+      structuredOutput: 'json_prompt',
+    },
+    '1h easy run',
+    trainingEventSchema,
+  );
+
+  const [request] = requests;
+  assert.equal(request.url, 'http://litellm.test:4000/v1/chat/completions');
+  assert.equal(request.headers.get('authorization'), 'Bearer sk-gateway');
+  // The model name reaches the gateway as the administrator wrote it
+  assert.equal(request.body.model, 'openrouter/vendor/model:free');
+  // No provider key of the instance goes to the gateway
+  assert.doesNotMatch(JSON.stringify([...request.headers]), /sk-instance/);
+  // The recursive workout schema is in the prompt, not asked of the backend
+  assert.equal(request.body.response_format, undefined);
+  assert.match(JSON.stringify(request.body.messages), /durationValue/);
+  assert.equal(event.workout.steps[0].durationValue, 3600);
+  // Tokens are counted on the gateway too
+  assert.deepEqual(usageRecords[0].usage.inputTokens, 10);
+});
+
+/** The instance endpoint as the resolver builds it, in one structured output mode */
+const gateway = (structuredOutput) => ({
+  ...model(
+    {
+      providerId: 'custom',
+      modelId: 'openathlete',
+      url: 'http://litellm.test:4000/v1',
+      apiKey: 'sk-gateway',
+    },
+    'hosted',
+  ),
+  provider: 'custom',
+  modelId: 'openathlete',
+  structuredOutput,
+});
+
+test('AI_STRUCTURED_OUTPUT=json_schema asks the gateway for JSON-schema output', async () => {
+  providersAnswer('{"extractedRpe": 0.7}');
+
+  const result = await ai.generateObject(
+    extractRpeAgent,
+    gateway('json_schema'),
+    'Felt hard',
+    rpeOutputSchema,
+  );
+
+  const [request] = requests;
+  assert.equal(request.body.response_format.type, 'json_schema');
+  assert.equal(request.body.response_format.json_schema.strict, false);
+  assert.deepEqual(result, { extractedRpe: 0.7 });
+});
+
+test('a gateway that refuses the JSON schema gets it in the prompt on a second try', async () => {
+  providersAnswer('{"extractedRpe": 0.7}');
+  const answer = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (JSON.parse(init.body).response_format) {
+      return json({ error: { message: 'recursive schema' } }, 400);
+    }
+    return answer(url, init);
+  };
+
+  const result = await ai.generateObject(
+    extractRpeAgent,
+    gateway('json_schema'),
+    'Felt hard',
+    rpeOutputSchema,
+  );
+
+  // The refused request never reached the recorder: only the retry did
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].body.response_format, undefined);
+  assert.match(JSON.stringify(requests[0].body.messages), /extractedRpe/);
+  assert.deepEqual(result, { extractedRpe: 0.7 });
+});
+
+test('AI_STRUCTURED_OUTPUT=json_prompt never asks the gateway for JSON-schema output', async () => {
+  providersAnswer(JSON.stringify(generatedEvent));
+
+  const event = await ai.generateObject(
+    eventGenerationAgent,
+    gateway('json_prompt'),
+    '1h easy run',
+    trainingEventSchema,
+  );
+
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].body.response_format, undefined);
+  assert.match(JSON.stringify(requests[0].body.messages), /durationValue/);
+  assert.equal(event.workout.steps[0].durationValue, 3600);
+});
+
 test('a picture of a plan reaches each provider as an image', async () => {
   const image = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
   for (const config of [

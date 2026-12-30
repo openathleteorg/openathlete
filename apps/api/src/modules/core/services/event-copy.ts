@@ -11,6 +11,7 @@ import {
   OWN_SESSION,
   resolveTargetsOrRefuse,
 } from '../helpers/athlete-targets';
+import { routeCopy } from '../helpers/training-route';
 
 /** What can be copied or moved: plans, never activities */
 export const SHIFTABLE_TYPES = [
@@ -31,7 +32,9 @@ const WORKOUT_INCLUDE = {
 } satisfies Prisma.WorkoutInclude;
 
 export const SOURCE_INCLUDE = {
-  training: { include: { workout: { include: WORKOUT_INCLUDE } } },
+  training: {
+    include: { workout: { include: WORKOUT_INCLUDE }, route: true },
+  },
   competition: true,
   note: true,
   questionnaire: { select: { questionnaireId: true, clubId: true } },
@@ -146,6 +149,7 @@ export function copyTo(
       // The comment thread stays with the original session (it is unique)
       messageThreadId: _thread,
       workout,
+      route,
       estimatedLoad,
       // A copy is still to do
       doneAt: _doneAt,
@@ -167,6 +171,12 @@ export function copyTo(
           ...(workout &&
             steps && {
               workout: { create: mapWorkoutDtoToPrisma({ steps }) },
+            }),
+          // Where an athlete runs is theirs: never handed to another one
+          ...(route &&
+            target.athleteId &&
+            target.athleteId === event.athleteId && {
+              route: { create: routeCopy(route) },
             }),
         },
       },

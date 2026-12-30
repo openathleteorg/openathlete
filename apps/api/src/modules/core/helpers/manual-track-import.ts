@@ -35,6 +35,35 @@ export function alignChannel(values: (number | null)[]) {
   };
 }
 
+/** A heart rate reading stands for at most this long (seconds). */
+const MAX_HEARTRATE_HOLD = 60;
+/** Below this share of points, too little heart rate to describe a session. */
+const MIN_HEARTRATE_COVERAGE = 0.5;
+
+/**
+ * Heart rate for every point. Watches lose it for minutes at a time: the rest
+ * of the session is still worth keeping, so a long gap reads 0, which every
+ * analysis takes as no reading, rather than costing the whole channel.
+ */
+export function alignHeartrate(values: (number | null)[], time: number[]) {
+  const known = values.filter((value) => value).length;
+  if (!known) return { values: undefined, incomplete: false };
+  if (known / values.length < MIN_HEARTRATE_COVERAGE)
+    return { values: undefined, incomplete: true };
+  let last = -Infinity;
+  let held = 0;
+  return {
+    values: values.map((value, i) => {
+      if (value) {
+        last = time[i];
+        held = value;
+      }
+      return time[i] - last <= MAX_HEARTRATE_HOLD ? held : 0;
+    }),
+    incomplete: false,
+  };
+}
+
 /** Climbing with a small hysteresis, so GPS altitude noise is not counted. */
 export function elevationGain(altitude: number[]) {
   let gain = 0;

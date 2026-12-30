@@ -177,6 +177,12 @@ export function pushTapPath(
     // The dashboard opens that athlete's state of the day
     return `/dashboard/coach?readiness=${athleteId}`;
   }
+  if (data?.type === 'workout_export_targets_lost') {
+    const eventId = Number(data.eventId);
+    return Number.isSafeInteger(eventId) && eventId > 0
+      ? `/dashboard/calendar?event=${eventId}`
+      : null;
+  }
   // The Sunday review waits at the top of the athlete's home
   if (data?.type === 'weekly_review') return '/dashboard/today';
   if (data?.type === 'club_session_skipped') {

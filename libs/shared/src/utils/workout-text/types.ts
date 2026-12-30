@@ -22,6 +22,8 @@ export interface WorkoutTextContext {
    * their place: editing one line keeps the type its step had
    */
   stepType?: WORKOUT_STEP_TYPE;
+  /** The editor rejects a zone and another target for the same variable. */
+  exclusiveTargetVariables?: boolean;
 }
 
 export interface WorkoutTextSerializeOptions extends WorkoutTextContext {

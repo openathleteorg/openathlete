@@ -337,7 +337,7 @@ export function ActivityComparisonChart({ a, b, sport, failed }: P) {
             );
             return (
               <div key={track} data-compare-track={track}>
-                <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-[11px]">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-2xs">
                   <span className="text-muted-foreground">{label(track)}</span>
                   <span className="flex flex-wrap items-baseline justify-end gap-x-3">
                     {missing && cursor === undefined && (

@@ -15,6 +15,22 @@ export class CoachCapacityEvent {
   constructor(public readonly payload: { userId: number }) {}
 }
 
+/**
+ * A coach pays for a Coach plan on the web while a store is set to charge
+ * their Supporter subscription again
+ */
+export class StoreStillRenewsEvent {
+  static readonly SLUG = 'billing.store-still-renews';
+
+  constructor(
+    public readonly payload: {
+      userId: number;
+      store: 'apple' | 'google';
+      renewsAt: Date;
+    },
+  ) {}
+}
+
 /** A payment page expired unpaid, and Stripe gave a link that reopens it */
 export class CheckoutRecoverableEvent {
   static readonly SLUG = 'billing.checkout-recoverable';

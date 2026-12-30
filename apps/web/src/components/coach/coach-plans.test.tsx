@@ -314,6 +314,49 @@ describe('CoachOffer', () => {
     ).toMatch(/^coach_offer_no_charge_until/);
   });
 
+  it.each(['apple', 'google'])(
+    'sells a Coach plan over a %s subscription that will not renew, and says what becomes of it',
+    async (provider) => {
+      mocks.checkout.mockResolvedValue({ url: '#paid' });
+      mocks.subscription = free({
+        plan: 'SUPPORTER',
+        provider,
+        billingInterval: 'year',
+        cancelAtPeriodEnd: true,
+        currentPeriodEnd: '2027-12-09T19:51:00.000Z',
+        coaching: coaching({
+          status: 'running',
+          endsAt: new Date(Date.now() + 11 * 86_400_000),
+        }),
+      });
+      await render(<CoachOffer analyticsSource="test" />);
+      expect(
+        container.querySelector('[data-coach-store-ending]')?.textContent,
+      ).toMatch(/^coach_offer_store_ending_note.*2027/);
+      // The running trial is kept: nothing charged before its end
+      expect(
+        container.querySelector('[data-coach-no-charge]')?.textContent,
+      ).toMatch(/^coach_offer_no_charge_until/);
+      await click('#coach-terms');
+      await click('[data-coach-subscribe]');
+      expect(mocks.checkout).toHaveBeenCalled();
+    },
+  );
+
+  it('sells no lesser plan to someone whose store subscription gives unlimited athletes', async () => {
+    mocks.subscription = free({
+      plan: 'SUPPORTER',
+      provider: 'apple',
+      billingInterval: 'year',
+      cancelAtPeriodEnd: true,
+      currentPeriodEnd: '2027-12-09T19:51:00.000Z',
+      coaching: coaching({}, { legacy: true }),
+    });
+    await render(<CoachOffer analyticsSource="test" />);
+    expect(container.textContent).toContain('coach_legacy_note');
+    expect(container.querySelector('[data-coach-subscribe]')).toBeNull();
+  });
+
   it('sells nothing to someone a store bills, or before Stripe has the prices', async () => {
     mocks.subscription = free({
       plan: 'SUPPORTER',

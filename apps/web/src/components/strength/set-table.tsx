@@ -130,7 +130,7 @@ export function SetCells({
           className="pr-6 font-semibold"
         />
         {unit && (
-          <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">
+          <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-2xs text-muted-foreground">
             {unit}
           </span>
         )}
@@ -151,7 +151,7 @@ export function SetCells({
             inputMode="decimal"
             className="pr-6"
           />
-          <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">
+          <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-2xs text-muted-foreground">
             {units.weightLabel}
           </span>
         </div>
@@ -208,7 +208,7 @@ export function SetTable({
   return (
     <div className="space-y-1" data-set-table>
       <div
-        className="grid items-center gap-1.5 px-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground"
+        className="grid items-center gap-1.5 px-0.5 text-2xs font-medium uppercase tracking-wide text-muted-foreground"
         style={{ gridTemplateColumns: template }}
       >
         {header.map((label, index) => (

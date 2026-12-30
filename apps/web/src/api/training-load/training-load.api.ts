@@ -1,7 +1,7 @@
 import client, { routes } from '@/utils/axios';
 
 import {
-  CalendarDayForm,
+  CalendarLoadSummary,
   CalendarWeekLoadSummary,
   DailyTrainingLoad,
   RecalculateAllLoadsResponse,
@@ -144,21 +144,27 @@ export class TrainingLoadAPI {
     return res.data;
   }
 
-  static async getDailyForm(
+  static async getCalendarLoadSummary(
     startDate: Date,
     endDate: Date,
     athleteId: number | undefined,
     wellness: boolean,
-  ): Promise<CalendarDayForm[]> {
-    const res = await client.get(routes.trainingLoad.days, {
-      params: {
-        startDate: startDate.toISOString(),
-        endDate: endDate.toISOString(),
-        athleteId,
-        wellness,
+  ): Promise<CalendarLoadSummary> {
+    const res = await client.get<CalendarLoadSummary>(
+      routes.trainingLoad.calendarSummary,
+      {
+        params: {
+          startDate: startDate.toISOString(),
+          endDate: endDate.toISOString(),
+          athleteId,
+          wellness,
+        },
       },
-    });
-    return res.data;
+    );
+    return {
+      daily: res.data.daily,
+      weekly: res.data.weekly.map(mapCalendarWeekLoadSummary),
+    };
   }
 
   static async getWeeklyLoadSummary(

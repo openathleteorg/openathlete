@@ -53,6 +53,7 @@ describe("a coach's export of an athlete's calendar (PostgreSQL)", () => {
       {} as never,
       {} as never,
       { deleteExportsForWorkout: jest.fn() } as never,
+      { getParameters: jest.fn().mockResolvedValue(null) } as never,
       {} as never,
     );
     bulk = new EventBulkService(prisma, abilities, events);

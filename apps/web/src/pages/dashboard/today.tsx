@@ -4,6 +4,7 @@ import {
   useGetUpcomingCompetitionsQuery,
 } from '@/api/event';
 import { useGetLatestMetricsQuery } from '@/api/metric';
+import { usePendingQuestionnairesQuery } from '@/api/questionnaire';
 import { useTrainingLoadMetrics } from '@/api/training-load';
 import { TrainingLoadCalculationType } from '@/api/training-load/training-load.api';
 import { useGetMeQuery } from '@/api/user';
@@ -11,6 +12,7 @@ import { WeeklyReviewCard } from '@/components/ai-insight/weekly-review-card';
 import {
   complianceDotClass,
   getCompliance,
+  isMarkedDone,
   isPlannedEvent,
   isShownCompliance,
 } from '@/components/calendar/utils/compliance';
@@ -31,7 +33,14 @@ import { SportIcon } from '@/components/sport-icon/sport-icon';
 import { SupportCampaignBanner } from '@/components/supporter/support-campaign-banner';
 import { SupporterGoal } from '@/components/supporter/supporter-goal';
 import { SupporterValueCard } from '@/components/supporter/supporter-value-card';
+import { RaceCard } from '@/components/today/race-card';
+import { SessionHero } from '@/components/today/session-hero';
+import { WeekCard } from '@/components/today/week-card';
+import { weekDays } from '@/components/today/week-days';
+import { weekStory } from '@/components/today/week-story';
+import { WeekStoryCard } from '@/components/today/week-story-card';
 import { HeartRateSetup } from '@/components/training-load/heart-rate-setup';
+import { ScreenSkeleton } from '@/components/ui/screen-skeleton';
 import { SectionLabel } from '@/components/ui/section-label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { YearReviewButton } from '@/components/year-review/entry/year-review-button';
@@ -62,7 +71,7 @@ import {
   startOfDay,
   startOfWeek,
 } from 'date-fns';
-import { ChevronRight, Flag } from 'lucide-react';
+import { ChevronRight, Moon } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 
@@ -189,12 +198,15 @@ function TodayScreen() {
       end: endOfDay(addDays(date, 14)),
     };
   }, []);
-  const { data: events, isPending } = useGetMyEventsQuery(
+  const { data: events, isPending: eventsPending } = useGetMyEventsQuery(
     undefined,
     undefined,
     start,
     end,
   );
+  // Nothing is drawn before both are known: a questionnaire arriving late
+  // would push the screen down under the thumb
+  const { isPending: questionnairesPending } = usePendingQuestionnairesQuery();
   const { data: load } = useTrainingLoadMetrics(
     TrainingLoadCalculationType.TRIMP,
     now,
@@ -283,19 +295,128 @@ function TodayScreen() {
   );
   const noLoad = load !== undefined && load.ctl === 0 && load.atl === 0;
   const formStatus = form === undefined ? undefined : getFormStatus(form);
-  const weekProgress = week.duration.planned
-    ? Math.min(1, week.duration.done / week.duration.planned)
-    : 0;
+  const days = useMemo(
+    () => weekDays(sorted, monday, now),
+    [sorted, monday, now],
+  );
+  const story = useMemo(() => weekStory(sorted, now), [sorted, now]);
+  // What is left to do today opens the screen; what is done joins the list
+  const hero = todayEvents.find(
+    (event) => isPlannedEvent(event) && !isMarkedDone(event),
+  );
+  const otherToday = todayEvents.filter((event) => event !== hero);
+  const next = coming[0];
+
+  // The hero is the race itself on its day
+  const raceCard = race && race.eventId !== hero?.eventId && (
+    <RaceCard
+      race={race}
+      now={now}
+      to={`${getPath(['dashboard', 'calendar'])}?event=${race.eventId}`}
+    />
+  );
+  // Race week: it comes before everything else
+  const raceSoon = race && differenceInCalendarDays(race.startDate, now) <= 7;
+
+  const greeting = (
+    <h2 className="text-[1.75rem] leading-tight font-semibold tracking-tight">
+      {m.today_greeting({ name: me?.firstName ?? '' })}
+    </h2>
+  );
+  if (eventsPending || questionnairesPending) {
+    return (
+      <div className="pt-2">
+        <div className="px-4">{greeting}</div>
+        <ScreenSkeleton />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 px-4 pt-2 pb-6">
-      <h2 className="text-[1.75rem] leading-tight font-semibold tracking-tight">
-        {m.today_greeting({ name: me?.firstName ?? '' })}
-      </h2>
+      {greeting}
 
-      <SupportCampaignBanner />
-      <SupporterValueCard />
+      {hero && isPlannedEvent(hero) && <SessionHero event={hero} />}
+      {ride && (
+        <WorldTodayCard session={{ eventId: ride.eventId, name: ride.name }} />
+      )}
+      {otherToday.length > 0 && (
+        <List>
+          {otherToday.map((event) => (
+            <EventRow key={event.eventId} event={event} />
+          ))}
+        </List>
+      )}
+      {todayEvents.length === 0 && (
+        <div className="flex items-center gap-4 rounded-3xl bg-secondary p-5">
+          <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-background">
+            <Moon className="size-5" aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <p className="text-lg font-semibold tracking-tight">
+              {m.today_rest_day()}
+            </p>
+            <p className="mt-0.5 text-sm text-muted-foreground">
+              {next
+                ? m.today_next_session({ name: next.name })
+                : m.today_rest_day_hint()}
+            </p>
+          </div>
+        </div>
+      )}
       <PendingQuestionnaires />
+      {raceSoon && raceCard}
+      <WeekCard week={week} days={days} now={now} />
+      {story && <WeekStoryCard story={story} />}
+
+      <HeartRateSetup />
+
+      <Link
+        to={getPath(['dashboard', 'statistics'])}
+        className="flex min-h-20 items-center gap-3 rounded-2xl border bg-card p-4 transition-transform duration-(--motion-fast) active:scale-[0.985]"
+      >
+        <span className="min-w-0 flex-1">
+          <SectionLabel>{m.today_form()}</SectionLabel>
+          {noLoad ? (
+            <span
+              className="mt-0.5 block text-sm text-muted-foreground"
+              data-form-empty
+            >
+              {latestMetrics && !hasHeartRates
+                ? m.today_form_missing_hr()
+                : m.today_form_no_sessions()}
+            </span>
+          ) : formStatus ? (
+            <span className="mt-0.5 flex items-center gap-1.5">
+              <span
+                className={cn(
+                  'size-2 shrink-0 rounded-full',
+                  formStatusDotClass[formStatus],
+                )}
+              />
+              <span className="truncate font-medium">
+                {formStatusLabel[formStatus]()}
+              </span>
+            </span>
+          ) : (
+            <Skeleton className="mt-1 h-5 w-32" />
+          )}
+        </span>
+        {!noLoad && formStatus && form !== undefined && (
+          <span
+            className={cn(
+              'text-3xl font-semibold tracking-tight tabular-nums',
+              formStatusTextClass[formStatus],
+            )}
+          >
+            {formatForm(form)}
+          </span>
+        )}
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground/60" />
+      </Link>
+      {/* Form and the week's load are computed from the activities */}
+      <GarminAttribution className="-mt-4 px-1" />
+
       {awaiting.coach ? (
         <CoachAwaitsWatch coach={awaiting.coach} onDismiss={awaiting.dismiss} />
       ) : (
@@ -304,134 +425,7 @@ function TodayScreen() {
       )}
       <YearReviewButton variant="card" />
 
-      <Section title={m.today_session()}>
-        {isPending ? (
-          <Skeleton className="h-20 rounded-2xl" />
-        ) : todayEvents.length > 0 ? (
-          <List>
-            {todayEvents.map((event) => (
-              <EventRow key={event.eventId} event={event} />
-            ))}
-          </List>
-        ) : null}
-        {ride && (
-          <WorldTodayCard
-            session={{ eventId: ride.eventId, name: ride.name }}
-          />
-        )}
-        {!isPending && todayEvents.length === 0 && (
-          <div className="rounded-2xl border bg-card px-4 py-5">
-            <p className="font-medium">{m.today_rest_day()}</p>
-            <p className="mt-0.5 text-sm text-muted-foreground">
-              {m.today_rest_day_hint()}
-            </p>
-          </div>
-        )}
-      </Section>
-
-      <HeartRateSetup />
-
-      <div className="grid grid-cols-2 gap-3">
-        <Link
-          to={getPath(['dashboard', 'statistics'])}
-          className="rounded-2xl border bg-card p-4 active:bg-accent"
-        >
-          <SectionLabel>{m.today_form()}</SectionLabel>
-          {noLoad ? (
-            <>
-              <p className="mt-1 text-3xl font-semibold tracking-tight text-muted-foreground">
-                –
-              </p>
-              <p className="mt-1 text-sm text-muted-foreground" data-form-empty>
-                {latestMetrics && !hasHeartRates
-                  ? m.today_form_missing_hr()
-                  : m.today_form_no_sessions()}
-              </p>
-            </>
-          ) : formStatus && form !== undefined ? (
-            <>
-              <p
-                className={cn(
-                  'mt-1 text-3xl font-semibold tracking-tight',
-                  formStatusTextClass[formStatus],
-                )}
-              >
-                {formatForm(form)}
-              </p>
-              <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
-                <span
-                  className={cn(
-                    'size-2 rounded-full',
-                    formStatusDotClass[formStatus],
-                  )}
-                />
-                <span className="truncate">
-                  {formStatusLabel[formStatus]()}
-                </span>
-              </p>
-            </>
-          ) : (
-            <Skeleton className="mt-2 h-14 rounded-lg" />
-          )}
-        </Link>
-        <Link
-          to={getPath(['dashboard', 'calendar'])}
-          className="flex flex-col rounded-2xl border bg-card p-4 active:bg-accent"
-        >
-          <SectionLabel>{m.today_this_week()}</SectionLabel>
-          <p className="mt-1 text-3xl font-semibold tracking-tight">
-            {formatCompactDuration(week.duration.done) || '0'}
-          </p>
-          {week.duration.planned > 0 ? (
-            <>
-              <p className="mt-1 truncate text-sm text-muted-foreground">
-                {m.today_week_planned({
-                  duration: formatCompactDuration(week.duration.planned),
-                })}
-              </p>
-              <span className="mt-auto block h-1.5 overflow-hidden rounded-full bg-secondary">
-                <span
-                  className="block h-full rounded-full bg-primary"
-                  style={{ width: `${weekProgress * 100}%` }}
-                />
-              </span>
-            </>
-          ) : (
-            <p className="mt-1 truncate text-sm text-muted-foreground">
-              {m.today_week_nothing_planned()}
-            </p>
-          )}
-        </Link>
-      </div>
-      {/* Form and the week's load are computed from the activities */}
-      <GarminAttribution className="-mt-4 px-1" />
-
-      {race && (
-        <Link
-          to={`${getPath(['dashboard', 'calendar'])}?event=${race.eventId}`}
-          className="flex items-center gap-3 rounded-2xl bg-primary p-4 text-primary-foreground active:opacity-90"
-        >
-          <Flag className="size-5 shrink-0" />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate font-medium">{race.name}</span>
-            <span className="block text-sm opacity-75">
-              {format(
-                race.startDate,
-                localizeDatePattern('d MMMM yyyy', getLocale()),
-                {
-                  locale: getDateFnsLocale(getLocale()),
-                },
-              )}
-            </span>
-          </span>
-          <span className="shrink-0 text-right">
-            <span className="block text-2xl leading-none font-semibold">
-              {differenceInCalendarDays(race.startDate, now)}
-            </span>
-            <span className="text-xs opacity-75">{m.today_days_left()}</span>
-          </span>
-        </Link>
-      )}
+      {!raceSoon && raceCard}
 
       {coming.length > 0 && <PushPromptCard />}
 
@@ -455,6 +449,8 @@ function TodayScreen() {
         </Section>
       )}
 
+      <SupportCampaignBanner />
+      <SupporterValueCard />
       <InviteCard />
 
       <SupporterGoal className="px-1" />

@@ -47,6 +47,15 @@ export class MetricAPI {
     return res.data;
   }
 
+  static async getRecentlyUpdatedMetrics(
+    athleteId?: number,
+  ): Promise<AthleteMetric[]> {
+    const res = await client.get(routes.metric.getRecentlyUpdatedMetrics, {
+      params: athleteId ? { athleteId } : undefined,
+    });
+    return res.data;
+  }
+
   /** The night of `date` (the latest without one) and the dates around it */
   static async getSleepNight(
     athleteId?: number,

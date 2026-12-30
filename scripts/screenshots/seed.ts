@@ -1013,11 +1013,14 @@ async function seedAiSettings(db: Db, userId: number, today: Date) {
   });
 }
 
-async function seedSupporter(db: Db, userId: number, interval: 'month' | 'year', today: Date, sinceDays: number) {
+async function seedSupporter(
+  db: Db, userId: number, interval: 'month' | 'year', today: Date, sinceDays: number,
+  plan: 'SUPPORTER' | 'COACH_PRO' = 'SUPPORTER',
+) {
   const start = addDays(today, -(sinceDays % (interval === 'month' ? 30 : 365)));
   await db.subscription.create({
     data: {
-      userId, plan: 'SUPPORTER', billingInterval: interval, status: 'active', provider: 'stripe',
+      userId, plan, billingInterval: interval, status: 'active', provider: 'stripe',
       currentPeriodStart: start, currentPeriodEnd: addDays(start, interval === 'month' ? 30 : 365),
       createdAt: addDays(today, -sinceDays),
     },
@@ -1355,7 +1358,8 @@ async function main() {
       { athleteId: coach.athleteId, type: 'HR_REST', value: 50, date: addDays(today, -200) },
     ],
   });
-  await seedSupporter(db, coach.user.userId, 'year', today, 300);
+  // Thirty athletes and the coach tools of the shots: what Coach Pro sells
+  await seedSupporter(db, coach.user.userId, 'year', today, 300, 'COACH_PRO');
   await seedTemplates(db, coach.user.userId, coachZones, today);
   log('coach ready');
 

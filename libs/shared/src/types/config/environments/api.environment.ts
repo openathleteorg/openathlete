@@ -225,6 +225,28 @@ export const ApiEnvSchema = z
       .optional()
       .describe('Coros OAuth redirect URI. Defaults to APP_URL (optional)'),
 
+    // Concept2 OAuth (optional)
+    CONCEPT2_CLIENT_ID: z
+      .string()
+      .optional()
+      .describe('Concept2 OAuth client ID (optional)'),
+
+    CONCEPT2_CLIENT_SECRET: z
+      .string()
+      .optional()
+      .describe('Concept2 OAuth client secret (optional)'),
+
+    CONCEPT2_REDIRECT_URI: z
+      .string()
+      .url('CONCEPT2_REDIRECT_URI must be a valid URL')
+      .optional()
+      .describe('Concept2 OAuth redirect URI (optional)'),
+
+    CONCEPT2_WEBHOOK_SECRET: z
+      .string()
+      .optional()
+      .describe('Secret in the Concept2 webhook URL (optional)'),
+
     // Polar OAuth (optional)
     POLAR_CLIENT_ID: z
       .string()
@@ -507,6 +529,52 @@ export const ApiEnvSchema = z
         'Let users add OpenAI-compatible endpoints by URL (Ollama, vLLM...) and providers on local URLs. The server calls these URLs, so keep it off on public instances. Default: on without Stripe, off with Stripe',
       ),
 
+    // Instance-wide OpenAI-compatible endpoint (LiteLLM, Ollama, vLLM, LM
+    // Studio, OpenRouter, a company proxy). Set by the administrator, so
+    // AI_ALLOW_CUSTOM_ENDPOINTS, which limits what users may add, does not
+    // apply to it. Without AI_BASE_URL nothing changes.
+    // These are read leniently by modules/ai/instance-endpoint.ts: a wrong
+    // value turns the feature off with a clear error in the logs at boot,
+    // never a crash, and never a fallback to another provider.
+    AI_BASE_URL: z
+      .string()
+      .optional()
+      .describe(
+        'Base URL (http or https, no credentials) of one OpenAI-compatible endpoint, up to and including /v1, that every instance AI call goes through. Model names are free-form (AI_MODEL_DEFAULT, AI_MODEL_<FEATURE>) and passed through unchanged',
+      ),
+    AI_API_KEY: z
+      .string()
+      .optional()
+      .describe('Key for AI_BASE_URL (leave empty for gateways without one)'),
+    AI_STRUCTURED_OUTPUT: z
+      .string()
+      .optional()
+      .describe(
+        'How structured answers are requested from AI_BASE_URL: json_schema (default: the backend is asked for JSON-schema output, and the schema goes in the prompt if it refuses) or json_prompt (the schema always goes in the prompt, for backends that reject or mishandle recursive schemas)',
+      ),
+    AI_TRANSCRIPTION_BASE_URL: z
+      .string()
+      .optional()
+      .describe(
+        'Base URL of an OpenAI-compatible /audio/transcriptions endpoint for voice notes. Default: AI_BASE_URL, else OpenAI',
+      ),
+    AI_TRANSCRIPTION_API_KEY: z
+      .string()
+      .optional()
+      .describe(
+        'Key for voice-note transcription. Default: AI_API_KEY with AI_BASE_URL, else OPENAI_API_KEY',
+      ),
+    AI_TRANSCRIPTION_MODEL: z
+      .string()
+      .optional()
+      .describe('Transcription model name (default: whisper-1)'),
+    AI_TRANSCRIPTION_LANGUAGE: z
+      .string()
+      .optional()
+      .describe(
+        "ISO 639-1 language of voice notes for every user, or 'auto' to let the model detect it. Default: each user's app language",
+      ),
+
     // Models used with the instance keys, as provider/model. Users with their
     // own keys pick their models in the settings.
     AI_MODEL_DEFAULT: z
@@ -605,6 +673,14 @@ export const ApiEnvSchema = z
       .optional()
       .describe(
         'Open-Meteo to ask for past weather (/v1/archive) when it runs on another host than OPEN_METEO_BASE_URL. Unset, archive requests go to OPEN_METEO_BASE_URL, or to the public archive-api.open-meteo.com',
+      ),
+
+    OPEN_METEO_GEOCODING_BASE_URL: z
+      .string()
+      .url('OPEN_METEO_GEOCODING_BASE_URL must be a URL')
+      .optional()
+      .describe(
+        'Open-Meteo geocoder to ask for place names (/v1/search) instead of the public geocoding-api.open-meteo.com. It is its own host, so it does not follow OPEN_METEO_BASE_URL',
       ),
 
     // Stripe (optional, required for subscription features)

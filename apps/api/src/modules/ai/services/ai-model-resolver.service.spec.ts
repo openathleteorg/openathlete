@@ -1,3 +1,5 @@
+import { Logger } from '@nestjs/common';
+
 import { AiTask, CUSTOM_AI_PROVIDER } from '@openathlete/shared';
 
 import {
@@ -435,6 +437,242 @@ describe('AiModelResolverService', () => {
       await expect(
         resolver.resolveForUser(AiTask.POST_ACTIVITY_QUESTIONS, 1),
       ).resolves.toMatchObject({ modelId: 'gpt-5-mini' });
+    });
+  });
+
+  describe('instance endpoint (AI_BASE_URL)', () => {
+    const gateway = {
+      AI_BASE_URL: 'http://litellm:4000/v1',
+      AI_API_KEY: 'sk-gateway',
+      AI_MODEL_DEFAULT: 'openathlete',
+    };
+
+    it('sends every task to the endpoint on the model name as set', async () => {
+      const { resolver } = setup({ hostedAccess: 'everyone', env: gateway });
+
+      await expect(
+        resolver.resolveForUser(AiTask.EVENT_GENERATION, 1),
+      ).resolves.toMatchObject({
+        source: 'hosted',
+        provider: CUSTOM_AI_PROVIDER,
+        modelId: 'openathlete',
+        credentialId: null,
+        structuredOutput: 'json_schema',
+        config: {
+          providerId: CUSTOM_AI_PROVIDER,
+          modelId: 'openathlete',
+          url: 'http://litellm:4000/v1',
+          apiKey: 'sk-gateway',
+        },
+      });
+    });
+
+    it('passes model names with slashes through unchanged', async () => {
+      const { resolver } = setup({
+        hostedAccess: 'everyone',
+        env: {
+          ...gateway,
+          AI_MODEL_EVENT_GENERATION: 'openrouter/vendor/model:free',
+        },
+      });
+
+      await expect(
+        resolver.resolveForUser(AiTask.EVENT_GENERATION, 1),
+      ).resolves.toMatchObject({
+        modelId: 'openrouter/vendor/model:free',
+        config: { modelId: 'openrouter/vendor/model:free' },
+      });
+    });
+
+    it('works without a key, and ignores the provider keys of the instance', async () => {
+      const { resolver } = setup({
+        hostedAccess: 'everyone',
+        env: {
+          AI_BASE_URL: 'http://ollama:11434/v1',
+          AI_MODEL_DEFAULT: 'qwen3:14b',
+          OPENAI_API_KEY: 'sk-openai-must-not-leave',
+        },
+      });
+
+      const resolved = await resolver.resolveForUser(
+        AiTask.EVENT_GENERATION,
+        1,
+      );
+
+      expect(resolved.config).toMatchObject({ apiKey: 'not-needed' });
+      expect(JSON.stringify(resolved.config)).not.toContain('sk-openai');
+    });
+
+    it('is not tied to AI_ALLOW_CUSTOM_ENDPOINTS, which limits users', async () => {
+      const { resolver } = setup({
+        hostedAccess: 'everyone',
+        customEndpointsAllowed: false,
+        env: gateway,
+      });
+
+      await expect(
+        resolver.resolveForUser(AiTask.EVENT_GENERATION, 1),
+      ).resolves.toMatchObject({ provider: CUSTOM_AI_PROVIDER });
+    });
+
+    it('stays unavailable without a model for the task, rather than guessing one', async () => {
+      const { resolver } = setup({
+        hostedAccess: 'everyone',
+        env: { AI_BASE_URL: 'http://litellm:4000/v1' },
+      });
+
+      await expect(
+        resolver.resolveForUser(AiTask.EVENT_GENERATION, 1),
+      ).rejects.toBeInstanceOf(AiNotConfiguredException);
+    });
+
+    it('still follows AI_HOSTED_ACCESS and the allowance', async () => {
+      const none = setup({ hostedAccess: 'none', env: gateway });
+      await expect(
+        none.resolver.resolveForUser(AiTask.EVENT_GENERATION, 1),
+      ).rejects.toBeInstanceOf(AiNotConfiguredException);
+
+      const exhausted = setup({
+        hostedAccess: 'everyone',
+        env: gateway,
+        quotaExhausted: [1],
+      });
+      await expect(
+        exhausted.resolver.resolveForUser(AiTask.EVENT_GENERATION, 1),
+      ).rejects.toBeInstanceOf(AiHostedQuotaExceededException);
+    });
+
+    it("keeps the user's own key first", async () => {
+      const { resolver } = setup({
+        hostedAccess: 'everyone',
+        env: gateway,
+        preferences: [
+          preference(1, AiTask.DEFAULT, 'openai', 'gpt-5-mini', 'sk-own'),
+        ],
+      });
+
+      await expect(
+        resolver.resolveForUser(AiTask.EVENT_GENERATION, 1),
+      ).resolves.toMatchObject({
+        source: 'own_key',
+        config: { id: 'openai/gpt-5-mini', apiKey: 'sk-own' },
+      });
+    });
+
+    it('asks for the schema in the prompt with AI_STRUCTURED_OUTPUT=json_prompt', async () => {
+      const { resolver } = setup({
+        hostedAccess: 'everyone',
+        env: { ...gateway, AI_STRUCTURED_OUTPUT: 'json_prompt' },
+      });
+
+      await expect(
+        resolver.resolveForUser(AiTask.EVENT_GENERATION, 1),
+      ).resolves.toMatchObject({ structuredOutput: 'json_prompt' });
+    });
+
+    it('names the endpoint as the recipient of voice notes and tasks', async () => {
+      const { resolver } = setup({ hostedAccess: 'everyone', env: gateway });
+
+      const access = await resolver.describeAccess(1);
+
+      expect(access.transcriptionProvider).toBe(CUSTOM_AI_PROVIDER);
+      expect(access.tasks[AiTask.EVENT_GENERATION]).toMatchObject({
+        available: true,
+        source: 'hosted',
+        provider: CUSTOM_AI_PROVIDER,
+        modelId: 'openathlete',
+      });
+    });
+
+    it('runs nothing, and tries no instance key, when AI_BASE_URL is unusable', async () => {
+      const { resolver } = setup({
+        hostedAccess: 'everyone',
+        env: {
+          AI_BASE_URL: 'litellm:4000',
+          AI_MODEL_DEFAULT: 'openathlete',
+          OPENAI_API_KEY: 'sk-openai-must-not-be-used',
+        },
+      });
+
+      await expect(
+        resolver.resolveForUser(AiTask.EVENT_GENERATION, 1),
+      ).rejects.toBeInstanceOf(AiNotConfiguredException);
+      const access = await resolver.describeAccess(1);
+      expect(access.transcriptionProvider).toBeNull();
+    });
+
+    it('logs what is wrong at boot, by variable name and never a value', () => {
+      const { resolver } = setup({
+        env: { AI_BASE_URL: 'http://user:topsecret@gw/v1' },
+      });
+      const error = jest
+        .spyOn((resolver as unknown as { logger: Logger }).logger, 'error')
+        .mockImplementation();
+
+      resolver.onApplicationBootstrap();
+
+      expect(error).toHaveBeenCalledWith(
+        expect.stringContaining('AI_BASE_URL must not contain credentials'),
+      );
+      expect(JSON.stringify(error.mock.calls)).not.toContain('topsecret');
+    });
+
+    it('warns at boot about tasks without a model on the endpoint', () => {
+      const { resolver } = setup({
+        env: {
+          AI_BASE_URL: 'http://gw/v1',
+          AI_MODEL_EVENT_GENERATION: 'openathlete',
+        },
+      });
+      const warn = jest
+        .spyOn((resolver as unknown as { logger: Logger }).logger, 'warn')
+        .mockImplementation();
+
+      resolver.onApplicationBootstrap();
+
+      const message = String(warn.mock.calls[0]?.[0]);
+      expect(message).toContain('AI_MODEL_DEFAULT');
+      expect(message).toContain(AiTask.ACTIVITY_SUMMARY);
+      expect(message).not.toContain(AiTask.EVENT_GENERATION);
+    });
+
+    it('stays quiet at boot without AI_BASE_URL', () => {
+      const { resolver } = setup({ env: { OPENAI_API_KEY: 'sk-i' } });
+      const logger = (resolver as unknown as { logger: Logger }).logger;
+      const error = jest.spyOn(logger, 'error').mockImplementation();
+      const warn = jest.spyOn(logger, 'warn').mockImplementation();
+
+      resolver.onApplicationBootstrap();
+
+      expect(error).not.toHaveBeenCalled();
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('builds the request URL without a double slash for a trailing slash', async () => {
+      const { resolver } = setup({
+        hostedAccess: 'everyone',
+        env: { ...gateway, AI_BASE_URL: 'http://litellm:4000/v1/' },
+      });
+
+      await expect(
+        resolver.resolveForUser(AiTask.EVENT_GENERATION, 1),
+      ).resolves.toMatchObject({
+        config: { url: 'http://litellm:4000/v1' },
+      });
+    });
+
+    it('changes nothing without AI_BASE_URL', async () => {
+      const { resolver } = setup({
+        hostedAccess: 'everyone',
+        env: { OPENAI_API_KEY: 'sk-i', AI_API_KEY: 'sk-stray' },
+      });
+
+      await expect(
+        resolver.resolveForUser(AiTask.EVENT_GENERATION, 1),
+      ).resolves.toMatchObject({
+        provider: 'openai',
+        config: { id: 'openai/gpt-5.6-luna', apiKey: 'sk-i' },
+      });
     });
   });
 

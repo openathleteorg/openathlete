@@ -111,6 +111,8 @@ interface P {
   onChange: (value: AnswerInput) => void;
   error?: AnswerError;
   disabled?: boolean;
+  /** Alone on the screen of a phone */
+  large?: boolean;
 }
 
 /** One question, as the athlete answers it */
@@ -120,6 +122,7 @@ export function QuestionField({
   onChange,
   error,
   disabled,
+  large,
 }: P) {
   const id = useId();
   const set = (change: Partial<AnswerInput>) =>
@@ -127,13 +130,15 @@ export function QuestionField({
 
   return (
     <fieldset
-      className="space-y-3"
+      className={cn('space-y-3', large && 'min-h-48 pt-2')}
       aria-invalid={Boolean(error)}
       aria-describedby={question.help ? `${id}-help` : undefined}
       disabled={disabled}
       data-question={question.questionId}
     >
-      <legend className="text-sm font-medium">
+      <legend
+        className={cn('text-sm font-medium', large && 'text-xl text-balance')}
+      >
         {question.label}
         {question.required && (
           <span className="text-muted-foreground" aria-hidden>

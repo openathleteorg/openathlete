@@ -13,6 +13,8 @@ test('weekly calendar keeps all seven days and navigation reachable on mobile', 
   await signIn(page, await createAthlete(request));
   await page.goto('/dashboard/calendar?view=week');
   const week = page.locator('[data-calendar-week]');
+  // The days of a week still loading are replaced once it is there
+  await expect(week).toHaveAttribute('aria-busy', 'false');
   await expect(week.locator('[data-calendar-day]')).toHaveCount(7);
   await week.locator('[data-calendar-day]').last().scrollIntoViewIfNeeded();
   await expect(week.locator('[data-calendar-day]').last()).toBeVisible();

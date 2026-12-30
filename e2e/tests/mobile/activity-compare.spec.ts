@@ -27,7 +27,8 @@ test('two activities are compared on a phone', async ({ page, request }) => {
   const problems = trackPageProblems(page);
 
   await page.goto(`/dashboard/activity/${a}`);
-  await page.locator('[data-activity-compare]').click();
+  await page.getByRole('button', { name: 'Page actions' }).click();
+  await page.getByRole('menuitem', { name: 'Compare' }).click();
   await page.locator(`[data-compare-candidate="${b}"]`).click();
 
   await expect(page).toHaveURL(`/dashboard/activity/${a}/compare/${b}`);

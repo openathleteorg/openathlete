@@ -173,10 +173,10 @@ export function QuestionnaireLibraryView() {
         {questionnaires?.map((questionnaire) => (
           <li
             key={questionnaire.questionnaireId}
-            className="flex flex-wrap items-center gap-3 rounded-lg border p-4"
+            className="flex flex-wrap items-center gap-3 rounded-(--card-radius) border bg-card p-4"
             data-questionnaire={questionnaire.questionnaireId}
           >
-            <div className="min-w-0 flex-1 space-y-1">
+            <div className="min-w-0 flex-1 space-y-1 max-sm:basis-full">
               <p className="truncate font-medium">{questionnaire.title}</p>
               <p className="text-xs text-muted-foreground">
                 {[
@@ -198,8 +198,13 @@ export function QuestionnaireLibraryView() {
                   .join(' · ')}
               </p>
             </div>
-            <div className="flex items-center gap-1">
-              <Button asChild variant="outline" size="sm">
+            <div className="flex items-center gap-1 max-sm:w-full">
+              <Button
+                asChild
+                variant="outline"
+                size="sm"
+                className="max-sm:flex-1"
+              >
                 <Link
                   to={questionnaireAnswersPath(questionnaire.questionnaireId)}
                 >

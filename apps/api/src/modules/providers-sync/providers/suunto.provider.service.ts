@@ -22,6 +22,7 @@ import {
 import { ActivityStream, ApiEnvSchemaType } from '@openathlete/shared';
 
 import { streamUpdate } from 'src/modules/core/helpers/activity-corrections';
+import { fitRecordingFields } from 'src/modules/core/helpers/fit-recording-fields';
 
 import { ActivityFileParserService } from '../../core/helpers/activity-file-parser.service';
 import { FitFileSegment } from '../../core/helpers/activity-parser.interface';
@@ -880,11 +881,14 @@ export class SuuntoProviderService
           eventActivityId: activity.eventActivityId,
         },
         // A corrected activity keeps its corrections over the new recording
-        data: await streamUpdate(
-          this.prisma,
-          activity.eventActivityId,
-          compressedStream,
-        ),
+        data: {
+          ...(await streamUpdate(
+            this.prisma,
+            activity.eventActivityId,
+            compressedStream,
+          )),
+          ...fitRecordingFields(parseResult, activity.deviceName),
+        },
       });
 
       // Sync segments from FIT file if available
@@ -931,6 +935,7 @@ export class SuuntoProviderService
         stream,
         segment.startTimeSeconds,
         segment.endTimeSeconds,
+        segment.totals,
       );
 
       segmentsData.push({

@@ -36,14 +36,16 @@ function setup(account: object | null = activeStrava) {
   };
   const strava = { queueFullImport: jest.fn() };
   const garmin = { queueFullImport: jest.fn() };
+  const concept2 = { queueFullImport: jest.fn() };
   const processor = new ProviderFullImportProcessor(
     prisma as never,
     strava as never,
     garmin as never,
     { queueFullImport: jest.fn() } as never,
     { queueFullImport: jest.fn() } as never,
+    concept2 as never,
   );
-  return { prisma, strava, garmin, processor };
+  return { prisma, strava, garmin, concept2, processor };
 }
 
 function job(attemptsMade = 0) {
@@ -84,6 +86,22 @@ describe('ProviderFullImportProcessor', () => {
     expect(prisma.providerAccount.update).toHaveBeenCalledWith({
       where: { providerAccountId: 7 },
       data: { fullImportCompletedAt: expect.any(Date) },
+    });
+  });
+
+  it('passes the requested time window to Concept2', async () => {
+    const account = { ...activeStrava, provider: ConnectorProvider.CONCEPT2 };
+    const { concept2, processor } = setup(account);
+    concept2.queueFullImport.mockResolvedValue({
+      queuedActivities: 1,
+      partial: true,
+    });
+    await processor.process({
+      ...job(),
+      data: { providerAccountId: 7, since: '2026-11-24T12:00:00.000Z' },
+    } as unknown as Job<ProviderFullImportJobData>);
+    expect(concept2.queueFullImport).toHaveBeenCalledWith(account, {
+      since: new Date('2026-11-24T12:00:00.000Z'),
     });
   });
 

@@ -1,7 +1,9 @@
+import { useIsMobile } from '@/hooks/use-mobile';
 import { XIcon } from 'lucide-react';
 import { useEffect } from 'react';
 
 import { Button } from '../ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
 
 type Props = {
   open: boolean;
@@ -11,7 +13,9 @@ type Props = {
 };
 
 export function CustomModal({ open, onClose, title, children }: Props) {
+  const isMobile = useIsMobile();
   useEffect(() => {
+    if (isMobile) return;
     if (open) {
       document.body.style.overflow = 'hidden';
     } else {
@@ -20,7 +24,28 @@ export function CustomModal({ open, onClose, title, children }: Props) {
     return () => {
       document.body.style.overflow = '';
     };
-  }, [open]);
+  }, [open, isMobile]);
+
+  // Nothing is dragged on a phone: the sheet of the other dialogs does
+  if (isMobile)
+    return (
+      <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+        <DialogContent
+          mobileFullscreen
+          aria-describedby={undefined}
+          // Not the search field, which would raise the keyboard
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            (event.currentTarget as HTMLElement).focus();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{title}</DialogTitle>
+          </DialogHeader>
+          {children}
+        </DialogContent>
+      </Dialog>
+    );
 
   if (!open) return null;
 

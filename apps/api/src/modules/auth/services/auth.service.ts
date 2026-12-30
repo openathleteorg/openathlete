@@ -43,6 +43,18 @@ function deriveNames(params: { name?: string; email: string }): {
   return { firstName: emailLocalPart, lastName: '' };
 }
 
+/**
+ * Whether a session token predates the last password reset: whoever holds
+ * it signs in again. Token times are in whole seconds.
+ */
+export function isRevokedByPasswordReset(
+  issuedAt: number | undefined,
+  passwordChangedAt: Date | null,
+): boolean {
+  if (!passwordChangedAt) return false;
+  return (issuedAt ?? 0) < Math.floor(passwordChangedAt.getTime() / 1000);
+}
+
 /** Who a sign-in provider says the user is */
 export type ProviderIdentity = {
   email: string;
@@ -128,9 +140,11 @@ export class AuthService {
       select: {
         userId: true,
         email: true,
+        passwordChangedAt: true,
       },
     });
-    if (!user) throw new UnauthorizedException();
+    if (!user || isRevokedByPasswordReset(payload.iat, user.passwordChangedAt))
+      throw new UnauthorizedException();
 
     return {
       accessToken: this.createToken(user.userId, user.email, false),
@@ -221,13 +235,14 @@ export class AuthService {
       throw new UnauthorizedException();
     }
     try {
-      const user = await this.prisma.user.findUnique({
+      const found = await this.prisma.user.findUnique({
         where: {
           email: payload.email,
         },
         select: {
           userId: true,
           email: true,
+          passwordChangedAt: true,
           athlete: {
             select: {
               athleteId: true,
@@ -242,11 +257,16 @@ export class AuthService {
         },
       });
 
-      // A token outliving its account (deleted, email changed): the client
-      // signs in again, nothing is broken
-      if (!user || user.userId !== payload.userId) {
+      // A token outliving its account (deleted, email changed) or its
+      // password: the client signs in again, nothing is broken
+      if (
+        !found ||
+        found.userId !== payload.userId ||
+        isRevokedByPasswordReset(payload.iat, found.passwordChangedAt)
+      ) {
         throw new UnauthorizedException();
       }
+      const { passwordChangedAt: _, ...user } = found;
 
       return {
         ...user,

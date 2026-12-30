@@ -1,75 +1,78 @@
 import * as THREE from 'three';
 
 import {
-  BONE,
-  BONES,
   type GripName,
   type HandMemory,
   type HandMove,
-  type Life,
   type Pose,
-  type Proportions,
   STANCES,
   type Seat,
   type Stance,
-  blendSeat,
-  footPitch,
-  frame,
+  between,
+  glide,
   proportions,
   seat,
   solve,
   standing,
 } from './anatomy';
-import { meshBody } from './body';
 import {
   type Budgeted,
-  CARDS,
   type Detail,
   EYE_SEGMENTS,
   FINENESS,
   budgetOf,
   reduce,
 } from './detail';
-import {
-  BAR_RADIUS,
-  FOREARM,
-  HOOD_RADIUS,
-  meshHand,
-  meshShoe,
-  mirrorZ,
-  shoeSoleTop,
-} from './extremities';
-import { facialHairCards } from './facial-hair';
+import { meshShoe, mirrorZ, shoeSoleTop } from './extremities';
 import { glassesGeometry, helmetGeometry } from './gear';
-import { cardGeometry, hairCardMaterial, thinCards } from './hair';
-import { hairCards } from './hair-styles';
-import { eyeGeometry, eyes, meshHead, sculptHead } from './head';
+import { cranium, eyeGeometry, eyes } from './head';
 import {
-  bodyLengths,
-  bodyMaterial,
   eyeMaterial,
-  headMaterial,
   helmetMaterial,
   lensMaterial,
-  regionMaterial,
   shoeMaterial,
 } from './materials';
 import { modelCache } from './model-cache';
+import { type Stroke, footOf, strokeLife } from './motion';
+import {
+  type Bind,
+  type HairModel,
+  bodyGeometry,
+  bodyMeta,
+  fringeGeometry,
+  hairGeometry,
+  hairModels,
+  hairReady,
+  hasHair,
+  headDistance,
+  headGeometry,
+  headMeta,
+  sexOf,
+  skullCentre,
+} from './people';
+import {
+  bodyMaterial,
+  fringeMaterial,
+  hairMaterial,
+  headMaterial,
+} from './people-materials';
+import { Rig } from './rig';
 import type { BikeFit, Posture, RiderModel, RiderSpec } from './spec';
 
 /**
- * The rider: a cartoon cyclist sculpted from signed distance fields and
- * skinned to a skeleton, every piece of kit a choice of the spec.
+ * The rider: a body in its kit and a head, modelled and baked ahead of
+ * time (see people.ts), moved by a skeleton; the helmet, the glasses and
+ * the shoes are built here, fitted to that head and those feet, and kept
+ * (see model-cache.ts). Colours never rebuild anything: they are the
+ * materials' uniforms.
  *
- * Meshes are expensive (a few hundred milliseconds for a body) and cached
- * by what shapes them: the body by height and build, the head by its face,
- * the hair by its style and the helmet over it. Colours never rebuild
- * anything: they are the materials' uniforms. So the garage can rebuild a
- * rider on every click and only pay for what changed shape.
+ * `preparePeople` (part of `prepareDetail`) must have been awaited. The
+ * hair alone may come later: each style is a file of its own, read when
+ * first worn (see RiderModel.ready).
  */
 
-/** The fit the body is sculpted on: a size M road bike's */
-const SCULPT_FIT: BikeFit = {
+/** A size M road bike's fit: how a rider sits until mounted on theirs */
+const FIRST_FIT: BikeFit = {
   saddle: new THREE.Vector3(-0.12, 0.98, 0),
   hoods: [
     new THREE.Vector3(0.44, 0.92, 0.2),
@@ -84,15 +87,6 @@ const SCULPT_FIT: BikeFit = {
   pedalOffset: 0.075,
   wheelRadius: 0.35,
 };
-
-interface Skeletal {
-  body: Proportions;
-  rest: Pose;
-  /** Each bone's rest frame, inverted: posed frame × this = the bone's turn */
-  restFrames: THREE.Quaternion[];
-  /** The body's source mesh, sculpted when first asked for */
-  source: () => THREE.BufferGeometry;
-}
 
 const cache = new Map<string, unknown>();
 function cached<T>(key: string, make: () => T): T {
@@ -113,63 +107,68 @@ const keptOrNone = (key: string, build: () => THREE.BufferGeometry | null) => {
   return g.getAttribute('position') ? g : null;
 };
 
-/** Height and build to a millimetre and a hundredth: nearly equal riders share meshes */
-const bodyKey = (spec: RiderSpec) =>
-  `${spec.height.toFixed(3)}|${spec.build.toFixed(2)}`;
+/**
+ * The gear is built round a head of its own, a tenth larger, its origin
+ * at the top of the neck: how it is brought onto a modelled one
+ */
+const GEAR = 0.9;
+/** The helmet's own size on each, so its liner clears the skull */
+const HELMET = { m: 0.945, f: 0.93 };
 
-function skeletal(spec: RiderSpec): Skeletal {
-  return cached(`body|${bodyKey(spec)}`, () => {
-    const body = proportions(spec.height, spec.build);
-    const place = seat(body, SCULPT_FIT);
-    // Both feet at the same point of the stroke: a symmetrical sculpture
-    const rest = solve(body, SCULPT_FIT, place, 0, undefined, [0.2, 0.2]);
-    const restFrames = rest.map((b) => frame(b.dir, b.side).invert());
-    let source: THREE.BufferGeometry | null = null;
-    return {
-      body,
-      rest,
-      restFrames,
-      source: () => (source ??= meshBody(body, rest)),
-    };
-  });
+/** Sitting down, how long the saddle takes the weight, s */
+const SETTLE_S = 0.35;
+
+/** On the way from a posture to another: when what moves does, s */
+interface Change {
+  seats: [Seat, Seat];
+  stances: [Stance, Stance];
+  hands: [number, number];
+  hips: [number, number];
+  total: number;
+  clock: number;
 }
 
-/** A part sculpted in a bone's own frame, turned into the bone's rest frame */
-function inRest(geometry: THREE.BufferGeometry, rest: Pose, bone: number) {
-  const g = geometry.clone();
-  g.applyQuaternion(frame(rest[bone].dir, rest[bone].side));
-  return g;
+/**
+ * As riders do it: the hands first, then up; back down in the saddle, then
+ * the hands. The back follows both (see anatomy's `between`)
+ */
+function changeOf(a: Stance, b: Stance, seats: [Seat, Seat]): Change {
+  const grips = a.grip !== b.grip;
+  const up = b.stand > a.stand;
+  const down = b.stand < a.stand;
+  const hands: [number, number] = grips && down ? [0.75, 1.65] : [0.05, 0.95];
+  const hips: [number, number] = grips && up ? [0.7, 1.8] : [0.1, 1.2];
+  return {
+    seats,
+    stances: [a, b],
+    hands,
+    hips,
+    total: Math.max(grips ? hands[1] : 0, hips[1] + (down ? SETTLE_S : 0)),
+    clock: 0,
+  };
 }
 
 export function buildRider(
   spec: RiderSpec,
   detail: Detail = 'high',
 ): RiderModel {
-  const { body, rest, restFrames, source } = skeletal(spec);
+  const { face } = spec;
+  const sex = sexOf(face);
+  const meta = bodyMeta(sex);
+  const body = proportions(spec.height, sex);
+  // The gear and the shoes are built at the reference height: the bones
+  // carry the scale
+  const reference = proportions(1.78, sex);
+  const { s } = body;
   // Each part built at full detail (its source), then reduced to its budget
   // for this detail (see detail.ts)
   const budget = (part: Budgeted, g: THREE.BufferGeometry) =>
     reduce(g, budgetOf(part, detail));
-  const geometry = kept(`body|${bodyKey(spec)}|${detail}`, () =>
-    budget('body', source()),
-  );
-  const { s } = body;
-  const k = body.head / 0.265;
   const object = new THREE.Group();
   object.name = 'rider';
-
-  // The skeleton: flat, each bone at its joint
-  const bones = BONES.map((name, i) => {
-    const bone = new THREE.Bone();
-    bone.name = name;
-    bone.position.copy(rest[i].at);
-    object.add(bone);
-    return bone;
-  });
-  const inverses = rest.map((b) =>
-    new THREE.Matrix4().makeTranslation(-b.at.x, -b.at.y, -b.at.z),
-  );
-  const skeleton = new THREE.Skeleton(bones, inverses);
+  // Heads vary less than heights do
+  const rig = new Rig(meta, headMeta(face), s, Math.pow(s, 0.7));
+  object.add(...rig.bones);
 
   const materials: THREE.Material[] = [];
   const own = <M extends THREE.Material>(m: M) => {
@@ -178,146 +177,135 @@ export function buildRider(
   };
   // Parts are named, so the garage can show the head or a piece of gear
   // on its own
-  const attach = (bone: number, mesh: THREE.Mesh, name = '') => {
+  const wear = <M extends THREE.Object3D>(
+    to: THREE.Object3D,
+    mesh: M,
+    name = '',
+  ) => {
     mesh.name = name;
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    bones[bone].add(mesh);
+    mesh.traverse((child) => {
+      child.castShadow = true;
+      child.receiveShadow = true;
+    });
+    to.add(mesh);
     return mesh;
   };
 
-  // The head, its neck reaching down into the torso
-  const neckTop = rest[BONE.head].at;
-  const shoulders = rest[BONE.upperL].at
-    .clone()
-    .add(rest[BONE.upperR].at)
-    .multiplyScalar(0.5);
-  const neckBase = shoulders
-    .clone()
-    .addScaledVector(rest[BONE.pelvis].dir, -0.07 * s)
-    .sub(neckTop);
-  const skin = new THREE.SkinnedMesh(
-    geometry,
-    own(
-      bodyMaterial(
-        spec,
-        bodyLengths(spec, body, [
-          neckTop.clone().add(neckBase),
-          neckTop.clone(),
-          0.05 * k * body.girth,
-        ]),
-      ),
-    ),
+  // The body and the head, skinned to the same bones
+  const gloved = spec.gloves !== null;
+  const look = bodyMaterial(spec);
+  own(look.material);
+  const shapes = {
+    body: (bind: Bind) => bodyGeometry(sex, gloved, detail, bind),
+    head: (bind: Bind) => headGeometry(face, detail, bind),
+  };
+  const skinned = (
+    geometry: THREE.BufferGeometry,
+    material: THREE.Material,
+    name = '',
+  ) => {
+    const mesh = new THREE.SkinnedMesh(geometry, material);
+    mesh.bind(rig.skeleton, new THREE.Matrix4());
+    // One rider, always in view where it matters: no bounds to keep up to
+    // date
+    mesh.frustumCulled = false;
+    return wear(object, mesh, name);
+  };
+  const skin = skinned(shapes.body('bind'), look.material);
+  const headSkin = skinned(
+    shapes.head('bind'),
+    own(headMaterial(spec)),
+    'head',
   );
-  skin.bind(skeleton, new THREE.Matrix4());
-  skin.castShadow = true;
-  skin.receiveShadow = true;
-  // One rider, always in view where it matters: no bounds to keep up to date
-  skin.frustumCulled = false;
-  object.add(skin);
 
-  const head = kept(`head|${bodyKey(spec)}|${spec.face}|${detail}`, () =>
-    budget(
-      'head',
-      meshHead(spec.face, k, [neckBase.x, neckBase.y, neckBase.z], body.girth),
-    ),
-  );
-  // Skinned: the head turns and nods on its own bone, but the neck's foot
-  // stays with the chest, so it never stands out of the collar when the
-  // head and the chest move apart
-  if (!head.getAttribute('skinIndex')) {
-    const position = head.getAttribute('position');
-    const indices = new Uint16Array(position.count * 4);
-    const weights = new Float32Array(position.count * 4);
-    const l2 = neckBase.lengthSq();
-    for (let v = 0; v < position.count; v += 1) {
-      const t =
-        (position.getX(v) * neckBase.x +
-          position.getY(v) * neckBase.y +
-          position.getZ(v) * neckBase.z) /
-        l2;
-      const toChest = THREE.MathUtils.smoothstep(t, 0.25, 0.85);
-      indices.set([BONE.head, BONE.chest, 0, 0], v * 4);
-      weights.set([1 - toChest, toChest, 0, 0], v * 4);
-    }
-    head.setAttribute('skinIndex', new THREE.BufferAttribute(indices, 4));
-    head.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4));
-  }
-  const headSkin = new THREE.SkinnedMesh(head, own(headMaterial(spec, k)));
-  // The head's own frame is the head bone's at rest: bound there
-  headSkin.bind(
-    skeleton,
-    new THREE.Matrix4().makeTranslation(neckTop.x, neckTop.y, neckTop.z),
-  );
-  headSkin.frustumCulled = false;
-  attach(BONE.head, headSkin, 'head');
-  const eye = eyes(spec.face, k);
-  const eyeShape = cached(`eye|${eye.radius.toFixed(5)}|${detail}`, () =>
-    eyeGeometry(eye.radius, EYE_SEGMENTS[detail]),
+  const { eyes: eyeballs } = headMeta(face);
+  const eyeShape = cached(`eye|${face}|${detail}`, () =>
+    eyeGeometry(eyeballs[0][3], EYE_SEGMENTS[detail]),
   );
   const eyeLook = own(eyeMaterial(spec.eyes));
-  for (const c of eye.centres) {
-    const mesh = attach(BONE.head, new THREE.Mesh(eyeShape, eyeLook), 'eye');
-    mesh.position.copy(c);
+  for (const [x, y, z] of eyeballs) {
+    const mesh = wear(rig.skull, new THREE.Mesh(eyeShape, eyeLook), 'eye');
+    mesh.position.set(x, y, z);
     // Looking a touch inwards and up: down the road, not at infinity
-    mesh.rotation.set(0, Math.sign(c.z) * 0.06, 0.04);
+    mesh.rotation.set(0, Math.sign(z) * 0.06, 0.04);
   }
-
-  // Hair and facial hair, as cards (see hair-styles.ts, facial-hair.ts)
-  const hair = keptOrNone(
-    `hair-cards|${spec.hair.style}|${spec.helmet.style}|${k.toFixed(3)}|${detail}`,
-    () => {
-      const cards = thinCards(
-        hairCards(spec.hair.style, spec.helmet.style),
-        CARDS[detail],
-      );
-      return cards.length ? cardGeometry(cards, k) : null;
-    },
+  const fringe = wear(
+    rig.skull,
+    new THREE.Mesh(
+      fringeGeometry(face, detail),
+      own(fringeMaterial(spec.hair.colour)),
+    ),
+    'fringe',
   );
-  if (hair) {
-    const mesh = attach(
-      BONE.head,
-      new THREE.Mesh(hair, own(hairCardMaterial(spec.hair.colour))),
-      'hair',
-    );
-    // Its cards' shadows would be solid strips: the scalp's paint and
-    // the cards' own shading darken it enough
-    mesh.castShadow = false;
-  }
-  // Moustache and beard, as cards (see facial-hair.ts)
-  const beard = keptOrNone(
-    `beard-cards|${spec.facialHair}|${spec.face}|${k.toFixed(3)}|${detail}`,
-    () => {
-      const cards = thinCards(
-        facialHairCards(spec.facialHair, spec.face),
-        CARDS[detail],
-      );
-      return cards.length ? cardGeometry(cards, k, 9) : null;
-    },
-  );
-  if (beard) {
-    const mesh = attach(
-      BONE.head,
-      new THREE.Mesh(beard, own(hairCardMaterial(spec.hair.colour))),
-      'beard',
-    );
-    mesh.castShadow = false;
-  }
+  fringe.castShadow = false;
 
-  // The face the straps and the glasses are fitted to, sculpted only when
-  // one of them has to be made
-  let headField: ReturnType<typeof sculptHead> | null = null;
-  const fitTo = (x: number, y: number, z: number) =>
-    (headField ??= sculptHead(
-      spec.face,
-      k,
-      [neckBase.x, neckBase.y, neckBase.z],
-      body.girth,
-    )).distance(x, y, z);
+  // The hair and the beard, as soon as their files are there: without them
+  // a rider still rides, the scalp and the stubble are painted under them
+  let bind: Bind = 'bind';
+  let gone = false;
+  const helmeted = spec.helmet.style !== 'none';
+  const hair: { model: HairModel; mesh: THREE.Mesh }[] = [];
+  const hairOf = (model: HairModel) =>
+    hairGeometry(model, face, detail, bind, helmeted);
+  const ready = Promise.all(
+    hairModels(spec).map(async (model) => {
+      const add = () => {
+        if (gone) return;
+        const mesh = wear(
+          rig.skull,
+          new THREE.Mesh(
+            hairOf(model),
+            own(hairMaterial(spec.hair.colour, model)),
+          ),
+          'hair',
+        );
+        hair.push({ model, mesh });
+      };
+      if (hasHair(model, face)) add();
+      else await hairReady(model, face).then(add, () => undefined);
+    }),
+  ).then(() => undefined);
+
+  // The gear, brought from the head it is built round onto this one: the
+  // helmet by the skull, the glasses by the eyes
+  const onto = (from: THREE.Vector3, to: THREE.Vector3, size: number) => {
+    const group = wear(rig.skull, new THREE.Group());
+    group.scale.setScalar(size);
+    group.position.copy(to).addScaledVector(from, -size);
+    let distance: ReturnType<typeof headDistance> | null = null;
+    const { x: ox, y: oy, z: oz } = group.position;
+    const fit = (x: number, y: number, z: number) =>
+      (distance ??= cached(`fit|${face}`, () => headDistance(face)))(
+        x * size + ox,
+        y * size + oy,
+        z * size + oz,
+      ) / size;
+    return { group, fit };
+  };
+  const forHelmet = onto(
+    new THREE.Vector3(...cranium(1).c),
+    // (A little back: the skull is long behind; and never so low on a short
+    // forehead that the glasses meet the rim)
+    cached(`skull|${face}`, () => {
+      const at = skullCentre(face).add(new THREE.Vector3(-0.005, 0.002, 0));
+      return at.setY(Math.max(at.y, eyeballs[0][1] + 0.0305));
+    }),
+    HELMET[sexOf(face)],
+  );
+  const forGlasses = onto(
+    eyes(face, 1).centres[0].setZ(0),
+    new THREE.Vector3(eyeballs[0][0], eyeballs[0][1], 0),
+    GEAR,
+  );
   const helmet = keptOrNone(
-    `helmet|${spec.helmet.style}|${spec.face}|${bodyKey(spec)}|${detail}`,
+    `helmet|${spec.helmet.style}|${face}|${detail}`,
     () => {
-      const g = helmetGeometry(spec.helmet.style, k, fitTo, FINENESS[detail]);
+      const g = helmetGeometry(
+        spec.helmet.style,
+        1,
+        forHelmet.fit,
+        FINENESS[detail],
+      );
       return g && budget('helmet', g);
     },
   );
@@ -328,8 +316,8 @@ export function buildRider(
       0x1c1d22,
       0x16171c,
     ];
-    attach(
-      BONE.head,
+    wear(
+      forHelmet.group,
       new THREE.Mesh(
         helmet,
         own(
@@ -345,7 +333,7 @@ export function buildRider(
               : { roughness: 0.28, clearcoat: 0.9, clearcoatRoughness: 0.08 },
             {
               colour: spec.helmet.accent,
-              width: (spec.helmet.style === 'classic' ? 0.012 : 0.006) * k,
+              width: spec.helmet.style === 'classic' ? 0.012 : 0.006,
             },
           ),
         ),
@@ -355,16 +343,16 @@ export function buildRider(
   }
 
   // The frame and the lens are cut together, and kept one by one
-  const glassesKey = `${spec.glasses.style}|${spec.face}|${bodyKey(spec)}|${detail}`;
+  const glassesKey = `${spec.glasses.style}|${face}|${detail}`;
   let cut: ReturnType<typeof glassesGeometry> | undefined;
   const cutGlasses = () =>
     cut !== undefined
       ? cut
       : (cut = glassesGeometry(
           spec.glasses.style,
-          spec.face,
-          k,
-          fitTo,
+          face,
+          1,
+          forGlasses.fit,
           FINENESS[detail],
         ));
   const glassesFrame = keptOrNone(`glasses|${glassesKey}`, () => {
@@ -380,8 +368,8 @@ export function buildRider(
       ? { frame: glassesFrame, lens: glassesLens }
       : null;
   if (glasses) {
-    attach(
-      BONE.head,
+    wear(
+      forGlasses.group,
       new THREE.Mesh(
         glasses.frame,
         own(
@@ -399,261 +387,224 @@ export function buildRider(
       ),
       'glasses',
     );
-    attach(
-      BONE.head,
+    wear(
+      forGlasses.group,
       new THREE.Mesh(glasses.lens, own(lensMaterial(spec.glasses.lens))),
       'glasses',
     );
   }
 
-  // Hands, one shape for each way of holding the bar: round the hoods, or
-  // round the bar itself (tops and drops); shoes on the pedals
-  const gloved = spec.gloves !== null;
-  const handShapes = (['hoods', 'bar'] as const).map((kind) => {
-    const radius = kind === 'hoods' ? HOOD_RADIUS : BAR_RADIUS;
-    const left = kept(`hand|${kind}|${s.toFixed(3)}|${gloved}|${detail}`, () =>
-      budget('hand', meshHand(s, gloved, radius)),
-    );
-    const right = cached(
-      `handR|${kind}|${s.toFixed(3)}|${gloved}|${detail}`,
-      () => mirrorZ(left),
-    );
-    return { kind, left, right };
-  });
-  // Nails: the skin, paler and pinker
-  const nailOf = (hex: number) =>
-    new THREE.Color()
-      .setHex(hex, THREE.SRGBColorSpace)
-      .lerp(new THREE.Color(1, 0.86, 0.84), 0.45)
-      .getHex(THREE.SRGBColorSpace);
-  // Glove, bare fingers, the palm's darker leather, the wrist strap, nails
-  const shade = (hex: number, by: number) =>
-    new THREE.Color()
-      .setHex(hex, THREE.SRGBColorSpace)
-      .multiplyScalar(by)
-      .getHex(THREE.SRGBColorSpace);
-  const gloveColours = spec.gloves
-    ? [
-        spec.gloves.colour,
-        spec.skin,
-        shade(spec.gloves.colour, 0.55),
-        shade(spec.gloves.colour, 0.75),
-        nailOf(spec.skin),
-      ]
-    : [
-        spec.skin,
-        spec.skin,
-        shade(spec.skin, 0.94),
-        spec.skin,
-        nailOf(spec.skin),
-      ];
-  const handLook = own(
-    regionMaterial(
-      gloveColours,
-      // Lycra and synthetic leather: matte, a soft sheen at grazing angles
-      {
-        roughness: 0.82,
-        sheen: 0.35,
-        sheenRoughness: 0.8,
-        sheenColor: new THREE.Color(0.55, 0.55, 0.55),
-      },
-      'hand',
-    ),
+  // The shoes, in the foot's own frame: level, the toes ahead
+  const shoe = kept(`shoe|${sex}|${detail}`, () =>
+    budget('shoe', meshShoe(1, reference.ankleToSpindle)),
   );
-  // Each hand's shapes, the one for what it holds shown. Skinned: the
-  // glove's cuff goes with the forearm, the rest with the hand, so the
-  // wrist bends between them instead of the cuff standing off the arm
-  const forearm = new THREE.Vector3(...FOREARM).normalize();
-  const skinnedHand = (
-    raw: THREE.BufferGeometry,
-    side: 1 | -1,
-    hand: number,
-    fore: number,
-  ) => {
-    const g = inRest(raw, rest, hand);
-    const position = raw.getAttribute('position');
-    const indices = new Uint16Array(position.count * 4);
-    const weights = new Float32Array(position.count * 4);
-    for (let v = 0; v < position.count; v += 1) {
-      // How far up the forearm, from the wrist joint (the origin)
-      const t =
-        (position.getX(v) * forearm.x +
-          position.getY(v) * forearm.y +
-          position.getZ(v) * forearm.z * side) /
-        s;
-      const toFore = THREE.MathUtils.smoothstep(t, -0.004, 0.022);
-      indices.set([hand, fore, 0, 0], v * 4);
-      weights.set([1 - toFore, toFore, 0, 0], v * 4);
-    }
-    g.setAttribute('skinIndex', new THREE.BufferAttribute(indices, 4));
-    g.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4));
-    const mesh = new THREE.SkinnedMesh(g, handLook);
-    const at = rest[hand].at;
-    mesh.bind(skeleton, new THREE.Matrix4().makeTranslation(at.x, at.y, at.z));
-    mesh.frustumCulled = false;
-    return attach(hand, mesh);
-  };
-  const handMeshes = handShapes.map(({ kind, left, right }) => ({
-    kind,
-    meshes: [
-      skinnedHand(left, 1, BONE.handL, BONE.foreL),
-      skinnedHand(right, -1, BONE.handR, BONE.foreR),
-    ],
-  }));
-  const showHand = (i: 0 | 1, grip: GripName) => {
-    const kind = grip === 'hoods' ? 'hoods' : 'bar';
-    for (const h of handMeshes) h.meshes[i].visible = h.kind === kind;
-  };
-
-  const shoe = kept(`shoe|${s.toFixed(3)}|${detail}`, () =>
-    budget('shoe', meshShoe(s, body.ankleToSpindle)),
-  );
-  const shoeRight = cached(`shoeR|${s.toFixed(3)}|${detail}`, () =>
-    mirrorZ(shoe),
-  );
+  const shoeRight = cached(`shoeR|${sex}|${detail}`, () => mirrorZ(shoe));
   const shoeLook = own(
-    shoeMaterial(spec, shoeSoleTop(body.ankleToSpindle, s), s),
+    shoeMaterial(spec, shoeSoleTop(reference.ankleToSpindle, 1), 1),
   );
-  // Kept in their own frame (the shader paints from it), turned to the rest's
-  for (const [bone, g] of [
-    [BONE.footL, shoe],
-    [BONE.footR, shoeRight],
-  ] as const) {
-    const mesh = attach(bone, new THREE.Mesh(g, shoeLook));
-    mesh.quaternion.copy(frame(rest[bone].dir, rest[bone].side));
-  }
+  const shoes = (
+    [
+      ['footL', shoe],
+      ['footR', shoeRight],
+    ] as const
+  ).map(([bone, g]) => wear(rig.bone(bone), new THREE.Mesh(g, shoeLook)));
+
+  // On the bike and on foot the meshes are bound from two places of their
+  // own (see people.ts)
+  const takePose = (next: Bind) => {
+    rig.use(next);
+    for (const [i, side] of (['L', 'R'] as const).entries())
+      shoes[i].quaternion.copy(rig.level(`foot${side}`));
+    if (next === bind) return;
+    bind = next;
+    skin.geometry = shapes.body(bind);
+    headSkin.geometry = shapes.head(bind);
+    for (const { model, mesh } of hair) mesh.geometry = hairOf(model);
+  };
+  takePose('bind');
 
   // Posing. A posture changes the seat (where the hips, shoulders and hands
-  // are) and how the body moves; between two, both are blended over a
-  // second, eased in and out
-  let fit = SCULPT_FIT;
+  // are) and how the body moves
+  let fit = FIRST_FIT;
   let posture: Posture = 'hoods';
-  let from: Seat = seat(body, fit);
-  let to: Seat = from;
-  let fromStance: Stance = STANCES.hoods;
-  let toStance: Stance = STANCES.hoods;
-  let progress = 1;
-  let place: Seat = from;
-  let stance: Stance = toStance;
-  let time = 0;
-  const ease = (t: number) => t * t * (3 - 2 * t);
+  let place: Seat = seat(body, fit);
+  let stance: Stance = STANCES.hoods;
+  let change: Change | null = null;
+  /** Asked for during a change: taken once it is done */
+  let next: Posture | null = null;
+  // Each rider somewhere else in their own time: no two breathe together
+  const stroke: Stroke = {
+    crank: 0,
+    effort: 0.3,
+    stand: 0,
+    turning: 0,
+    time: Math.random() * 100,
+    breaths: Math.random(),
+    s,
+  };
   const memory: HandMemory = new Map();
-  const blendStance = (a: Stance, b: Stance, t: number): Stance => ({
-    grip: t < 0.5 ? a.grip : b.grip,
-    reach: a.reach + (b.reach - a.reach) * t,
-    stand: a.stand + (b.stand - a.stand) * t,
-    effort: a.effort + (b.effort - a.effort) * t,
-    nod: a.nod + (b.nod - a.nod) * t,
-  });
-  const turn = new THREE.Quaternion();
-  const apply = (pose: Pose) => {
-    pose.forEach((b, i) => {
-      bones[i].position.copy(b.at);
-      bones[i].quaternion.copy(
-        turn.copy(frame(b.dir, b.side)).multiply(restFrames[i]),
-      );
-    });
+  const apply = (pose: Pose) => rig.apply(pose);
+  /** How far each hand is onto the bar, off the hoods */
+  const holdBar = (moves: [HandMove, HandMove]) => {
+    const bar = (grip: GripName) => (grip === 'hoods' ? 0 : 1);
+    look.onBar.fromArray(
+      moves.map((m) => THREE.MathUtils.lerp(bar(m.from), bar(m.to), m.t)),
+    );
+  };
+  const settle = () => {
+    change = null;
+    stance = STANCES[posture];
+    place = seat(body, fit, stance);
   };
   const model: RiderModel = {
     object,
-    mount(next) {
-      fit = next;
-      from = to = place = seat(body, fit, STANCES[posture]);
-      fromStance = toStance = stance = STANCES[posture];
-      progress = 1;
+    ready,
+    mount(to) {
+      fit = to;
+      settle();
       memory.clear();
-      showHand(0, place.grip);
-      showHand(1, place.grip);
+      takePose('bind');
+      look.bent.value = 1;
+      object.rotation.x = 0;
+      const held: HandMove = { from: place.grip, to: place.grip, t: 1 };
+      holdBar([held, held]);
       apply(
-        solve(body, fit, place, 0, undefined, undefined, {
-          moves: [
-            { from: place.grip, to: place.grip, t: 1 },
-            { from: place.grip, to: place.grip, t: 1 },
-          ],
+        solve(body, fit, place, 0, undefined, {
+          moves: [held, held],
           memory,
         }),
       );
     },
-    setPosture(next, instant = false) {
-      if (next === posture && progress >= 1) return;
-      posture = next;
-      // From wherever it is now, mid-way through a change or not
-      from = place;
-      fromStance = stance;
-      toStance = STANCES[next];
-      to = seat(body, fit, toStance);
-      progress = instant ? 1 : 0;
+    setPosture(to, instant = false) {
       if (instant) {
-        place = to;
-        stance = toStance;
+        posture = to;
+        next = null;
+        settle();
+      } else if (change) next = to;
+      else if (to !== posture) {
+        change = changeOf(STANCES[posture], STANCES[to], [
+          place,
+          seat(body, fit, STANCES[to]),
+        ]);
+        posture = to;
       }
     },
     pedalPitch(crank) {
-      // Out of the saddle the heels come up: the toes point further down
-      const tip = -0.12 * stance.stand;
-      return [footPitch(crank + Math.PI) + tip, footPitch(crank) + tip];
+      const foot = footOf(stroke);
+      return [foot(crank + Math.PI), foot(crank)];
     },
     pose(crank, dtS, effort = 0.3) {
-      time += dtS;
-      if (progress < 1) {
-        progress = Math.min(1, progress + dtS / 1.6);
-        const t = ease(progress);
-        place = blendSeat(from, to, t);
-        stance = blendStance(fromStance, toStance, t);
+      if (dtS > 0) {
+        // Pedalling from about 35 rpm; the legs' stop is felt over a third
+        // of a second
+        const rate = Math.abs(crank - stroke.crank) / dtS;
+        stroke.turning +=
+          (Math.min(1, rate / 3.6) - stroke.turning) *
+          (1 - Math.exp(-dtS / 0.3));
       }
-      // The hands one after the other: the left while the body starts to
-      // move, the right once the left holds again
-      const moves: [HandMove, HandMove] = [0, 1].map((i) => ({
-        from: from.grip,
-        to: to.grip,
-        t: Math.min(1, Math.max(0, (progress - (i ? 0.5 : 0.1)) / 0.38)),
+      stroke.crank = crank;
+      stroke.time += dtS;
+      let moves = [0, 1].map(() => ({
+        from: place.grip,
+        to: place.grip,
+        t: 1,
       })) as [HandMove, HandMove];
-      moves.forEach((m, i) => showHand(i as 0 | 1, m.t < 0.5 ? m.from : m.to));
+      let dip = 0;
+      let sink = 0;
+      if (change) {
+        const { hands, hips, total, seats, stances } = change;
+        const rising = stances[1].stand > stances[0].stand;
+        // A rider gets up on a push: the hips wait for a pedal to come
+        // over the top
+        const over = (crank + Math.PI / 2) % Math.PI;
+        const waits =
+          rising &&
+          change.clock < hips[0] &&
+          change.clock + dtS >= hips[0] &&
+          stroke.turning > 0.6 &&
+          (over < 0.2 || over > 1);
+        if (!waits) change.clock += dtS;
+        const { clock } = change;
+        const at = ([a, b]: [number, number]) =>
+          Math.min(1, Math.max(0, (clock - a) / (b - a)));
+        // The hands one after the other
+        moves = [0, 0.52].map((late) => ({
+          from: seats[0].grip,
+          to: seats[1].grip,
+          t: Math.min(1, Math.max(0, (at(hands) - late) / 0.48)),
+        })) as [HandMove, HandMove];
+        // Up, then forward over the cranks; back over the saddle, then down
+        const u = at(hips);
+        const early = glide(u / 0.8);
+        const late = glide((u - 0.2) / 0.8);
+        const t = glide(u);
+        const held = glide((moves[0].t + moves[1].t) / 2);
+        const [a, b] = stances;
+        const lerp = THREE.MathUtils.lerp;
+        const reach = a.grip === b.grip ? t : held;
+        place = between(
+          body,
+          fit,
+          seats,
+          {
+            x: rising ? late : early,
+            y: rising ? early : late,
+            stand: t,
+            reach: lerp(a.reach, b.reach, reach),
+          },
+          moves,
+        );
+        stance = {
+          grip: b.grip,
+          reach: b.reach,
+          stand: place.stand,
+          effort: lerp(a.effort, b.effort, clock / total),
+          nod: lerp(a.nod, b.nod, reach),
+        };
+        // The weight onto the hands to get up; into the saddle sitting down
+        if (rising) dip = 0.09 * Math.sin(Math.PI * Math.min(1, u / 0.7));
+        else if (a.stand > b.stand && clock > hips[1])
+          sink = Math.sin(Math.PI * Math.min(1, (clock - hips[1]) / SETTLE_S));
+        if (clock >= total) {
+          settle();
+          if (next && next !== posture) {
+            const wanted = next;
+            next = null;
+            model.setPosture(wanted);
+          }
+        }
+      }
+      takePose('bind');
+      holdBar(moves);
       // While a hand is off the bar the body leans onto the other arm
       const off = moves.map((m) =>
-        m.from === m.to ? 0 : Math.sin(Math.PI * m.t),
+        m.from === m.to ? 0 : Math.sin(Math.PI * glide(m.t)),
       );
-      const e = Math.min(1, Math.max(0, Math.max(effort, stance.effort)));
-      const up = stance.stand;
-      const life: Life = {
-        // Rocking with the pushing leg, more as the effort grows, a lot
-        // more out of the saddle, the body swinging over the bike
-        roll: Math.sin(crank) * (0.02 + 0.06 * e * e + 0.12 * up),
-        breath:
-          0.004 *
-          s *
-          (0.6 + e) *
-          Math.sin(time * Math.PI * 2 * (0.3 + 0.35 * e)),
-        // Now and then a glance aside, never when going flat out
-        look:
-          0.22 *
-          (1 - e * 0.8) *
-          Math.sin(time * 0.31) *
-          Math.pow(Math.max(0, Math.sin(time * 0.13)), 3),
-        dig: 0.1 * e,
-        // Twice a turn, with each leg's push: the hips settle (into the
-        // saddle, or down onto the pushing leg standing), shift a little
-        // towards the pushing side, the opposite hand pulls on the bar
-        // and the head nods with it
-        bob: -(0.003 + 0.012 * up) * s * (0.6 + e) * Math.cos(2 * crank),
-        sway: (0.004 + 0.02 * up) * s * (0.5 + e) * Math.sin(crank),
-        pull: (0.005 + 0.01 * up) * s * (0.5 + e) * Math.sin(crank),
-        nod: stance.nod + 0.02 * (0.5 + e) * Math.sin(2 * crank + 0.6),
-        tip: -0.12 * up,
-      };
-      life.roll += 0.07 * (off[1] - off[0]);
-      life.sway = (life.sway ?? 0) + 0.012 * s * (off[1] - off[0]);
-      apply(solve(body, fit, place, crank, life, undefined, { moves, memory }));
+      stroke.effort = Math.min(1, Math.max(0, effort, stance.effort));
+      stroke.stand = stance.stand;
+      stroke.breaths += dtS * (0.3 + 0.4 * stroke.effort);
+      const life = strokeLife(stroke);
+      life.nod += stance.nod - 0.06 * Math.max(...off);
+      life.roll += 0.045 * (off[1] - off[0]);
+      life.sway += 0.012 * s * (off[1] - off[0]);
+      life.dig += dip;
+      life.bob -= 0.008 * s * sink;
+      apply(solve(body, fit, place, crank, life, { moves, memory }));
+      object.rotation.x = life.lean;
     },
     stand(kind) {
+      takePose(kind);
+      look.bent.value = 0;
+      object.rotation.x = 0;
       apply(standing(body, kind));
     },
     dispose() {
       // Geometries are cached for the next rider; only the materials go
+      gone = true;
       for (const m of materials) m.dispose();
-      skeleton.dispose();
+      rig.skeleton.dispose();
     },
   };
-  model.mount(SCULPT_FIT);
+  model.mount(FIRST_FIT);
   return model;
 }

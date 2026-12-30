@@ -481,6 +481,23 @@ export class MetricController {
 
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)
   @ApiBearerAuth()
+  @Get('recently-updated')
+  @ApiOperation({
+    summary: 'Get the most recently updated metric per type',
+    description:
+      'Returns one entry per available metric type, ordered by update time (newest first), including edits to historical entries.',
+  })
+  @ApiQuery({ name: 'athleteId', type: Number, required: false })
+  getRecentlyUpdatedMetrics(
+    @JwtUser() user: AuthUser,
+    @Query('athleteId', new ParseIntPipe({ optional: true }))
+    athleteId?: Athlete['athleteId'],
+  ) {
+    return this.metricService.getRecentlyUpdatedMetrics(user, athleteId);
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
   @Get('history/:type')
   @ApiOperation({
     summary: 'Get metric history for a specific type',

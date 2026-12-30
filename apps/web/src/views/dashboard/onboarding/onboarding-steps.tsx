@@ -1,4 +1,5 @@
 import { FreeAthleteSlots } from '@/components/coach/coach-trial';
+import { SportIcon } from '@/components/sport-icon/sport-icon';
 import { Button } from '@/components/ui/button';
 import { ChoiceChip } from '@/components/ui/choice-chip';
 import { Input } from '@/components/ui/input';
@@ -9,7 +10,17 @@ import { TOOL_LABELS } from '@/utils/coach-tool';
 import { sportTypeLabelMap } from '@/utils/label-map/core/sport-type.label-map';
 import { cn } from '@/utils/shadcn';
 import { motion } from 'framer-motion';
-import { Check, Plus, X } from 'lucide-react';
+import {
+  Check,
+  Flag,
+  PersonStanding,
+  Plus,
+  RotateCcw,
+  TrendingUp,
+  UserRoundCheck,
+  Users,
+  X,
+} from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 
 import {
@@ -84,7 +95,7 @@ export function ChoiceCard({
       aria-pressed={selected}
       onClick={onSelect}
       className={cn(
-        'flex min-h-14 w-full items-center gap-3 rounded-xl sm:min-h-16 border-[1.5px] bg-background px-4 py-3 text-left transition-colors',
+        'flex min-h-14 w-full items-center gap-3 rounded-xl sm:min-h-16 border-[1.5px] bg-background px-4 py-3 text-left transition active:scale-[0.98]',
         'focus-visible:ring-ring/50 outline-none focus-visible:ring-[3px]',
         selected
           ? 'border-primary bg-secondary'
@@ -94,7 +105,7 @@ export function ChoiceCard({
       {badge && (
         <span
           aria-hidden="true"
-          className="bg-secondary text-foreground flex size-10 shrink-0 items-center justify-center rounded-lg text-xs font-semibold"
+          className="bg-secondary text-foreground flex size-10 shrink-0 items-center justify-center rounded-lg [&_svg]:size-5"
         >
           {badge}
         </span>
@@ -119,25 +130,25 @@ export function RoleStep({
 }) {
   const choices: {
     role: OnboardingRole;
-    badge: string;
+    badge: ReactNode;
     title: string;
     description: string;
   }[] = [
     {
       role: 'ATHLETE',
-      badge: 'ATH',
+      badge: <PersonStanding />,
       title: m.onboarding_role_athlete_title(),
       description: m.onboarding_role_athlete_desc(),
     },
     {
       role: 'COACH',
-      badge: 'CO',
+      badge: <Users />,
       title: m.onboarding_role_coach_title(),
       description: m.onboarding_role_coach_desc(),
     },
     {
       role: 'BOTH',
-      badge: 'A+C',
+      badge: <UserRoundCheck />,
       title: m.onboarding_role_both_title(),
       description: m.onboarding_role_both_desc(),
     },
@@ -448,6 +459,7 @@ export function SportsStep({
             <ChoiceChip
               key={sport}
               label={sportTypeLabelMap[sport]}
+              icon={<SportIcon sport={sport} decorative />}
               selected={selected}
               onToggle={() =>
                 onChange(
@@ -466,26 +478,31 @@ export function SportsStep({
 
 const GOALS: {
   goal: TrainingGoal;
+  icon: ReactNode;
   title: () => string;
   description: () => string;
 }[] = [
   {
     goal: 'RACE',
+    icon: <Flag />,
     title: m.onboarding_goal_race_title,
     description: m.onboarding_goal_race_desc,
   },
   {
     goal: 'PROGRESS',
+    icon: <TrendingUp />,
     title: m.onboarding_goal_progress_title,
     description: m.onboarding_goal_progress_desc,
   },
   {
     goal: 'RESTART',
+    icon: <RotateCcw />,
     title: m.onboarding_goal_restart_title,
     description: m.onboarding_goal_restart_desc,
   },
   {
     goal: 'FOLLOW_COACH',
+    icon: <UserRoundCheck />,
     title: m.onboarding_goal_follow_coach_title,
     description: m.onboarding_goal_follow_coach_desc,
   },
@@ -517,6 +534,7 @@ export function GoalStep({
         {GOALS.map((item) => (
           <ChoiceCard
             key={item.goal}
+            badge={item.icon}
             title={item.title()}
             description={item.description()}
             selected={goal === item.goal}

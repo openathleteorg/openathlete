@@ -56,6 +56,8 @@ async function main() {
     accountDeletion: app.get(AccountDeletionService),
     resendContacts: app.get(ResendContactsService),
     appUrl: config.get('APP_URL'),
+    setStripeCustomerEmail: (customerId, email) =>
+      app.get(StripeService).updateClubCustomer(customerId, { email }),
     campaignPreview: (userId) =>
       app.get(SupportCampaignService).preview(userId),
     queueFullImports: (ids) => queueFullImports(config.get('REDIS_URL'), ids),

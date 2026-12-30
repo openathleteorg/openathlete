@@ -204,7 +204,7 @@ async function settle(page: Page) {
 }
 
 const HIDE = `
-  [data-sonner-toaster], .Toastify, [data-tanstack-query-devtools] { display: none !important; }
+  [data-sonner-toaster], .Toastify, [data-tanstack-query-devtools], [data-whats-new-dot] { display: none !important; }
   * { caret-color: transparent !important; }
 `;
 
@@ -247,7 +247,10 @@ const scrollTo = (text: string | RegExp, offset = 24, which: 'first' | 'last' = 
 };
 
 const calendarView = (view: 'Month' | 'Week' | 'Season') => async (page: Page) => {
-  await page.getByRole('tab', { name: view }).click();
+  const tab = page.getByRole('tab', { name: view });
+  await tab.click();
+  // Without the ring of the keyboard focus
+  await tab.blur();
 };
 
 /** The left of the page, without the sidebar, at the 16:10 of a What's new image */
@@ -256,6 +259,88 @@ const WHATS_NEW_CLIP = { x: 256, y: 0, width: 1184, height: 740 };
 /** A date on an image would go stale: the early access chip stays out */
 const hideEarlyAccess = async (page: Page) => {
   await page.addStyleTag({ content: '[data-early-access] { display: none !important; }' });
+};
+
+/**
+ * Several phones side by side on one 16:10 image: each a frame of the app at
+ * a phone's width, which then lays itself out as on a phone
+ */
+const phones = (...paths: ((ids: Ids) => string)[]) => async (page: Page, ids: Ids) => {
+  await page.evaluate((urls) => {
+    document.body.innerHTML = `<div style="position:fixed;inset:0;z-index:999;display:flex;gap:56px;justify-content:center;padding-top:44px;background:linear-gradient(135deg,#eef1fb,#dfe8fb)">${urls
+      .map(
+        (url) =>
+          `<div style="flex:none;height:812px;border:11px solid #0b1024;border-radius:58px;overflow:hidden;box-shadow:0 40px 80px -30px #050c3480"><iframe src="${url}" style="width:393px;height:790px;border:0"></iframe></div>`,
+      )
+      .join('')}</div>`;
+  }, paths.map((path) => path(ids)));
+  await page.waitForTimeout(6000);
+  // The style that hides the dots only reaches the page, not its frames
+  for (const frame of page.frames()) await frame.addStyleTag({ content: HIDE });
+};
+
+/** A call to the API as the signed-in user, to add what the seed does not hold */
+const call = (page: Page, method: string, path: string, body?: unknown) =>
+  page.evaluate(
+    async ([url, verb, json]) => {
+      const res = await fetch(url, {
+        method: verb,
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${localStorage.getItem('access_token')}` },
+        body: json || undefined,
+      });
+      if (!res.ok) throw new Error(`${verb} ${url}: ${res.status} ${await res.text()}`);
+      const text = await res.text();
+      return text ? JSON.parse(text) : null;
+    },
+    [`${API}${path}`, method, body ? JSON.stringify(body) : ''],
+  );
+
+const daysFromNow = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+
+const WEBSITE_PLANS = ['marathon-3h30', 'half-marathon-1h45', '10k-45min'].map((name) =>
+  JSON.parse(readFileSync(join(__dirname, `../../apps/website/src/lib/training-plans/plans/running/${name}.en.json`), 'utf8')),
+);
+
+/** Three plans of the website in the coach's library */
+const fillLibrary = async (page: Page) => {
+  await hideEarlyAccess(page);
+  const saved = (await call(page, 'GET', '/training-plans')) as unknown[];
+  if (!saved.length) {
+    for (const file of WEBSITE_PLANS) await call(page, 'POST', '/training-plans/import', { file });
+  }
+  await page.reload();
+  await page.addStyleTag({ content: HIDE });
+  await hideEarlyAccess(page);
+  await settle(page);
+};
+
+/** The next planned long run, on the route of an earlier one */
+const openRoute = async (page: Page, ids: Ids) => {
+  await hideEarlyAccess(page);
+  const events = (await call(page, 'GET', `/event?startDate=${daysFromNow(1)}&endDate=${daysFromNow(30)}`)) as (EventRow & { sport?: string })[];
+  const run = events.find((e) => e.type === 'TRAINING' && /long run/i.test(e.name));
+  if (!run) throw new Error('No planned long run');
+  await call(page, 'PUT', `/event/${run.eventId}/route`, { activityEventId: ids.activity.longRun });
+  await page.goto(`${WEB}/dashboard/calendar?event=${run.eventId}`);
+  await page.addStyleTag({ content: HIDE });
+  await hideEarlyAccess(page);
+  await settle(page);
+  await scrollToSelector('[data-training-route]', 24)(page);
+  await settle(page);
+};
+
+/** Her last hard ride, with the critical power and W' its W'bal needs */
+const openRide = async (page: Page) => {
+  for (const [type, value] of [['CRITICAL_POWER_CYCLING', 215], ['W_PRIME_CYCLING', 16]] as const) {
+    await call(page, 'POST', '/metric', { type, value, date: daysFromNow(-320) });
+  }
+  const events = (await call(page, 'GET', `/event?startDate=${daysFromNow(-320)}&endDate=${daysFromNow(0)}`)) as (EventRow & { maxWatts?: number | null })[];
+  const ride = events.filter((e) => e.type === 'ACTIVITY' && e.name.endsWith(' Ride') && (e.maxWatts ?? 0) > 280).at(-1);
+  if (!ride) throw new Error('No hard ride');
+  await page.goto(`${WEB}/dashboard/activity/${ride.eventId}`);
+  await page.addStyleTag({ content: HIDE });
+  await settle(page);
+  await scrollToSelector('[data-activity-streams-chart]', 24)(page);
 };
 
 /** Opens What's new from the user menu, or from its row of the Me tab */
@@ -509,26 +594,24 @@ export const SHOTS: Shot[] = [
     device: 'mobile',
     path: '/dashboard/calendar',
     prepare: steps(
-      async (p) => p.locator('[data-calendar-options]').click(),
       async (p) => p.locator('[data-calendar-template-library]').click(),
       openClubLibrary,
       planTemplateForGroup("Hill repeats 10 × 1'30", 'Trail'),
     ),
   },
   { name: 'mobile-broadcast', who: 'coach', device: 'mobile', path: '/dashboard/messages', prepare: writeToGroup },
-  { name: 'mobile-coach-alerts', who: 'coach', device: 'mobile', path: '/dashboard/coach', prepare: async (p) => p.getByRole('button', { name: 'Alerts' }).click() },
+  { name: 'mobile-coach-alerts', who: 'coach', device: 'mobile', path: '/dashboard/coach', prepare: steps(async (p) => p.locator('[data-coach-tools]').click(), async (p) => p.getByRole('button', { name: 'Alerts' }).click()) },
   {
     name: 'mobile-club-library',
     who: 'coach',
     device: 'mobile',
     path: '/dashboard/calendar',
     prepare: steps(
-      async (p) => p.locator('[data-calendar-options]').click(),
       async (p) => p.locator('[data-calendar-template-library]').click(),
       openClubLibrary,
     ),
   },
-  { name: 'mobile-club-session-athlete', who: 'member', device: 'mobile', path: '/dashboard/calendar', prepare: openUpcoming('Sunday long run') },
+  { name: 'mobile-club-session-athlete', who: 'member', device: 'mobile', path: '/dashboard/calendar', prepare: steps(hideEarlyAccess, openUpcoming('Sunday long run')) },
 
   // Athlete, desktop
   { name: 'desktop-calendar-month', who: 'athlete', path: '/dashboard/calendar', prepare: calendarView('Month') },
@@ -667,7 +750,7 @@ export const SHOTS: Shot[] = [
     name: 'desktop-messages',
     who: 'athlete',
     path: '/dashboard/messages',
-    prepare: async (p) => p.getByText(/^Julien Moreau, Camille/).first().click(),
+    prepare: async (p) => p.locator('main').getByText(/^Julien Moreau$/).first().click(),
   },
   // Coach, desktop
   { name: 'desktop-coach-dashboard', who: 'coach', path: '/dashboard/coach' },
@@ -725,7 +808,13 @@ export const SHOTS: Shot[] = [
     path: '/dashboard/today',
     prepare: async (p) => {
       await p.locator('[data-pending-questionnaire]').first().click();
-      await p.getByRole('dialog').getByText('Fatigue').first().waitFor();
+      const dialog = p.getByRole('dialog');
+      await dialog.getByText('Fatigue').first().waitFor();
+      // A tap answers and brings the next question: on the third
+      for (const value of ['2', '3']) {
+        await dialog.getByRole('radio', { name: value, exact: true }).click();
+        await p.waitForTimeout(700);
+      }
     },
   },
   { name: 'mobile-my-questionnaires', who: 'athlete', device: 'mobile', path: '/dashboard/my-questionnaires' },
@@ -847,21 +936,21 @@ export const SHOTS: Shot[] = [
     who: 'athlete',
     device: 'mobile',
     path: (ids) => `/dashboard/activity/${ids.activity.longTrail}`,
-    prepare: scrollTo(/^Statistics$/, 16 + 59, 'last'),
+    prepare: async (p) => p.getByRole('tab', { name: 'Charts' }).click(),
   },
   {
     name: 'mobile-workout-detail',
     who: 'athlete',
     device: 'mobile',
     path: '/dashboard/today',
-    prepare: steps(async (p) => p.getByText('6 × 1000 m').first().click(), scrollTo(/^Description$/, 16 + 59)),
+    prepare: steps(hideEarlyAccess, async (p) => p.getByText('6 × 1000 m').first().click()),
   },
   {
     name: 'mobile-messages',
     who: 'athlete',
     device: 'mobile',
     path: '/dashboard/messages',
-    prepare: async (p) => p.getByText(/^Julien Moreau, Camille/).first().click(),
+    prepare: async (p) => p.locator('main').getByText(/^Julien Moreau$/).first().click(),
   },
   { name: 'mobile-statistics', who: 'athlete', device: 'mobile', path: '/dashboard/statistics' },
   {
@@ -915,6 +1004,26 @@ export const SHOTS: Shot[] = [
   },
   // The What's new view (apps/web/src/components/whats-new): one shot per
   // entry, cut to 16:10 for its image, then the view itself to check it
+  {
+    name: 'whats-new-mobile-redesign',
+    who: 'athlete',
+    path: '/dashboard/calendar',
+    prepare: phones(
+      () => '/dashboard/today',
+      () => '/dashboard/calendar',
+      (ids) => `/dashboard/activity/${ids.activity.longTrail}`,
+    ),
+  },
+  {
+    name: 'whats-new-activity-maps',
+    who: 'athlete',
+    path: '/dashboard/statistics',
+    prepare: steps(hideEarlyAccess, scrollToSelector('#tile-explorer', 24), settle, scrollToSelector('[data-tile-explorer] .grid', 12), settle),
+    clip: WHATS_NEW_CLIP,
+  },
+  { name: 'whats-new-training-routes', who: 'athlete', path: '/dashboard/calendar', prepare: openRoute, clip: { x: 288, y: 180, width: 864, height: 540 } },
+  { name: 'whats-new-wbal', who: 'athlete', path: '/dashboard/calendar', prepare: openRide, clip: WHATS_NEW_CLIP },
+  { name: 'whats-new-training-plans', who: 'coach', path: '/dashboard/plans', prepare: fillLibrary, clip: WHATS_NEW_CLIP },
   { name: 'whats-new-ai-athlete', who: 'athlete', path: '/dashboard/calendar?view=week', prepare: hideEarlyAccess, clip: WHATS_NEW_CLIP },
   {
     name: 'whats-new-ai-coach',

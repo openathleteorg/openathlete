@@ -12,7 +12,7 @@ async function planTraining(page: Page) {
   const day = page.locator('[data-calendar-day]').nth(9);
   await day.hover();
   await day.locator('[data-calendar-day-plan]').click();
-  await page.getByRole('menuitem', { name: 'Plan a training' }).click();
+  await page.getByRole('menuitem', { name: 'Plan a session' }).click();
   return page.getByRole('dialog');
 }
 
@@ -204,6 +204,57 @@ test('a session is built with clicks alone, the way the old builder did', async 
     durationValue: 1000,
     notes: 'Relaxed shoulders',
   });
+  expect(problems).toEqual([]);
+});
+
+test('a block saved from a session is added to the next one', async ({
+  page,
+  request,
+}) => {
+  const athlete = await createAthlete(request);
+  await signIn(page, athlete);
+  const problems = trackPageProblems(page);
+  let form = await planTraining(page);
+  const quick = form.locator('[data-quick-add]');
+  await quick.fill("6x(1km Z4 / 2' Z1)");
+  await quick.press('Enter');
+
+  await form
+    .locator('[data-repeat-row]')
+    .getByRole('button', { name: 'More actions' })
+    .click();
+  await page.getByRole('menuitem', { name: 'Save as a block' }).click();
+  await page.locator('[data-block-name]').fill('My track set');
+  await page.locator('[data-block-name]').press('Enter');
+  await expect(page.locator('[data-block-name]')).toHaveCount(0);
+  // Naming the block neither sent nor closed the session under it
+  await expect(form.locator('[data-repeat-count]')).toHaveValue('6');
+
+  await page.reload();
+  form = await planTraining(page);
+  const block = page.locator('[data-saved-block="My track set"]');
+  await form.locator('[data-presets]').click();
+  await block.getByRole('menuitem', { name: /^My track set/ }).click();
+  await expect(form.locator('[data-repeat-count]')).toHaveValue('6');
+  await expect(form.locator('[data-step-row]')).toHaveCount(2);
+  await expect(form.locator('[data-step-length]').first()).toHaveText('1 km');
+
+  await form.locator('[data-presets]').click();
+  await block.getByRole('menuitem', { name: /^Rename/ }).click();
+  await page.locator('[data-block-name]').fill('Track');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.locator('[data-block-name]')).toHaveCount(0);
+
+  await form.locator('[data-presets]').click();
+  const renamed = page.locator('[data-saved-block="Track"]');
+  await renamed.getByRole('menuitem', { name: /^Delete/ }).click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(page.getByText('Delete “Track”')).toHaveCount(0);
+  await form.locator('[data-presets]').click();
+  await expect(page.getByRole('menuitem', { name: /^Warm-up/ })).toBeVisible();
+  await expect(renamed).toHaveCount(0);
+  // The session keeps the steps the block gave it
+  await expect(page.locator('[data-repeat-count]')).toHaveValue('6');
   expect(problems).toEqual([]);
 });
 
@@ -433,7 +484,7 @@ test('a runner with pace zones builds in paces', async ({ page, request }) => {
 
   await form.locator('[data-builder-mode="text"]').click();
   const text = form.getByLabel('Session as text');
-  await expect(text).toHaveValue(/^- 5m Z4 Pace 4:20-4:30\/km$/);
+  await expect(text).toHaveValue(/^- 5m 4:20-4:30\/km$/);
   await form.locator('[data-builder-mode="blocks"]').click();
 
   // The next session opens on pace zones again

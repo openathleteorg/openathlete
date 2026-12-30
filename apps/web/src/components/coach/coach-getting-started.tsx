@@ -1,6 +1,7 @@
 import { useSkipGettingStartedStepMutation } from '@/api/coach';
 import { useInstanceInfoQuery } from '@/api/instance';
 import { Button } from '@/components/ui/button';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { m } from '@/paraglide/messages';
 import { getPath } from '@/routes/paths';
 import { AnalyticsEvent } from '@/utils/analytics-events';
@@ -9,6 +10,7 @@ import { cn } from '@/utils/shadcn';
 import {
   ArrowRight,
   Check,
+  ChevronDown,
   ChevronRight,
   FileInput,
   type LucideIcon,
@@ -17,7 +19,7 @@ import {
   Users,
 } from 'lucide-react';
 import { usePostHog } from 'posthog-js/react';
-import { type ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 
@@ -239,6 +241,11 @@ export function CoachChecklist({
   const done = items.filter((item) => item.done).length;
   // The next step to take stands out; the others wait their turn
   const next = items.find((item) => !item.done)?.key;
+  // On a phone the athletes come first: one step at a time, the rest folded
+  const isMobile = useIsMobile();
+  const foldable = isMobile && firstAthleteId !== undefined;
+  const [unfolded, setUnfolded] = useState(false);
+  const folded = foldable && !unfolded;
 
   return (
     <section
@@ -253,6 +260,23 @@ export function CoachChecklist({
         <span className="text-sm text-muted-foreground tabular-nums">
           {m.coach_checklist_progress({ done, total: items.length })}
         </span>
+        {foldable && (
+          <button
+            type="button"
+            className="-my-3 -mr-3 flex size-11 shrink-0 items-center justify-center self-center rounded-full text-muted-foreground active:bg-accent"
+            aria-expanded={unfolded}
+            aria-label={m.coach_checklist_title()}
+            onClick={() => setUnfolded(!unfolded)}
+          >
+            <ChevronDown
+              className={cn(
+                'size-5 transition-transform motion-reduce:transition-none',
+                unfolded && 'rotate-180',
+              )}
+              aria-hidden
+            />
+          </button>
+        )}
       </div>
       <div
         className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted"
@@ -267,8 +291,9 @@ export function CoachChecklist({
           style={{ width: `${(done / items.length) * 100}%` }}
         />
       </div>
-      <ol className="mt-4 flex flex-col">
+      <ol className={cn('flex flex-col', folded ? 'mt-2' : 'mt-4')}>
         {items.map((item, index) => {
+          if (folded && item.key !== next) return null;
           const action = (
             <>
               {item.action}

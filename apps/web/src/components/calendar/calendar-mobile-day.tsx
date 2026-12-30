@@ -2,30 +2,46 @@ import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
 import { getDateLocale } from '@/utils/locales';
 import { cn } from '@/utils/shadcn';
+import { useDroppable } from '@dnd-kit/core';
 import { Plus } from 'lucide-react';
+import type { ReactNode } from 'react';
 
-import { Event } from '@openathlete/shared';
+import { CalendarWeatherDay, Event } from '@openathlete/shared';
 
+import { CalendarWeatherLine } from './calendar-day-weather';
 import { CalendarEvent } from './calendar-event';
+import { useTemplateLibrarySidebar } from './contexts/template-library-sidebar-context';
 import { CycleDaySegment } from './utils/cycle-day-layout';
 
 interface P {
   day: Date;
   events: Event[];
   cycleSegments?: CycleDaySegment[];
+  /** The day's forecast, when the place has one for it */
+  weather?: CalendarWeatherDay;
   isToday: boolean;
   isSelected: boolean;
   onPlan?: (day: Date) => void;
+  /** Under the day's sessions */
+  footer?: ReactNode;
 }
 
 export function CalendarMobileDay({
   day,
   events,
   cycleSegments = [],
+  weather,
   isToday,
   isSelected,
   onPlan,
+  footer,
 }: P) {
+  // On a phone the library covers the days: nothing drops through it
+  const { open: libraryOpen } = useTemplateLibrarySidebar();
+  const { isOver, setNodeRef } = useDroppable({
+    id: day.toISOString(),
+    disabled: libraryOpen,
+  });
   const dayName = day.toLocaleString(getDateLocale(getLocale()), {
     weekday: 'short',
   });
@@ -33,11 +49,16 @@ export function CalendarMobileDay({
   return (
     <div
       data-mobile-calendar-day={day.toLocaleDateString('en-CA')}
+      data-calendar-day={day.toLocaleDateString('en-CA')}
       data-selected={isSelected || undefined}
-      className="flex gap-3 border-b border-border/60 px-4 py-2.5"
+      ref={setNodeRef}
+      className={cn(
+        'flex gap-3 border-b border-border/60 px-4 py-2.5',
+        isOver && 'bg-accent',
+      )}
     >
       <div className="flex w-10 shrink-0 flex-col items-center pt-0.5">
-        <span className="text-[0.6875rem] font-medium text-muted-foreground uppercase">
+        <span className="text-2xs font-medium text-muted-foreground uppercase">
           {dayName.replace('.', '')}
         </span>
         <span
@@ -50,6 +71,8 @@ export function CalendarMobileDay({
         </span>
       </div>
       <div className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-2">
+        {/* Above the sessions, where the grids put it under the number */}
+        <CalendarWeatherLine day={weather} />
         {cycleSegments.map((segment, index) => (
           <div
             key={`${segment.cycle.cycleId}-${index}`}
@@ -71,6 +94,7 @@ export function CalendarMobileDay({
           .map((event) => (
             <CalendarEvent key={event.eventId} event={event} />
           ))}
+        {footer}
       </div>
       {onPlan && events.length === 0 && (
         <button

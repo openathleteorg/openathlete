@@ -112,7 +112,10 @@ describe('AiService', () => {
           jsonPromptInjection: 'auto',
           errorStrategy: 'warn',
         },
-        providerOptions: { openai: { strictJsonSchema: false } },
+        providerOptions: {
+          openai: { strictJsonSchema: false },
+          openaiCompatible: { strictJsonSchema: false },
+        },
         abortSignal: expect.any(AbortSignal),
       }),
     );

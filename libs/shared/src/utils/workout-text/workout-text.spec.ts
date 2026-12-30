@@ -720,3 +720,13 @@ describe('zone targets made on another athlete', () => {
     ]);
   });
 });
+
+describe('an app language the text has no words for', () => {
+  it('names the steps in English', () => {
+    const steps = [{ stepType: S.WARMUP } as CreateWorkoutStepDto];
+    const text = (locale: string) =>
+      serializeWorkoutText(steps, { ...run, locale: locale as 'en' });
+    expect(text('ja')).toBe(text('en'));
+    expect(text('ja')).toContain('Warmup');
+  });
+});

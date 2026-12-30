@@ -4,33 +4,39 @@ import {
   useGetUserThreadsQuery as useGetMessageThreadsQuery,
   useMessagesWebSocket,
 } from '@/api/messages';
+import { messagesKeys } from '@/api/messages/messages.keys';
 import { useSupporterBadges } from '@/api/subscription';
 import { useGetMeQuery } from '@/api/user';
 import { ChatInput } from '@/components/chatbot/chat-input';
+import { ConfirmAction } from '@/components/confirm-action';
 import { BroadcastControls } from '@/components/messages/broadcast-controls';
 import { MessageMessages } from '@/components/messages/message-messages';
 import { MessageSearch } from '@/components/messages/message-search';
 import { NewMessageThreadDialog } from '@/components/messages/new-message-thread-dialog';
-import { SupporterBadge } from '@/components/supporter-perks/supporter-badge';
+import { ThreadSummary } from '@/components/messages/thread-summary';
 import { Button } from '@/components/ui/button';
-import { PageLoader } from '@/components/ui/loader';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
-import { UnreadBadge } from '@/components/ui/unread-badge';
+import { SkeletonListItem } from '@/components/ui/skeleton';
+import { SwipeRow } from '@/components/ui/swipe-row';
 import { useAppBar } from '@/hooks/use-app-bar';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
 import { AnalyticsEvent } from '@/utils/analytics-events';
+import { hapticTap, hapticWarning } from '@/utils/haptics';
 import type { MessageSearchTarget } from '@/utils/message-search';
 import { calculateUnreadCount } from '@/utils/messages';
 import { cn } from '@/utils/shadcn';
-import { motion } from 'framer-motion';
+import { directThread, threadName } from '@/utils/thread-preview';
+import { useQueryClient } from '@tanstack/react-query';
 import { MessageCircle, Plus, Trash2 } from 'lucide-react';
 import { usePostHog } from 'posthog-js/react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { toast } from 'sonner';
 
-import { AgentThread, MessageThread } from '@openathlete/shared';
+import { AgentThread, Message, MessageThread } from '@openathlete/shared';
 
 type ThreadFilter = 'all' | 'unread';
 
@@ -44,7 +50,9 @@ function formatConversationCount(count: number) {
 }
 
 function MessagesContent() {
+  const queryClient = useQueryClient();
   const posthog = usePostHog();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [filter, setFilter] = useState<ThreadFilter>('all');
   const [newThreadDialogOpen, setNewThreadDialogOpen] = useState(false);
   const [searchTarget, setSearchTarget] = useState<MessageSearchTarget | null>(
@@ -68,6 +76,11 @@ function MessagesContent() {
     },
     onError: (error) => {
       console.error('[MessagesPage] WebSocket error:', error);
+      toast.error(m.ui_send_failed());
+      // The message shown as being sent was not: back to what the server has
+      void queryClient.invalidateQueries({
+        queryKey: messagesKeys.getThreadMessages(activeMessageThreadId ?? 0),
+      });
     },
   });
 
@@ -124,6 +137,7 @@ function MessagesContent() {
       currentUser &&
       allThreads &&
       allThreads.length === 0 &&
+      !searchParams.get('with') &&
       !isLoading &&
       !createMessageThreadMutation.isPending
     ) {
@@ -164,6 +178,31 @@ function MessagesContent() {
     [isMobile, setActiveId],
   );
 
+  // Coming from an athlete's page: straight to the conversation with them,
+  // opened if there is none yet
+  const partnerId = Number(searchParams.get('with'));
+  useEffect(() => {
+    if (!partnerId || !messageThreads || !currentUser) return;
+    setSearchParams({}, { replace: true });
+    const existing = directThread(
+      messageThreads,
+      currentUser.userId,
+      partnerId,
+    );
+    if (existing) {
+      handleThreadClick(existing.messageThreadId);
+      return;
+    }
+    createMessageThreadMutation.mutate(
+      { participantUserIds: [currentUser.userId, partnerId] },
+      {
+        onSuccess: (thread) => handleThreadClick(thread.messageThreadId),
+        onError: () => toast.error(m.ui_send_failed()),
+      },
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [partnerId, messageThreads, currentUser]);
+
   const handleSearchResult = (target: MessageSearchTarget) => {
     setSearchTarget(target);
     setFilter('all');
@@ -180,9 +219,12 @@ function MessagesContent() {
   }, [setNewThreadDialogOpen]);
 
   const pageTitle = m.messages();
+  const activeThread = messageThreads?.find(
+    (thread) => thread.messageThreadId === activeMessageThreadId,
+  );
   const conversationTitle = activeId
-    ? messageThreads?.find((t) => t.messageThreadId === activeMessageThreadId)
-        ?.title || m.message_thread_title({ id: activeId })
+    ? (activeThread && threadName(activeThread, currentUser?.userId)) ||
+      m.message_thread_title({ id: activeId })
     : pageTitle;
 
   const inConversation = mobileView === 'conversation';
@@ -238,22 +280,36 @@ function MessagesContent() {
     [createMessageThreadMutation, posthog],
   );
 
-  const handleDeleteConversation = useCallback(
-    (threadId: number, e: React.MouseEvent) => {
-      e.stopPropagation();
-      // Deleting the last conversation is allowed: the page then starts an
-      // empty one, so a message sent to nobody can still be removed
-      deleteThreadMutation.mutate(threadId, {
-        onSuccess: () => {
-          posthog?.capture(AnalyticsEvent.messages_thread_deleted);
-          if (activeMessageThreadId === threadId) {
-            setActiveMessageThreadId(null);
-            setMobileView('list');
-          }
-        },
-      });
-    },
-    [deleteThreadMutation, posthog, activeMessageThreadId],
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const handleDeleteConversation = (threadId: number) => {
+    hapticWarning();
+    setDeletingId(threadId);
+  };
+  const confirmDelete = () => {
+    if (deletingId === null) return;
+    // Deleting the last conversation is allowed: the page then starts an
+    // empty one, so a message sent to nobody can still be removed
+    deleteThreadMutation.mutate(deletingId, {
+      onSuccess: () => {
+        posthog?.capture(AnalyticsEvent.messages_thread_deleted);
+        if (activeMessageThreadId === deletingId) {
+          setActiveMessageThreadId(null);
+          setMobileView('list');
+        }
+      },
+      onSettled: () => setDeletingId(null),
+    });
+  };
+  const deleteDialog = (
+    <ConfirmAction
+      open={deletingId !== null}
+      onClose={() => setDeletingId(null)}
+      onConfirm={confirmDelete}
+      title={m.messages_delete_title()}
+      message={m.messages_delete_message()}
+      confirmText={m.delete_()}
+      isLoading={deleteThreadMutation.isPending}
+    />
   );
 
   const handleSendMessage = useCallback(
@@ -267,13 +323,44 @@ function MessagesContent() {
               ? 'large'
               : 'normal',
       });
-      sendMessageMessage(content);
+      hapticTap();
+      // Shown at once; the server's own copy takes its place
+      if (activeMessageThreadId && currentUser) {
+        const now = new Date().toISOString();
+        queryClient.setQueryData<Message[]>(
+          messagesKeys.getThreadMessages(activeMessageThreadId),
+          (messages) => [
+            ...(messages ?? []),
+            {
+              messageId: -Date.now(),
+              messageThreadId: activeMessageThreadId,
+              senderId: currentUser.userId,
+              content,
+              createdAt: now,
+              updatedAt: now,
+            },
+          ],
+        );
+      }
+      void sendMessageMessage(content);
     },
-    [posthog, sendMessageMessage],
+    [
+      posthog,
+      sendMessageMessage,
+      queryClient,
+      activeMessageThreadId,
+      currentUser,
+    ],
   );
 
   if (isLoading) {
-    return <PageLoader />;
+    return (
+      <div className="p-2">
+        {Array.from({ length: 6 }, (_, index) => (
+          <SkeletonListItem key={index} />
+        ))}
+      </div>
+    );
   }
 
   if (isMobile) {
@@ -287,7 +374,7 @@ function MessagesContent() {
                 type="button"
                 aria-pressed={filter === value}
                 className={cn(
-                  'flex h-9 items-center rounded-full px-4 text-sm font-medium',
+                  'relative flex h-9 items-center rounded-full px-4 text-sm font-medium after:absolute after:inset-x-0 after:-inset-y-1',
                   filter === value
                     ? 'bg-primary text-primary-foreground'
                     : 'bg-secondary text-secondary-foreground',
@@ -306,61 +393,34 @@ function MessagesContent() {
             </p>
           )}
           <div className="divide-y divide-border/60">
-            {threads?.map((thread: AgentThread | MessageThread) => {
-              const threadId = (thread as MessageThread).messageThreadId;
-              const unreadCount = currentUser
-                ? calculateUnreadCount(
-                    thread as MessageThread,
-                    currentUser.userId,
-                  )
-                : 0;
-              return (
-                <div key={threadId} className="flex items-center pr-2">
-                  <button
-                    type="button"
-                    data-message-thread={threadId}
-                    className="flex min-h-16 min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left active:bg-accent"
-                    onClick={() => {
-                      setSearchTarget(null);
-                      handleThreadClick(threadId);
-                    }}
-                  >
-                    <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-secondary">
-                      <MessageCircle className="size-5" />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="flex min-w-0 items-center gap-1.5 text-[0.9375rem] font-medium">
-                        <span className="truncate">
-                          {thread.title ||
-                            m.message_thread_title({ id: threadId })}
-                        </span>
-                        <SupporterBadge
-                          show={badges.has(partnerOf(thread) ?? 0)}
-                        />
-                      </span>
-                      <span className="block text-sm text-muted-foreground">
-                        {new Date(thread.createdAt).toLocaleDateString(
-                          getLocale(),
-                        )}
-                      </span>
-                    </span>
-                    {unreadCount > 0 && <UnreadBadge count={unreadCount} />}
-                  </button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="size-11 rounded-full text-muted-foreground"
-                    aria-label={m.delete_()}
-                    onClick={(e) => handleDeleteConversation(threadId, e)}
-                    disabled={deleteThreadMutation.isPending}
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
-                </div>
-              );
-            })}
+            {(threads as MessageThread[] | undefined)?.map((thread) => (
+              <SwipeRow
+                key={thread.messageThreadId}
+                deleteLabel={m.delete_()}
+                onDelete={() =>
+                  handleDeleteConversation(thread.messageThreadId)
+                }
+              >
+                <button
+                  type="button"
+                  data-message-thread={thread.messageThreadId}
+                  className="flex min-h-19 w-full min-w-0 items-center px-4 py-3 text-left transition-colors active:bg-accent"
+                  onClick={() => {
+                    setSearchTarget(null);
+                    handleThreadClick(thread.messageThreadId);
+                  }}
+                >
+                  <ThreadSummary
+                    thread={thread}
+                    userId={currentUser?.userId}
+                    supporter={badges.has(partnerOf(thread) ?? 0)}
+                  />
+                </button>
+              </SwipeRow>
+            ))}
           </div>
 
+          {deleteDialog}
           <NewMessageThreadDialog
             open={newThreadDialogOpen}
             onOpenChange={setNewThreadDialogOpen}
@@ -439,71 +499,47 @@ function MessagesContent() {
           </p>
         </div>
 
-        <ScrollArea className="flex-1 min-h-0">
+        {/* Radix lays its content out as a table, which grows with the longest
+            message instead of cutting it */}
+        <ScrollArea className="min-h-0 flex-1 [&_[data-slot=scroll-area-viewport]>div]:!block">
           <div className="p-2 space-y-1">
             {filter === 'unread' && threads?.length === 0 && (
               <p className="px-3 py-6 text-center text-sm text-muted-foreground">
                 {m.messages_no_unread()}
               </p>
             )}
-            {threads?.map((thread: AgentThread | MessageThread) => {
-              const threadId = (thread as MessageThread).messageThreadId;
-              const threadTitle = thread.title;
-              const partner = partnerOf(thread);
-              const threadCreatedAt = thread.createdAt;
-              const unreadCount = currentUser
-                ? calculateUnreadCount(
-                    thread as MessageThread,
-                    currentUser.userId,
-                  )
-                : 0;
+            {(threads as MessageThread[] | undefined)?.map((thread) => {
+              const threadId = thread.messageThreadId;
               return (
-                <motion.button
-                  key={threadId}
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: -20 }}
-                  onClick={() => {
-                    setSearchTarget(null);
-                    handleThreadClick(threadId);
-                  }}
-                  className={cn(
-                    'group w-full flex items-start gap-3 p-3 rounded-lg text-left',
-                    'transition-colors',
-                    'hover:bg-accent',
-                    activeId === threadId && 'bg-accent',
-                  )}
-                >
-                  <MessageCircle className="h-5 w-5 mt-0.5 flex-shrink-0" />
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <h3 className="font-medium text-sm truncate">
-                        {threadTitle
-                          ? threadTitle.length > 25
-                            ? threadTitle.substring(0, 25) + '...'
-                            : threadTitle
-                          : m.message_thread_title({ id: threadId })}
-                      </h3>
-                      <SupporterBadge
-                        show={partner !== null && badges.has(partner)}
-                      />
-                      {unreadCount > 0 && <UnreadBadge count={unreadCount} />}
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      {new Date(threadCreatedAt).toLocaleDateString()}
-                    </p>
-                  </div>
+                <div key={threadId} className="group relative">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchTarget(null);
+                      handleThreadClick(threadId);
+                    }}
+                    className={cn(
+                      'flex w-full items-center rounded-lg p-3 text-left transition-colors hover:bg-accent',
+                      activeId === threadId && 'bg-accent',
+                    )}
+                  >
+                    <ThreadSummary
+                      thread={thread}
+                      userId={currentUser?.userId}
+                      supporter={badges.has(partnerOf(thread) ?? 0)}
+                    />
+                  </button>
                   <Button
-                    variant="ghost"
+                    variant="secondary"
                     size="icon"
-                    className="h-8 w-8 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-destructive/10 hover:text-destructive"
+                    className="absolute right-2 bottom-2 size-7 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-destructive"
                     aria-label={m.delete_()}
-                    onClick={(e) => handleDeleteConversation(threadId, e)}
+                    onClick={() => handleDeleteConversation(threadId)}
                     disabled={deleteThreadMutation.isPending}
                   >
                     <Trash2 className="h-4 w-4" />
                   </Button>
-                </motion.button>
+                </div>
               );
             })}
           </div>
@@ -516,9 +552,7 @@ function MessagesContent() {
           <>
             <div className="flex-shrink-0 border-b border-border p-4 flex items-center justify-between gap-2">
               <h2 className="text-lg font-semibold min-w-0 break-words">
-                {messageThreads?.find(
-                  (t) => t.messageThreadId === activeMessageThreadId,
-                )?.title || m.message_thread_title({ id: activeId })}
+                {conversationTitle}
               </h2>
               <MessageSearch
                 activeThreadId={activeId}
@@ -553,6 +587,7 @@ function MessagesContent() {
         )}
       </div>
 
+      {deleteDialog}
       <NewMessageThreadDialog
         open={newThreadDialogOpen}
         onOpenChange={setNewThreadDialogOpen}

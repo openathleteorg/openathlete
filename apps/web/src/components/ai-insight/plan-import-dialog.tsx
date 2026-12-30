@@ -22,6 +22,7 @@ import {
   PLAN_IMPORT_MAX_TEXT,
   SPORT_TYPE,
   planImportResultSchema,
+  trainingObjectivesSchema,
 } from '@openathlete/shared';
 
 import { formatCompactDuration } from '../calendar/utils/week-summary';
@@ -29,6 +30,7 @@ import { FormProvider } from '../hook-form';
 import { RHFDatePicker } from '../hook-form/rhf-date-picker';
 import { RHFTextarea } from '../hook-form/rhf-textarea';
 import { EarlyAccessChip } from '../supporter-perks/locks';
+import { TrainingObjectives } from '../training-objectives';
 import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
 import {
@@ -58,6 +60,7 @@ const sessionSchema = z
     sport: z.nativeEnum(SPORT_TYPE).optional(),
     goalDuration: z.number().nullable().optional(),
     description: z.string().optional(),
+    objectives: trainingObjectivesSchema,
   })
   .passthrough();
 type Session = z.infer<typeof sessionSchema>;
@@ -408,6 +411,11 @@ export function PlanImportDialog({ open, onClose, date, athleteId }: P) {
                           )}
                         </span>
                       </label>
+                      {!!session.objectives?.length && (
+                        <div className="pb-3 pl-10 pr-3">
+                          <TrainingObjectives objectives={session.objectives} />
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ul>

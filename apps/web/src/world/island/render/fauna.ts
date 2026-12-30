@@ -1713,6 +1713,40 @@ export function faunaMaterial(
   material.onBeforeCompile = (shader) => {
     withAtmosphere(shader);
     inject(shader, true);
+    // Fleece and hair, drawn from the model's own coordinates: fine tufts
+    // up close, gone before they would shimmer
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCoat;')
+      .replace(
+        '#include <begin_vertex>',
+        'vCoat = position;\n#include <begin_vertex>',
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vCoat;
+float coatHash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float coatNoise(vec3 p) {
+  vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  vec2 e = vec2(0.0, 1.0);
+  return mix(
+    mix(mix(coatHash(i), coatHash(i + e.yxx), f.x), mix(coatHash(i + e.xyx), coatHash(i + e.yyx), f.x), f.y),
+    mix(mix(coatHash(i + e.xxy), coatHash(i + e.yxy), f.x), mix(coatHash(i + e.xyy), coatHash(i + e.yyy), f.x), f.y),
+    f.z);
+}`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+{
+  float near = 1.0 - smoothstep(0.6, 1.5, length(fwidth(vCoat)) * 30.0);
+  if (near > 0.0) {
+    float tuft = coatNoise(vCoat * vec3(46.0, 24.0, 30.0)) * 0.6 + coatNoise(vCoat * 15.0) * 0.4;
+    diffuseColor.rgb *= 1.0 + (tuft - 0.5) * 0.42 * near;
+  }
+}`,
+      );
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <emissivemap_fragment>',
       `#include <emissivemap_fragment>

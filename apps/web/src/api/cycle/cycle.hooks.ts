@@ -25,7 +25,13 @@ export const useCreateCycleMutation = (
     onSuccess: (data, variables, onMutateResult, context) => {
       if (opt?.onSuccess)
         opt.onSuccess(data, variables, onMutateResult, context);
-      queryClient.invalidateQueries({ queryKey: [cycleKeys.getMyCycles] });
+      // refetchType 'all': a period created from another screen (the injury
+      // form) has no observer on the calendar, and the app does not refetch
+      // on mount - the calendar would show it only after a reload
+      queryClient.invalidateQueries({
+        queryKey: [cycleKeys.getMyCycles],
+        refetchType: 'all',
+      });
     },
   });
 };
@@ -136,6 +142,7 @@ export const useUpdateCycleMutation = (
       });
       queryClient.invalidateQueries({
         queryKey: [cycleKeys.getMyCycles],
+        refetchType: 'all',
       });
     },
   });
@@ -212,7 +219,10 @@ export const useDeleteCycleMutation = (
       if (opt?.onSuccess)
         opt.onSuccess(data, variables, onMutateResult, context);
       // Invalidate to ensure we have the correct server data
-      queryClient.invalidateQueries({ queryKey: [cycleKeys.getMyCycles] });
+      queryClient.invalidateQueries({
+        queryKey: [cycleKeys.getMyCycles],
+        refetchType: 'all',
+      });
     },
   });
 };

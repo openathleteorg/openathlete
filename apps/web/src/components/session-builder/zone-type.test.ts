@@ -101,6 +101,7 @@ describe('remembered zone type', () => {
 });
 
 describe('toggleZoneTarget', () => {
+  const { zones } = athlete([HR, PACE, POWER]);
   const zone = (id: number) => ({
     targetType: WORKOUT_TARGET_TYPE.ZONE,
     targetValue: id,
@@ -113,24 +114,39 @@ describe('toggleZoneTarget', () => {
 
   it('replaces a zone of another type and keeps the other targets', () => {
     // A heart rate Z4 becomes a pace Z4 once the row shows paces
-    expect(toggleZoneTarget([zone(103), cadence], 203)).toEqual([
+    expect(toggleZoneTarget([zone(103), cadence], 203, zones)).toEqual([
       zone(203),
       cadence,
     ]);
   });
 
+  it('replaces explicit FTP power while retaining cadence', () => {
+    const power = {
+      targetType: WORKOUT_TARGET_TYPE.POWER,
+      targetMin: 100,
+      targetMax: 200,
+    };
+    expect(toggleZoneTarget([power, cadence], 301, zones)).toEqual([
+      zone(301),
+      cadence,
+    ]);
+  });
+
   it('clears the zone the step already has', () => {
-    expect(toggleZoneTarget([zone(203), cadence], 203)).toEqual([cadence]);
+    expect(toggleZoneTarget([zone(203), cadence], 203, zones)).toEqual([
+      cadence,
+    ]);
   });
 
   it('drops "open" once the step aims at a zone', () => {
     expect(
-      toggleZoneTarget([{ targetType: WORKOUT_TARGET_TYPE.OPEN }], 101),
+      toggleZoneTarget([{ targetType: WORKOUT_TARGET_TYPE.OPEN }], 101, zones),
     ).toEqual([zone(101)]);
   });
 });
 
 describe('replaceTargets', () => {
+  const { zones } = athlete([HR, PACE, POWER]);
   it('replaces the pace and keeps the heart rate zone', () => {
     const hrZone = { targetType: WORKOUT_TARGET_TYPE.ZONE, targetValue: 103 };
     const oldPace = { targetType: WORKOUT_TARGET_TYPE.PACE, targetValue: 3.5 };
@@ -139,9 +155,49 @@ describe('replaceTargets', () => {
       targetMin: 3.7037,
       targetMax: 3.8462,
     };
-    expect(replaceTargets([hrZone, oldPace], [newPace])).toEqual([
+    expect(replaceTargets([hrZone, oldPace], [newPace], zones)).toEqual([
       hrZone,
       newPace,
+    ]);
+  });
+
+  it('keeps the order, as a watch follows the first target', () => {
+    const watts = (targetValue: number) => ({
+      targetType: WORKOUT_TARGET_TYPE.POWER,
+      targetValue,
+    });
+    const cadence = {
+      targetType: WORKOUT_TARGET_TYPE.CADENCE,
+      targetValue: 90,
+    };
+    expect(replaceTargets([watts(200), cadence], [watts(210)], zones)).toEqual([
+      watts(210),
+      cadence,
+    ]);
+    expect(replaceTargets([watts(200)], [cadence], zones)).toEqual([
+      watts(200),
+      cadence,
+    ]);
+  });
+
+  it('replaces a zone of the same variable, including copied zone references', () => {
+    const powerZone = {
+      targetType: WORKOUT_TARGET_TYPE.ZONE,
+      targetValue: 999,
+      zoneReference: { type: POWER, name: 'Z2' },
+    };
+    const cadence = {
+      targetType: WORKOUT_TARGET_TYPE.CADENCE,
+      targetValue: 90,
+    };
+    const power = { targetType: WORKOUT_TARGET_TYPE.POWER, targetValue: 120 };
+    expect(replaceTargets([powerZone, cadence], [power], zones)).toEqual([
+      power,
+      cadence,
+    ]);
+    expect(replaceTargets([power, cadence], [powerZone], zones)).toEqual([
+      powerZone,
+      cadence,
     ]);
   });
 });

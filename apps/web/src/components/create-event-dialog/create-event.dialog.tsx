@@ -4,6 +4,10 @@ import {
   useDeleteEventMutation,
   useDeleteEventSeriesMutation,
 } from '@/api/event';
+import {
+  useRemoveTrainingRouteMutation,
+  useSetTrainingRouteMutation,
+} from '@/api/training-route';
 import { SparklesIcon } from '@/components/ui/sparkles-icon';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
@@ -23,7 +27,7 @@ import {
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 
-import { AiTask } from '@openathlete/shared';
+import { AiTask, isRouteSport } from '@openathlete/shared';
 import type {
   CreateEventDto,
   CreateWorkoutStepDto,
@@ -42,6 +46,7 @@ import {
 import { isPlannedEvent, isSessionDone } from '../calendar/utils/compliance';
 import { restoreDeleted } from '../calendar/utils/restore-deleted';
 import { undoable } from '../calendar/utils/undo';
+import { routeSource } from '../coach-routes/picked-route';
 import { ConfirmAction } from '../confirm-action/confirm-action';
 import { FormProvider } from '../hook-form';
 import { RHFCheckbox } from '../hook-form/rhf-checkbox';
@@ -51,6 +56,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
 import { AIModifyEventDialog } from './components/ai-modify-event-dialog';
 import { EventFormFields } from './components/event-form-fields';
 import { RepeatFields } from './components/repeat-fields';
+import { type RouteChoice, RouteField } from './components/route-field';
 import {
   SessionTitleField,
   SportChips,
@@ -223,6 +229,25 @@ export function CreateEventDialog({
     setScopeRequest(null);
   };
 
+  // A route hangs on a saved session: it is chosen here, and put on it after
+  const [routeChoice, setRouteChoice] = useState<RouteChoice>();
+  const setRoute = useSetTrainingRouteMutation();
+  const removeRoute = useRemoveTrainingRouteMutation();
+  const saveRoute = async (saved: Event[]) => {
+    if (routeChoice === undefined || !isRouteSport(getValues('sport') ?? ''))
+      return;
+    try {
+      for (const { eventId } of saved) {
+        await (routeChoice
+          ? setRoute.mutateAsync({ eventId, body: routeSource(routeChoice) })
+          : removeRoute.mutateAsync(eventId));
+      }
+    } catch {
+      // The session itself is saved
+      toast.error(m.training_route_failed());
+    }
+  };
+
   // Handle form submission
   const { onSubmit, isSubmitting } = useEventFormSubmission(
     rest,
@@ -231,6 +256,7 @@ export function CreateEventDialog({
     onClose,
     chooseSeriesScope,
     onSaved,
+    saveRoute,
   );
 
   // The session ends its planned duration after it starts, however set
@@ -359,6 +385,9 @@ export function CreateEventDialog({
     ) {
       setValue('goalRpe', generatedEvent.goalRpe ?? null);
     }
+    if (generatedEvent.type === EVENT_TYPE.TRAINING) {
+      setValue('objectives', generatedEvent.objectives ?? []);
+    }
     const generatedSteps =
       generatedEvent.type === EVENT_TYPE.TRAINING &&
       'workout' in generatedEvent &&
@@ -419,6 +448,12 @@ export function CreateEventDialog({
     }
     if (isTraining && trainingEventData && 'goalRpe' in trainingEventData) {
       setValue('goalRpe', trainingEventData.goalRpe ?? null);
+    }
+    if (
+      modifiedEvent.type === EVENT_TYPE.TRAINING &&
+      modifiedEvent.objectives !== undefined
+    ) {
+      setValue('objectives', modifiedEvent.objectives);
     }
     // Always update workout steps for training events, even if empty
     // This ensures that AI modifications (including removal of steps) are reflected
@@ -503,7 +538,7 @@ export function CreateEventDialog({
   );
 
   const actions = (
-    <div className="flex flex-col items-stretch gap-3 max-md:sticky max-md:-bottom-4 max-md:z-10 max-md:-mx-4 max-md:border-t max-md:bg-background max-md:px-4 max-md:pt-3 max-md:pb-[calc(0.75rem+var(--safe-bottom))]">
+    <div className="flex flex-col items-stretch gap-3 max-md:sticky max-md:-bottom-(--sheet-end) max-md:z-10 max-md:-mx-4 max-md:border-t max-md:bg-background max-md:px-4 max-md:pt-3 max-md:pb-[calc(0.75rem+var(--safe-bottom))]">
       <div className="flex items-center gap-2">
         <Button
           type="submit"
@@ -584,6 +619,14 @@ export function CreateEventDialog({
                 onFollowWorkout={followWorkout}
                 hasGoals={hasGoals}
               />
+              {!isTemplate && sportValue && isRouteSport(sportValue) && (
+                <RouteField
+                  eventId={'event' in rest ? rest.event?.eventId : undefined}
+                  athleteId={workoutAthleteId ?? undefined}
+                  choice={routeChoice}
+                  onChange={setRouteChoice}
+                />
+              )}
               {canRepeat && <RepeatFields startDate={startDateValue} />}
               <div className="md:mt-auto">{actions}</div>
             </aside>

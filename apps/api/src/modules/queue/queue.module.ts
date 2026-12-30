@@ -12,6 +12,7 @@ import { NotificationModule } from '../notification/notification.module';
 import { ProvidersSyncModule } from '../providers-sync/providers-sync.module';
 import { ActivityImportProcessor } from './processors/activity-import.processor';
 import { ActivityProcessingProcessor } from './processors/activity-processing.processor';
+import { Concept2NotificationProcessor } from './processors/concept2-notification.processor';
 import { CorosSyncProcessor } from './processors/coros-sync.processor';
 import { DuplicateActivitiesProcessor } from './processors/duplicate-activities.processor';
 import { GarminNotificationProcessor } from './processors/garmin-notification.processor';
@@ -21,8 +22,10 @@ import { ProviderFullImportProcessor } from './processors/provider-full-import.p
 import { StravaDescriptionProcessor } from './processors/strava-description.processor';
 import { StravaUploadProcessor } from './processors/strava-upload.processor';
 import { SuuntoNotificationProcessor } from './processors/suunto-notification.processor';
+import { TilesBackfillProcessor } from './processors/tiles-backfill.processor';
 import { TrainingLoadEstimationProcessor } from './processors/training-load-estimation.processor';
 import { TrainingLoadRecalcProcessor } from './processors/training-load-recalc.processor';
+import { TrainingPlanApplyProcessor } from './processors/training-plan-apply.processor';
 import { WeeklyEmailProcessor } from './processors/weekly-email.processor';
 import { QueueService } from './queue.service';
 import { GapBackfillService } from './services/gap-backfill.service';
@@ -364,6 +367,23 @@ function parseRedisUrl(redisUrl: string): {
       },
     }),
     BullModule.registerQueue({
+      name: 'concept2-notification',
+      defaultJobOptions: {
+        attempts: 5,
+        backoff: {
+          type: 'exponential',
+          delay: 30_000,
+        },
+        removeOnComplete: {
+          age: 24 * 3600,
+          count: 5000,
+        },
+        removeOnFail: {
+          age: 7 * 24 * 3600,
+        },
+      },
+    }),
+    BullModule.registerQueue({
       name: 'suunto-notification',
       defaultJobOptions: {
         attempts: 5,
@@ -427,7 +447,26 @@ function parseRedisUrl(redisUrl: string): {
       },
     }),
     BullModule.registerQueue({
+      name: 'training-plan-apply',
+      defaultJobOptions: {
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 2000 },
+        // The app polls the job for its results
+        removeOnComplete: { age: 24 * 3600, count: 1000 },
+        removeOnFail: { age: 7 * 24 * 3600 },
+      },
+    }),
+    BullModule.registerQueue({
       name: 'training-load-recalc',
+      defaultJobOptions: {
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 5000 },
+        removeOnComplete: { age: 24 * 3600, count: 1000 },
+        removeOnFail: { age: 7 * 24 * 3600 },
+      },
+    }),
+    BullModule.registerQueue({
+      name: 'tiles-backfill',
       defaultJobOptions: {
         attempts: 3,
         backoff: { type: 'exponential', delay: 5000 },
@@ -478,6 +517,7 @@ function parseRedisUrl(redisUrl: string): {
           GarminNotificationProcessor,
           SuuntoNotificationProcessor,
           PolarNotificationProcessor,
+          Concept2NotificationProcessor,
           CorosSyncProcessor,
           StravaDescriptionProcessor,
           StravaUploadProcessor,
@@ -487,7 +527,9 @@ function parseRedisUrl(redisUrl: string): {
       ? [
           ActivityProcessingProcessor,
           DuplicateActivitiesProcessor,
+          TrainingPlanApplyProcessor,
           TrainingLoadRecalcProcessor,
+          TilesBackfillProcessor,
           // The Monday emails: queued and sent where jobs are processed,
           // so one process runs the schedule
           WeeklyEmailScheduler,

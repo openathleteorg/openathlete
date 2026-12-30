@@ -138,6 +138,7 @@ enum ConnectorProvider {
   SUUNTO
   COROS
   POLAR
+  CONCEPT2
 
   @@map("connector_provider")
 }
@@ -315,6 +316,8 @@ enum AgentBlockStatus {
 enum EquipmentType {
   SHOE
   BIKE
+  CHAIN
+  CASSETTE
 
   @@map("equipment_type")
 }
@@ -399,6 +402,7 @@ enum MetricType {
   PACE_THRESHOLD
   CRITICAL_POWER_RUNNING
   CRITICAL_POWER_CYCLING
+  W_PRIME_CYCLING
   VO2MAX
   VO2MAX_CYCLING
   FTP_RUNNING
@@ -414,6 +418,7 @@ enum MetricType {
 enum TrainingLoadCalculationType {
   FOSTER_RPE // Foster method using RPE x duration
   TRIMP // TRIMP using exponential HR weighting
+  POWER_TSS // Training Stress Score from normalized power and FTP
 
   @@map("training_load_calculation_type")
 }
@@ -479,6 +484,22 @@ enum PlanStatus {
   ARCHIVED
 
   @@map("plan_status")
+}
+
+/// Which end of an applied training plan its date fixes
+enum PlanAnchor {
+  START
+  END
+
+  @@map("plan_anchor")
+}
+
+enum PlanLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+
+  @@map("plan_level")
 }
 
 enum CyclePhase {
@@ -676,6 +697,9 @@ enum LifecycleEmailKind {
   COACH_QUESTION
   /// Stripe could not charge a renewal: update the card (ref: the invoice)
   PAYMENT_FAILED
+  /// A store is set to charge Supporter again to someone on a Coach plan
+  /// (ref: the store and the day it renews)
+  STORE_STILL_RENEWS
   /// A payment page left unpaid, to those who asked for news: the link that
   /// reopens it (ref: the month, so one a month at most)
   CHECKOUT_RECOVERY

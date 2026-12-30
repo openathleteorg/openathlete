@@ -80,12 +80,13 @@ Leave a variable empty to disable the feature:
 | An "I'm looking for a coach" form for athletes without one, sent to you | `COACH_SEARCH_NOTIFY_EMAIL` (needs email)  |
 | An offer to coaches with a team to move it over with you, their requests and a note on each coach who signs up with a team sent to you | `MIGRATION_HELP_NOTIFY_EMAIL` (needs email) |
 | Organisation quote requests from a marketing site of yours (`POST /organisation-quote`), sent to you | `ORGANISATION_QUOTE_NOTIFY_EMAIL` (needs email) |
-| Device sync                                       | `STRAVA_*`, `GARMIN_*` (including `GARMIN_WEBHOOK_SECRET`), `POLAR_*`, `SUUNTO_*` |
+| Device sync                                       | `STRAVA_*`, `GARMIN_*` (including `GARMIN_WEBHOOK_SECRET`), `POLAR_*`, `SUUNTO_*`, `CONCEPT2_*` |
 | Single sign-on (OpenID Connect)                   | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_NAME`, `OIDC_AUTO_PROVISION` (see below) |
 | Images in notes and messages                      | `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_ENDPOINT` (see below) |
 | AI load estimation fallback for planned sessions  | `ENABLE_TRAINING_LOAD_ESTIMATION`                          |
 | Garmin Personal API (self-hosted personal use only) | `GARMIN_PERSONAL_API_ENABLED=true` (default: off) |
 | Activity weather from your own Open-Meteo or a proxy | `OPEN_METEO_BASE_URL`, serving `/v1/forecast` and `/v1/archive`; `OPEN_METEO_ARCHIVE_BASE_URL` when `/v1/archive` runs on another host (default: the public Open-Meteo) |
+| Place search of the calendar weather | `OPEN_METEO_GEOCODING_BASE_URL`, serving `/v1/search`; unset, the public `geocoding-api.open-meteo.com` (it does not follow `OPEN_METEO_BASE_URL`) |
 | Billing                                           | `STRIPE_*` (not needed for self-hosting)                   |
 
 #### Email
@@ -150,6 +151,9 @@ Users can always import FIT and GPX files instead (Settings > Connectors).
 | Polar    | [admin.polaraccesslink.com](https://admin.polaraccesslink.com), open to anyone                                                          | `APP_URL/auth/callback/polar`     |
 | Garmin   | [Garmin Connect Developer Program](https://developer.garmin.com/gc-developer-program/), business approval required                      | `APP_URL/auth/callback/garmin`    |
 | Suunto   | [Suunto API Zone](https://apizone.suunto.com), partner approval required                                                                | `APP_URL/auth/callback/suunto`    |
+| Concept2 | [Concept2 Logbook API](https://log.concept2.com/developers/keys)                                                                         | `APP_URL/auth/callback/concept2`  |
+
+When connecting Concept2, athletes can choose to import the last 31 days of activities. To import new activities automatically, generate a secret (`openssl rand -hex 32`), set `CONCEPT2_WEBHOOK_SECRET` in `.env`, restart the API, and register `APP_URL/api/provider/concept2/webhook/<secret>` as the webhook URL in the [Concept2 developer portal](https://log.concept2.com/developers/keys). Use the actual public HTTPS address in place of `APP_URL`, and keep the secret and full URL private. Each instance needs its own Concept2 application and webhook. Without this configuration, the manual 31-day import still works. Updates and deletions at Concept2 are not synchronized.
 
 Set the client ID and secret in `.env` (`STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET`...); Suunto also needs `SUUNTO_SUBSCRIPTION_KEY`, and `SUUNTO_WEBHOOK_SECRET` (the notification secret of your Suunto app) to verify its webhooks. A provider appears in the app once all its settings are present. Callback URLs default to `APP_URL/auth/callback/<provider>` and webhooks to `APP_URL/api/provider/<provider>/webhook`; the `*_REDIRECT_URI` and `POLAR_WEBHOOK_URL` variables override them. The API creates and repairs the Polar webhook itself when its URL is public HTTPS, and keeps its signing key in Redis; a private instance still receives Polar sessions through an hourly sync. Polar only serves what reached Flow after the user connected, for 30 days, and accepts no workouts.
 
@@ -192,6 +196,59 @@ AI features (workout generation and editing, post-activity questions, feedback a
 - **Who may use the instance keys**: `AI_HOSTED_ACCESS=everyone` (default without Stripe), `subscribers` (users whose plan includes AI), or `none`.
 - **Budget**: `AI_HOSTED_MONTHLY_BUDGET_USD` caps what each user may spend per month on the instance keys, in US dollars at the providers' prices, spread over the weeks: the allowance refills every Monday at midnight in the user's time zone. Calls are charged at their model's price (input and output tokens apart); a model the API does not know is charged like a flagship model. Once the week's allowance is used, features run only on the user's own key until the next Monday. Unset, usage is not limited. Users see the share they used in Settings > AI.
 - **Local models**: users can add any OpenAI-compatible endpoint, such as Ollama (`http://ollama:11434/v1`), vLLM or LM Studio. This is on by default without Stripe. Set `AI_ALLOW_CUSTOM_ENDPOINTS=false` on an instance open to the public: the server calls these URLs on users' behalf.
+
+#### AI gateway (one OpenAI-compatible endpoint)
+
+To send every instance AI call through one gateway, such as LiteLLM, Ollama, vLLM, LM Studio, OpenRouter or a company proxy, set the endpoint instead of a provider key. The administrator sets it, so `AI_ALLOW_CUSTOM_ENDPOINTS` (which limits what users may add) does not apply to it. Without `AI_BASE_URL`, nothing changes.
+
+```properties
+AI_BASE_URL=http://litellm:4000/v1   # up to and including /v1
+AI_API_KEY=sk-...                    # the gateway's key; empty if it needs none
+AI_MODEL_DEFAULT=openathlete         # free-form name, passed through unchanged
+AI_MODEL_EVENT_GENERATION=openathlete-strong
+```
+
+| Variable | Description |
+| --- | --- |
+| `AI_BASE_URL` | Base URL of the endpoint, up to and including `/v1`: `http://` or `https://`, without credentials, query or fragment. A trailing slash is ignored. Calls use `chat/completions`. |
+| `AI_API_KEY` | Key for `AI_BASE_URL`. |
+| `AI_MODEL_DEFAULT`, `AI_MODEL_<FEATURE>` | Model names as the gateway knows them (aliases, `openrouter/vendor/model`...). A feature without a model is unavailable: the built-in defaults name OpenAI models the gateway may not have. |
+| `AI_STRUCTURED_OUTPUT` | `json_schema` (default) asks the backend for JSON-schema output, and puts the schema in the prompt if the backend refuses it. `json_prompt` always puts it in the prompt: use it when the backend rejects or mishandles the workout schema (recursive repeat blocks). OpenAthlete validates the answer either way. |
+| `AI_TRANSCRIPTION_BASE_URL`, `AI_TRANSCRIPTION_API_KEY` | Endpoint for voice notes (OpenAI-compatible `audio/transcriptions`). Default: `AI_BASE_URL` and `AI_API_KEY`, else OpenAI with `OPENAI_API_KEY`. A key is only sent to the URL it is set for. |
+| `AI_TRANSCRIPTION_MODEL` | Default `whisper-1`. |
+| `AI_TRANSCRIPTION_LANGUAGE` | An ISO 639-1 code for every user, or `auto` to let the model detect the language. Default: each user's app language. |
+
+**Wrong settings never crash the API and never send data elsewhere.** An unusable `AI_BASE_URL` or `AI_TRANSCRIPTION_BASE_URL` (not a URL, not `http(s)`, with credentials, with a query) turns instance AI, or voice notes, off: no provider key of the instance and no OpenAI key is tried instead. The API log says which variable is wrong at start (`Instance AI endpoint: ...`). It never prints a value. A feature without a model (`AI_MODEL_DEFAULT` or `AI_MODEL_<FEATURE>`) is listed there too, and stays unavailable. Voice notes answer HTTP 503 while their settings are missing or wrong. An unknown `AI_STRUCTURED_OUTPUT` or `AI_TRANSCRIPTION_LANGUAGE` is reported and replaced by its default.
+
+**Security notes.**
+- The URLs are set by you, not by users, so they do not need `AI_ALLOW_CUSTOM_ENDPOINTS`. Point them only at a gateway you trust: it receives the training data of every user who allowed AI, and the voice notes.
+- Keys are sent only to the URL they belong to: `AI_API_KEY` to `AI_BASE_URL`, `AI_TRANSCRIPTION_API_KEY` to the transcription URL, `OPENAI_API_KEY` only to OpenAI. Keep them in the environment, not in a URL.
+- When a custom transcription endpoint refuses a recording, the user only sees that it could not be read. The endpoint's own message goes to the API log.
+- Prefer `https://` or a private network, since keys and data cross this connection.
+
+`AI_HOSTED_ACCESS` still decides who may use the endpoint. Models behind it have no known price, so their tokens are counted but never use up the weekly allowance in dollars. Users see "Custom endpoint" as the recipient before they allow AI to run.
+
+A LiteLLM example (`config.yaml`), with an alias for each feature and a local Whisper:
+
+```yaml
+model_list:
+  - model_name: openathlete
+    litellm_params:
+      model: ollama_chat/qwen3:14b
+      api_base: http://ollama:11434
+  - model_name: whisper-1
+    litellm_params:
+      model: whisper/whisper-large-v3
+      api_base: http://whisper:8000/v1
+```
+
+```properties
+AI_BASE_URL=http://litellm:4000/v1
+AI_API_KEY=sk-litellm-virtual-key
+AI_MODEL_DEFAULT=openathlete
+AI_STRUCTURED_OUTPUT=json_prompt
+AI_TRANSCRIPTION_LANGUAGE=auto
+```
 
 For background features (post-activity questions, feedback analysis, AI load estimation fallback), an athlete without AI uses their coach's key or plan.
 
@@ -270,6 +327,7 @@ Commands run inside the API container:
 ```bash
 docker compose exec api openathlete list-users
 docker compose exec api openathlete reset-password ana@example.com
+docker compose exec api openathlete change-email ana@example.com ana@new.example.com --yes
 docker compose exec api openathlete delete-user ana@example.com --yes
 docker compose exec -T api openathlete delete-users --yes < emails.txt
 docker compose exec api openathlete garmin-backfill
@@ -278,6 +336,7 @@ docker compose exec api openathlete migration-analyze 12 15 --yes
 
 - `list-users` lists the accounts with their id, name, roles and creation date.
 - `reset-password` prints a link to set a new password, valid 15 minutes, to pass on to the person.
+- `change-email` moves the account to another address: same account, same data, same password. Check first that the person reads the new address. Without `--yes` it only says what it would do.
 - `delete-user` deletes the account and all its data, as the user would from Settings; it asks for `--yes`.
 - `delete-users` does the same for every email of the file, one per line, after a wave of fake sign-ups for instance. Without `--yes` it only counts the accounts it would delete.
 - `garmin-backfill` asks Garmin to send the last 30 days of activities of every connected Garmin account again, after notifications were lost (the API was down for long, or failed to read them). Activities already imported are skipped.
@@ -325,6 +384,8 @@ Configure the API with the variables from `apps/api/.env.example` (at least `DAT
 ```bash
 VITE_API_BASE_URL=https://api.your-domain.com pnpm web build
 ```
+
+Add `VITE_SATELLITE_MAP=true` to offer a satellite base map on the tile explorer and the heatmap. Its images come from Esri (`server.arcgisonline.com`); without it, as in the published images, the app never contacts that host. For a Docker image of your own, pass it as a build argument.
 
 Serve `apps/web/dist` with any static web server, falling back to `index.html` for client-side routes:
 

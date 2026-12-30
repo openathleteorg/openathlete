@@ -72,7 +72,13 @@ function setup(users = [{ userId: 7, email: 'ana@example.com' }]) {
       createToken: jest.fn().mockResolvedValue({ token: 'tok-123' }),
     },
     accountDeletion: { deleteAccount: jest.fn() },
-    resendContacts: { isEnabled: jest.fn(), syncAll: jest.fn() },
+    resendContacts: {
+      isEnabled: jest.fn(),
+      syncAll: jest.fn(),
+      sync: jest.fn().mockResolvedValue(true),
+      remove: jest.fn().mockResolvedValue(true),
+    },
+    setStripeCustomerEmail: jest.fn(),
     appUrl: 'https://train.example.org/',
     campaignPreview: jest
       .fn()
@@ -109,6 +115,152 @@ describe('admin commands', () => {
     expect(lines[1]).toBe(
       'https://train.example.org/auth/password-reset?token=tok-123',
     );
+  });
+
+  describe('change-email', () => {
+    function changeSetup({
+      taken = null as { userId: number } | null,
+      customer = null as string | null,
+      clubCustomer = null as string | null,
+      consent = null as Date | null,
+    } = {}) {
+      const base = setup();
+      const prisma = {
+        user: {
+          findFirst: jest
+            .fn()
+            .mockImplementation(({ where }) =>
+              Promise.resolve(
+                where.userId ? taken : { userId: 7, email: 'ana@example.com' },
+              ),
+            ),
+          findUniqueOrThrow: jest.fn().mockResolvedValue({
+            emailNewsConsentAt: consent,
+            subscription: customer ? { stripeCustomerId: customer } : null,
+            clubMemberships: clubCustomer
+              ? [{ club: { subscription: { stripeCustomerId: clubCustomer } } }]
+              : [],
+          }),
+          update: jest.fn(),
+        },
+        athleteInvitation: { updateMany: jest.fn() },
+        coachInvitation: { updateMany: jest.fn() },
+        clubInvitation: { updateMany: jest.fn() },
+        token: { deleteMany: jest.fn() },
+        $transaction: jest.fn().mockResolvedValue([]),
+      };
+      Object.assign(base.deps.prisma, prisma);
+      jest.mocked(base.deps.resendContacts.isEnabled).mockReturnValue(true);
+      return { ...base, prisma };
+    }
+
+    it('says what it would do, and changes nothing without --yes', async () => {
+      const { deps, lines, prisma, run } = changeSetup({
+        customer: 'cus_1',
+        consent: new Date(),
+      });
+      expect(await run('change-email', 'ana@example.com', 'ana@new.org')).toBe(
+        1,
+      );
+      expect(lines).toEqual([
+        'This moves user 7 from ana@example.com to ana@new.org, with their open invitations, 1 Stripe customer, their Resend contact. Add --yes to confirm.',
+      ]);
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(deps.setStripeCustomerEmail).not.toHaveBeenCalled();
+      expect(deps.resendContacts.remove).not.toHaveBeenCalled();
+    });
+
+    it('moves the same account, in lower case, and its open invitations', async () => {
+      const { deps, lines, prisma, run } = changeSetup();
+      expect(
+        await run('change-email', 'Ana@Example.com', 'Ana@New.org', '--yes'),
+      ).toBe(0);
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { userId: 7 },
+        data: { email: 'ana@new.org' },
+      });
+      for (const { updateMany } of [
+        prisma.athleteInvitation,
+        prisma.coachInvitation,
+        prisma.clubInvitation,
+      ]) {
+        expect(updateMany).toHaveBeenCalledWith(
+          expect.objectContaining({ data: { email: 'ana@new.org' } }),
+        );
+      }
+      expect(prisma.token.deleteMany).toHaveBeenCalledWith({
+        where: { userId: 7, type: 'PASSWORD_RESET' },
+      });
+      // No Stripe customer, no consent to the news: neither is touched
+      expect(deps.setStripeCustomerEmail).not.toHaveBeenCalled();
+      expect(deps.resendContacts.sync).not.toHaveBeenCalled();
+      expect(lines.at(-1)).toContain('sign in again with ana@new.org');
+    });
+
+    it('updates the Stripe customers and the Resend contact', async () => {
+      const { deps, run } = changeSetup({
+        customer: 'cus_1',
+        clubCustomer: 'cus_club',
+        consent: new Date(),
+      });
+      expect(
+        await run('change-email', 'ana@example.com', 'ana@new.org', '--yes'),
+      ).toBe(0);
+      expect(jest.mocked(deps.setStripeCustomerEmail).mock.calls).toEqual([
+        ['cus_1', 'ana@new.org'],
+        ['cus_club', 'ana@new.org'],
+      ]);
+      expect(deps.resendContacts.remove).toHaveBeenCalledWith(
+        'ana@example.com',
+      );
+      expect(deps.resendContacts.sync).toHaveBeenCalledWith(7);
+    });
+
+    it('keeps the change when Stripe and Resend fail, and says so', async () => {
+      const { deps, lines, prisma, run } = changeSetup({
+        customer: 'cus_1',
+        consent: new Date(),
+      });
+      jest
+        .mocked(deps.setStripeCustomerEmail)
+        .mockRejectedValue(new Error('Stripe down'));
+      jest.mocked(deps.resendContacts.remove).mockResolvedValue(false);
+      expect(
+        await run('change-email', 'ana@example.com', 'ana@new.org', '--yes'),
+      ).toBe(1);
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(lines[0]).toBe('User 7 moved from ana@example.com to ana@new.org');
+      expect(lines[1]).toContain('cus_1 NOT updated');
+      expect(lines[1]).toContain('Stripe down');
+      expect(lines[2]).toContain('delete ana@example.com there');
+      expect(lines.at(-1)).toContain('sign in again');
+    });
+
+    it('refuses the address of another account, a wrong one or the same one', async () => {
+      const { lines, prisma, run } = changeSetup({ taken: { userId: 9 } });
+      const change = (to: string) =>
+        run('change-email', 'ana@example.com', to, '--yes');
+      expect(await change('Bob@Example.com')).toBe(1);
+      expect(prisma.user.findFirst).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: {
+            email: { equals: 'bob@example.com', mode: 'insensitive' },
+            userId: { not: 7 },
+          },
+        }),
+      );
+      expect(await change('not-an-email')).toBe(1);
+      expect(await change('ANA@example.com')).toBe(1);
+      expect(await run('change-email', 'ana@example.com', '--yes')).toBe(1);
+      expect(lines).toEqual([
+        'bob@example.com is the address of another account (user 9)',
+        'not-an-email is not an email address',
+        'ana@example.com already is the address of this account',
+        USAGE,
+      ]);
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
   });
 
   it('deletes an account only once confirmed', async () => {

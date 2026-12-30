@@ -8,6 +8,10 @@ import { TrainingPlanService } from '../core/services/training-plan.service';
 import { SeoPlanController } from './seo-plan.controller';
 import { SeoPlanService } from './seo-plan.service';
 
+// An ESM package Jest cannot load, pulled in through the plan library's
+// event service; unused here
+jest.mock('@garmin/fitsdk', () => ({}));
+
 const COACHED = 11;
 const STRANGER = 99;
 const user = {

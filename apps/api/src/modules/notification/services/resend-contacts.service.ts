@@ -71,9 +71,9 @@ export class ResendContactsService {
     }
   }
 
-  /** For a deleted account: the contact goes with it */
-  async remove(email: string): Promise<void> {
-    if (!this.isEnabled()) return;
+  /** For a deleted account, or an address it left: the contact goes too */
+  async remove(email: string): Promise<boolean> {
+    if (!this.isEnabled()) return false;
     try {
       const response = await this.request(
         'DELETE',
@@ -82,10 +82,12 @@ export class ResendContactsService {
       if (!response.ok && response.status !== 404) {
         throw new Error(`HTTP ${response.status}`);
       }
+      return true;
     } catch (error) {
       this.logger.warn(
         `Could not remove the Resend contact ${maskEmail(email)}: ${String(error)}`,
       );
+      return false;
     }
   }
 

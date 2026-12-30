@@ -21,8 +21,10 @@ x-api-env: &api-env
   GARMIN_PERSONAL_API_ENABLED: '${E2E_GARMIN_PERSONAL_API_ENABLED:-false}'
   # Garmin notifications must carry it in their URL
   GARMIN_WEBHOOK_SECRET: e2e-garmin-webhook-secret
+  CONCEPT2_WEBHOOK_SECRET: e2e-concept2-webhook-secret
   # Activity weather comes from the fake-open-meteo service, never the internet
   OPEN_METEO_BASE_URL: http://fake-open-meteo:8080
+  OPEN_METEO_GEOCODING_BASE_URL: http://fake-open-meteo:8080
 
 services:
   postgres:

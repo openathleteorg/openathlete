@@ -139,7 +139,7 @@ export function AthletesTab() {
         }
       >
         {isLoadingAthletes ? (
-          <SettingsRowsSkeleton count={3} />
+          <SettingsRowsSkeleton count={10} />
         ) : !athletes?.length ? (
           <>
             <SettingsEmpty>{m.no_athletes_yet()}</SettingsEmpty>

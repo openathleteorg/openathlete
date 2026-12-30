@@ -32,6 +32,7 @@ function setup({
   row = {} as Record<string, unknown>,
   readable = 0,
   unreadableCount = 0,
+  job = undefined as unknown,
 } = {}) {
   const current = {
     migrationImportId: 7,
@@ -54,6 +55,7 @@ function setup({
         updates.push(data);
         return current;
       }),
+      findUnique: jest.fn(async () => current),
       findMany: jest.fn(async () => [] as unknown[]),
       // The first container to claim a reminder sends it
       updateMany: jest.fn(async () => ({ count: 1 })),
@@ -72,6 +74,7 @@ function setup({
     },
   };
   const emitter = { emit: jest.fn() };
+  const queue = { add: jest.fn(), getJob: jest.fn(async () => job) };
   const config = {
     get: (key: string) =>
       ({
@@ -86,7 +89,7 @@ function setup({
     {
       preview: async () => preview(readable, unreadableCount),
     } as never,
-    { add: jest.fn() } as never,
+    queue as never,
     config as never,
     emitter as never,
   );
@@ -94,7 +97,7 @@ function setup({
     emitter.emit.mock.calls
       .filter(([slug]) => slug === SendEmailEvent.SLUG)
       .map(([, event]) => (event as SendEmailEvent<never>).payload);
-  return { service, updates, emails, prisma };
+  return { service, updates, emails, prisma, queue };
 }
 
 describe('MigrationService review', () => {
@@ -190,6 +193,41 @@ describe('MigrationService review', () => {
     const selfHosted = setup({ team: '', unreadableCount: 2 });
     await selfHosted.service.analyze(7);
     expect(selfHosted.emails()).toEqual([]);
+  });
+});
+
+describe('MigrationService confirm', () => {
+  const user = { userId: 1 } as never;
+  const job = (state: 'completed' | 'active') => ({
+    isCompleted: async () => state === 'completed',
+    isFailed: async () => false,
+    remove: jest.fn(),
+  });
+
+  it('imports again an import analysed again after a first import', async () => {
+    const finished = job('completed');
+    const { service, queue } = setup({
+      row: { status: MigrationStatus.READY },
+      job: finished,
+    });
+    await service.confirm(user, 7);
+    // The first import's job keeps the id: left there, the new one is dropped
+    expect(finished.remove).toHaveBeenCalled();
+    expect(queue.add).toHaveBeenCalledWith(
+      'import',
+      { kind: 'import', migrationImportId: 7 },
+      expect.objectContaining({ jobId: 'migration-import-7' }),
+    );
+  });
+
+  it('leaves a running job alone', async () => {
+    const running = job('active');
+    const { service } = setup({
+      row: { status: MigrationStatus.READY },
+      job: running,
+    });
+    await service.confirm(user, 7);
+    expect(running.remove).not.toHaveBeenCalled();
   });
 });
 

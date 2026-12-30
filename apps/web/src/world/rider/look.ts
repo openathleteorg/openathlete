@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { sexOf } from './people';
 import {
   type BikeSpec,
   DEFAULT_BIKE,
@@ -126,12 +127,13 @@ export const DEFAULT_LOOK: RiderLook = lookSchema.parse({});
 export function randomLook(random: () => number = Math.random): RiderLook {
   const one = <T>(values: readonly T[]) =>
     values[Math.floor(random() * values.length)];
+  const face = one(FACES);
   return {
     skin: one(SKINS),
-    face: one(FACES),
+    face,
     hair: one(HAIRS),
     hairColour: one(HAIR_COLOURS),
-    beard: one(BEARDS),
+    beard: sexOf(face) === 'f' ? 'none' : one(BEARDS),
     jersey: one(JERSEY_COLOURS),
     design: one(JERSEY_DESIGNS),
     helmet: one(HELMET_COLOURS),

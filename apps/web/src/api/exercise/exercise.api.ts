@@ -29,11 +29,15 @@ export interface ExerciseCatalog {
   exercises: CatalogExercise[];
 }
 
+/** Languages the catalog is written in; the others read it in English */
+const CATALOG_LOCALES = ['de', 'en', 'es', 'fr', 'it', 'nl', 'pl', 'pt-BR'];
+
 export class ExerciseAPI {
   /** A static file of the app: it works offline and on every instance */
   static async getCatalog(locale: string): Promise<ExerciseCatalog> {
+    const language = CATALOG_LOCALES.includes(locale) ? locale : 'en';
     const response = await fetch(
-      `${import.meta.env.BASE_URL}exercises/catalog.${locale}.json`,
+      `${import.meta.env.BASE_URL}exercises/catalog.${language}.json`,
     );
     if (!response.ok) throw new Error(`catalog ${response.status}`);
     return response.json();

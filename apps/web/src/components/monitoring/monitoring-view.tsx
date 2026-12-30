@@ -19,6 +19,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAppBar } from '@/hooks/use-app-bar';
+import { useSetPageActions } from '@/hooks/use-page-actions';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
@@ -36,7 +37,7 @@ import {
   LayoutList,
   Printer,
 } from 'lucide-react';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import {
@@ -197,6 +198,31 @@ export function MonitoringView({ athleteId }: { athleteId: number }) {
     !settings.monitoringCustomKeys.length ||
     settings.monitoringCustomKeys.includes(key);
 
+  // In the bar's menu on a phone, where the charts take the screen
+  const exportRef = useRef(exportCsv);
+  useEffect(() => {
+    exportRef.current = exportCsv;
+  });
+  const actions = useMemo(
+    () =>
+      name
+        ? [
+            {
+              label: m.monitoring_export_csv(),
+              icon: Download,
+              onClick: () => exportRef.current(),
+            },
+            {
+              label: m.monitoring_print(),
+              icon: Printer,
+              onClick: () => window.print(),
+            },
+          ]
+        : undefined,
+    [name],
+  );
+  useSetPageActions(actions);
+
   return (
     <div className="flex flex-col gap-4 p-4 md:p-6" data-monitoring-view>
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -315,6 +341,7 @@ export function MonitoringView({ athleteId }: { athleteId: number }) {
           </Popover>
           <Button
             variant="outline"
+            className="max-md:hidden"
             onClick={exportCsv}
             disabled={!view}
             data-monitoring-csv
@@ -324,6 +351,7 @@ export function MonitoringView({ athleteId }: { athleteId: number }) {
           </Button>
           <Button
             variant="outline"
+            className="max-md:hidden"
             onClick={() => window.print()}
             disabled={!view}
           >

@@ -23,6 +23,7 @@ import {
 import { Athlete, TrainingLoadCalculationType } from '@openathlete/database';
 import {
   CalendarDayForm,
+  CalendarLoadSummary,
   DailyTrainingLoad,
   TrainingLoadMetrics,
 } from '@openathlete/shared';
@@ -63,7 +64,7 @@ export class TrainingLoadController {
           type: 'string',
           enum: Object.values(TrainingLoadCalculationType),
           description:
-            'Training load calculation method. FOSTER_RPE uses RPE × duration. TRIMP uses exponential HR weighting with gender-specific coefficients.',
+            'Training load calculation method. FOSTER_RPE uses RPE × duration. TRIMP uses exponential HR weighting with gender-specific coefficients. POWER_TSS scores normalized power versus the FTP metric of the sport (requires a device power stream; estimated or meterless average watts are not scored).',
           example: 'TRIMP',
         },
       },
@@ -103,6 +104,11 @@ export class TrainingLoadController {
             hrMax: { type: 'number', nullable: true },
             hrRest: { type: 'number', nullable: true },
             hrReserve: { type: 'number', nullable: true },
+            // POWER_TSS metadata
+            normalizedPower: { type: 'number', nullable: true },
+            ftp: { type: 'number', nullable: true },
+            intensityFactor: { type: 'number', nullable: true },
+            method: { type: 'string', nullable: true },
           },
         },
         createdAt: { type: 'string', format: 'date-time' },
@@ -113,7 +119,7 @@ export class TrainingLoadController {
   @ApiResponse({
     status: 400,
     description:
-      'Bad request - missing required data (RPE for FOSTER_RPE, HR metrics/stream for TRIMP)',
+      'Bad request - missing required data (RPE for FOSTER_RPE, HR metrics/stream for TRIMP, power data and an FTP metric for POWER_TSS)',
   })
   @ApiResponse({
     status: 401,
@@ -501,6 +507,38 @@ export class TrainingLoadController {
       throw new BadRequestException('At most two years, in order');
     }
     return this.trainingLoadService.getDailyForm(
+      user,
+      start,
+      end,
+      athleteId,
+      wellness === 'true',
+    );
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
+  @Get('calendar-summary')
+  @ApiOperation({ summary: 'Daily form and weekly training load in one range' })
+  async getCalendarLoadSummary(
+    @JwtUser() user: AuthUser,
+    @Query('startDate') startDate: string,
+    @Query('endDate') endDate: string,
+    @Query('wellness') wellness?: string,
+    @Query('athleteId', new ParseIntPipe({ optional: true }))
+    athleteId?: Athlete['athleteId'],
+  ): Promise<CalendarLoadSummary> {
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+      throw new BadRequestException('startDate and endDate are required');
+    }
+    if (
+      end < start ||
+      end.getTime() - start.getTime() > 731 * 24 * 3600 * 1000
+    ) {
+      throw new BadRequestException('At most two years, in order');
+    }
+    return this.trainingLoadService.getCalendarLoadSummary(
       user,
       start,
       end,

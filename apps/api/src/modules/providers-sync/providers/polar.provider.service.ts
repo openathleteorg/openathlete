@@ -21,6 +21,7 @@ import {
 import { ActivityStream, ApiEnvSchemaType } from '@openathlete/shared';
 
 import { streamUpdate } from 'src/modules/core/helpers/activity-corrections';
+import { fitRecordingFields } from 'src/modules/core/helpers/fit-recording-fields';
 
 import { ActivityFileParserService } from '../../core/helpers/activity-file-parser.service';
 import { compressActivityStream } from '../../core/helpers/activity-stream';
@@ -640,6 +641,7 @@ export class PolarProviderService
   ): Promise<void> {
     const exerciseId = encodeURIComponent(activity.externalId ?? '');
     let stream: ActivityStream | null = null;
+    let recordingFields: ReturnType<typeof fitRecordingFields> = {};
 
     for (const type of ['fit', 'gpx'] as const) {
       try {
@@ -654,6 +656,7 @@ export class PolarProviderService
           type === 'fit' ? 'FIT' : 'GPX',
         );
         stream = parsed.stream;
+        recordingFields = fitRecordingFields(parsed, activity.deviceName);
         break;
       } catch (error) {
         if (error instanceof ProviderRateLimitError) throw error;
@@ -667,11 +670,14 @@ export class PolarProviderService
     await this.prisma.eventActivity.update({
       where: { eventActivityId: activity.eventActivityId },
       // A corrected activity keeps its corrections over the new recording
-      data: await streamUpdate(
-        this.prisma,
-        activity.eventActivityId,
-        compressActivityStream(stream),
-      ),
+      data: {
+        ...(await streamUpdate(
+          this.prisma,
+          activity.eventActivityId,
+          compressActivityStream(stream),
+        )),
+        ...recordingFields,
+      },
     });
   }
 

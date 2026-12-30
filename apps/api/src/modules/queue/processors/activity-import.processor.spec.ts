@@ -3,6 +3,7 @@ import { DelayedError, Job } from 'bullmq';
 import { ConnectorProvider, SportType } from '@openathlete/database';
 
 import { CoachActivityNoticeEvent } from '../../../events/coach-activity-notice.event';
+import { ActivityInProgressError } from '../../providers-sync/errors/activity-in-progress.error';
 import { ProviderRateLimitError } from '../../providers-sync/errors/provider-rate-limit.error';
 import { ActivityImportJobData } from '../queue.service';
 import { ActivityImportProcessor } from './activity-import.processor';
@@ -70,6 +71,9 @@ function setup(
   const queue = { addActivityProcessingJob: jest.fn() };
   const emitter = { emit: jest.fn() };
   const descriptions = { schedule: jest.fn().mockResolvedValue(true) };
+  const concept2 = {
+    importActivity: jest.fn().mockResolvedValue({ activity: saved, created }),
+  };
   const processor = new ActivityImportProcessor(
     prisma as never,
     strava as never,
@@ -79,6 +83,7 @@ function setup(
     {} as never,
     queue as never,
     duplicates as never,
+    concept2 as never,
     emitter as never,
     undefined,
     descriptions as never,
@@ -91,6 +96,7 @@ function setup(
     strava,
     duplicates,
     descriptions,
+    concept2,
   };
 }
 
@@ -111,6 +117,15 @@ const job = (bulkImport = false) =>
   }) as unknown as Job<ActivityImportJobData>;
 
 describe('ActivityImportProcessor', () => {
+  it('imports queued Concept2 activities through the Concept2 service', async () => {
+    const { processor, concept2, queue } = setup(true, {
+      provider: ConnectorProvider.CONCEPT2,
+    });
+    await processor.process(job(true));
+    expect(concept2.importActivity).toHaveBeenCalledTimes(1);
+    expect(queue.addActivityProcessingJob).toHaveBeenCalledWith(31, 30, true);
+  });
+
   it('announces an activity to coaches when this import saved it', async () => {
     const { processor, emitter, queue } = setup(true);
     await expect(processor.process(job())).resolves.toMatchObject({
@@ -269,6 +284,21 @@ describe('ActivityImportProcessor', () => {
       skipped: 'account-inactive',
     });
     expect(strava.importActivity).not.toHaveBeenCalled();
+  });
+
+  it('leaves an activity still being recorded to the next sync', async () => {
+    const { processor, strava, emitter, queue } = setup(true);
+    strava.importActivity.mockRejectedValue(
+      new ActivityInProgressError('COROS', 'coros-1'),
+    );
+    // Completed, not failed or delayed: the sync then queues it again, with
+    // the totals of the finished activity
+    await expect(processor.process(job(), 'token')).resolves.toEqual({
+      success: true,
+      skipped: 'in-progress',
+    });
+    expect(emitter.emit).not.toHaveBeenCalled();
+    expect(queue.addActivityProcessingJob).not.toHaveBeenCalled();
   });
 
   it('waits for the quota without spending an attempt', async () => {

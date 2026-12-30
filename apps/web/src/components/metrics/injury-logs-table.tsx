@@ -1,4 +1,8 @@
-import { useGetInjuriesQuery } from '@/api/injury';
+import {
+  useDeleteInjuryMutation,
+  useGetInjuriesQuery,
+  useUpdateInjuryMutation,
+} from '@/api/injury';
 import {
   Card,
   CardContent,
@@ -20,9 +24,21 @@ import { getPainScoreColor } from '@/utils/color';
 import { injuryStatusLabelMap } from '@/utils/label-map/core';
 import { cn } from '@/utils/shadcn';
 import { format } from 'date-fns';
+import { Trash } from 'lucide-react';
+import { useState } from 'react';
+import { toast } from 'sonner';
 
-import { AthleteInjury } from '@openathlete/shared';
+import { AthleteInjury, INJURY_STATUS } from '@openathlete/shared';
 
+import { ConfirmAction } from '../confirm-action';
+import { Button } from '../ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../ui/select';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 
 interface InjuryLogsTableProps {
@@ -35,6 +51,68 @@ export function InjuryLogsTable({
   className,
 }: InjuryLogsTableProps) {
   const { data: injuries = [], isLoading } = useGetInjuriesQuery(athleteId);
+  const updateInjury = useUpdateInjuryMutation();
+  const deleteInjury = useDeleteInjuryMutation();
+  const [pendingDelete, setPendingDelete] = useState<AthleteInjury | null>(
+    null,
+  );
+
+  const setStatus = (injury: AthleteInjury, status: INJURY_STATUS) =>
+    updateInjury.mutate(
+      { athleteInjuryId: injury.athleteInjuryId, body: { status } },
+      { onError: () => toast.error(m.injury_update_failed()) },
+    );
+
+  const confirmDelete = () => {
+    if (!pendingDelete) return;
+    deleteInjury.mutate(pendingDelete.athleteInjuryId, {
+      onSuccess: () => setPendingDelete(null),
+      onError: () => {
+        setPendingDelete(null);
+        toast.error(m.injury_delete_failed());
+      },
+    });
+  };
+
+  /**
+   * The status is its own column: the entry's state is data, not an action,
+   * and the dropdown is the easiest place to read and change it.
+   */
+  const statusCell = (injury: AthleteInjury) => (
+    <Select
+      value={injury.status}
+      disabled={updateInjury.isPending}
+      onValueChange={(value) => setStatus(injury, value as INJURY_STATUS)}
+    >
+      <SelectTrigger
+        className="h-8 w-[9.5rem]"
+        aria-label={`${m.status()} ${injury.location}`}
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {Object.values(INJURY_STATUS).map((status) => (
+          <SelectItem key={status} value={status}>
+            {injuryStatusLabelMap[status]}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+
+  const rowActions = (injury: AthleteInjury) => (
+    <TableCell className="text-right">
+      <Button
+        variant="ghost"
+        size="icon"
+        className="max-md:w-11"
+        aria-label={`${m.injury_delete()} ${injury.location}`}
+        onClick={() => setPendingDelete(injury)}
+      >
+        <Trash className="size-4" />
+      </Button>
+    </TableCell>
+  );
 
   if (isLoading) {
     return (
@@ -51,11 +129,12 @@ export function InjuryLogsTable({
                 <TableHead>{m.pain_score()}</TableHead>
                 <TableHead>{m.status()}</TableHead>
                 <TableHead>{m.context()}</TableHead>
+                <TableHead className="text-right">{m.actions()}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {Array.from({ length: 3 }).map((_, i) => (
-                <SkeletonTableRow key={i} colCount={5} />
+                <SkeletonTableRow key={i} colCount={6} />
               ))}
             </TableBody>
           </Table>
@@ -94,6 +173,7 @@ export function InjuryLogsTable({
               <TableHead>{m.pain_score()}</TableHead>
               <TableHead>{m.status()}</TableHead>
               <TableHead>{m.context()}</TableHead>
+              <TableHead className="text-right">{m.actions()}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -113,7 +193,7 @@ export function InjuryLogsTable({
                     {(injury.painScore * 10).toFixed(0)}/10
                   </div>
                 </TableCell>
-                <TableCell>{injuryStatusLabelMap[injury.status]}</TableCell>
+                <TableCell>{statusCell(injury)}</TableCell>
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <TableCell className="max-w-md truncate">
@@ -124,11 +204,20 @@ export function InjuryLogsTable({
                     <p className="text-sm">{injury.context}</p>
                   </TooltipContent>
                 </Tooltip>
+                {rowActions(injury)}
               </TableRow>
             ))}
           </TableBody>
         </Table>
       </CardContent>
+      <ConfirmAction
+        open={pendingDelete !== null}
+        onClose={() => setPendingDelete(null)}
+        onConfirm={confirmDelete}
+        title={m.injury_delete()}
+        message={m.injury_delete_confirm()}
+        isLoading={deleteInjury.isPending}
+      />
     </Card>
   );
 }

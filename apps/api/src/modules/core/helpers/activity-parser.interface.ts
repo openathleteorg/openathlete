@@ -1,10 +1,13 @@
-import { ActivityStream } from '@openathlete/shared';
+import { ActivityStream, type RecordingMetadata } from '@openathlete/shared';
+
+import type { LapTotals } from './activity-segment';
 
 export interface FitFileSegment {
   startTimeSeconds: number;
   endTimeSeconds: number;
   orderIndex: number;
   name?: string;
+  totals?: LapTotals;
 }
 
 export interface ActivityParseResult {
@@ -14,6 +17,8 @@ export interface ActivityParseResult {
     fileType: unknown;
     sessions: Array<Record<string, unknown>>;
     decodeErrors: boolean;
+    deviceName?: string;
+    recordingMetadata?: RecordingMetadata;
   };
   segments?: FitFileSegment[];
 }

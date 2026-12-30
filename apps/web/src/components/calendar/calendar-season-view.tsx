@@ -210,7 +210,7 @@ export function CalendarSeasonView() {
   };
 
   return (
-    <div data-calendar-season className="space-y-4 px-4 md:px-0">
+    <div data-calendar-season className="space-y-4 px-4 pt-3 pb-24 md:p-0">
       <div className="flex flex-wrap items-center justify-end gap-2">
         <div
           role="radiogroup"
@@ -294,7 +294,7 @@ export function CalendarSeasonView() {
               data-season-week={format(week.start, 'yyyy-MM-dd')}
               className={cn(
                 COLUMNS,
-                'min-h-10 border-b last:border-b-0',
+                'min-h-10 border-b last:border-b-0 max-md:min-h-12',
                 current && 'bg-primary/5',
                 week.start.getDate() <= 7 &&
                   index > 0 &&
@@ -352,7 +352,7 @@ export function CalendarSeasonView() {
                       key={lane}
                       data-season-cycle={cycle.cycleId}
                       className={cn(
-                        'relative flex min-w-0 flex-1 cursor-pointer items-start overflow-hidden px-1 text-[11px] font-semibold text-white',
+                        'relative flex min-w-0 flex-1 cursor-pointer items-start overflow-hidden px-1 text-2xs font-semibold text-white',
                         isStart ? 'mt-1 rounded-t-md' : '-mt-px',
                         isEnd ? 'mb-1 rounded-b-md' : '-mb-px',
                       )}
@@ -360,7 +360,8 @@ export function CalendarSeasonView() {
                       title={cycle.name}
                       onClick={() => viewCycle(cycle.cycleId)}
                     >
-                      {isStart && (
+                      {/* Its name, also when it began before the season shown */}
+                      {(isStart || index === 0) && (
                         <span className="flex min-w-0 items-center gap-1 pt-0.5">
                           {isUnavailableKind(cycle.kind) && (
                             <KindIcon aria-hidden className="size-3 shrink-0" />
@@ -458,7 +459,7 @@ export function CalendarSeasonView() {
         })}
       </div>
       {allowCreate && (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-xs text-muted-foreground max-md:hidden">
           {m.calendar_season_hint()}
         </p>
       )}

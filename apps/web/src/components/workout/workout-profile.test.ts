@@ -18,6 +18,7 @@ import {
 import {
   buildZonesByType,
   flattenSteps,
+  segmentLevels,
   zoneValueFor,
 } from './workout-profile';
 
@@ -493,5 +494,28 @@ describe('zoneValueFor', () => {
     const legacy = { sports: null, min: 1, max: 2 };
     expect(zoneValueFor([legacy], 'CYCLING')).toBe(legacy);
     expect(zoneValueFor([run], 'CYCLING')).toBeUndefined();
+  });
+});
+
+describe('segmentLevels', () => {
+  // Zone 1 has the intensity 0: without a floor its ramps have no height
+  const easy = {
+    step: {} as WorkoutStepDto,
+    duration: 600,
+    startTime: 0,
+    color: 'c1',
+    intensity: 0,
+    isWarmup: false,
+    isCooldown: false,
+  };
+  it('draws a warm-up and a cool-down in zone 1', () => {
+    expect(segmentLevels({ ...easy, isWarmup: true }, 5, 1.25, 0.1)).toEqual({
+      start: 0,
+      end: 0.1,
+    });
+    expect(segmentLevels({ ...easy, isCooldown: true }, 5, 1.25, 0.1)).toEqual({
+      start: 0.1,
+      end: 0,
+    });
   });
 });

@@ -40,6 +40,8 @@ export function useCurrentEventData(
     if (eventType === EVENT_TYPE.TRAINING) {
       return {
         type: EVENT_TYPE.TRAINING,
+        objectives:
+          (formValues as z.infer<typeof trainingEventSchema>).objectives ?? [],
         name: formValues.name || '',
         description: formValues.description || '',
         startDate: formValues.startDate || new Date(),

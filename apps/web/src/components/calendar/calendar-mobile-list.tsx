@@ -1,6 +1,7 @@
 import { Loader } from '@/components/ui/loader';
 import { m } from '@/paraglide/messages';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { format } from 'date-fns';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 
 import { EVENT_TYPE } from '@openathlete/shared';
@@ -27,7 +28,8 @@ export function CalendarMobileList({
   onSelectedDayChange,
   onPlanDay,
 }: P) {
-  const { displayedWeeks, events, cycles, allowCreate } = useCalendarContext();
+  const { displayedWeeks, events, cycles, allowCreate, weatherByDate } =
+    useCalendarContext();
 
   const parentRef = useRef<HTMLDivElement>(null);
   // Set while scrolling to a tapped day: the scroll must not change it back
@@ -90,8 +92,12 @@ export function CalendarMobileList({
           ),
       );
       const cycleSegments = calculateCyclesForDay(cycles, item.day);
+      // The weather line is one more row in the day's column
+      const weather = weatherByDate[format(item.day, 'yyyy-MM-dd')] ? 20 : 0;
       return (
-        21 + Math.max(44, dayEvents.length * 72 + cycleSegments.length * 24)
+        21 +
+        weather +
+        Math.max(44, dayEvents.length * 72 + cycleSegments.length * 24)
       );
     },
     overscan: 10,
@@ -111,6 +117,15 @@ export function CalendarMobileList({
     );
     return () => cancelAnimationFrame(frame);
   }, [isLoading, dayIndex, selectedDay, virtualizer]);
+
+  // StrictMode mounts twice in development, and the virtualizer goes back to
+  // the top each time: the second mount scrolls to the day again
+  useEffect(
+    () => () => {
+      initialScrollDone.current = false;
+    },
+    [],
+  );
 
   // A day picked in the week strip
   useEffect(() => {
@@ -246,6 +261,7 @@ export function CalendarMobileList({
                 day={item.day}
                 events={dayEvents}
                 cycleSegments={cycleSegments}
+                weather={weatherByDate[format(item.day, 'yyyy-MM-dd')]}
                 isToday={isToday}
                 isSelected={
                   item.day.toDateString() === selectedDay.toDateString()

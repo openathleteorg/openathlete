@@ -29,6 +29,8 @@ export function useTrackFormat(sport: SPORT_TYPE) {
           return m.gap();
         case 'power':
           return m.power();
+        case 'wbal':
+          return m.wbal();
         case 'heartrate':
           return m.heart_rate();
         case 'altitude':
@@ -47,6 +49,8 @@ export function useTrackFormat(sport: SPORT_TYPE) {
           return m.respiration();
         case 'stanceTime':
           return m.ground_contact_time();
+        case 'dfaAlpha1':
+          return m.dfa_alpha1();
       }
     };
 
@@ -57,6 +61,8 @@ export function useTrackFormat(sport: SPORT_TYPE) {
           return `${formatSpeed(value, speedUnit)} ${formatSpeedUnit(speedUnit)}`;
         case 'power':
           return `${Math.round(value)} ${m.watts()}`;
+        case 'wbal':
+          return `${(value / 1000).toFixed(1)} kJ`;
         case 'heartrate':
           return `${Math.round(value)} ${m.bpm()}`;
         case 'altitude':
@@ -75,6 +81,8 @@ export function useTrackFormat(sport: SPORT_TYPE) {
           return `${value.toFixed(0)} /min`;
         case 'stanceTime':
           return `${Math.round(value)} ms`;
+        case 'dfaAlpha1':
+          return value.toFixed(2);
       }
     };
 

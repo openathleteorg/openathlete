@@ -96,6 +96,10 @@ describe('push notifications', () => {
     expect(pushTapPath({ type: 'weekly_review', week: '2026-12-07' })).toBe(
       '/dashboard/today',
     );
+    expect(
+      pushTapPath({ type: 'workout_export_targets_lost', eventId: '42' }),
+    ).toBe('/dashboard/calendar?event=42');
+    expect(pushTapPath({ type: 'workout_export_targets_lost' })).toBeNull();
     expect(pushTapPath(undefined)).toBe(null);
   });
 

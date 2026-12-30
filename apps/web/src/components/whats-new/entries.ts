@@ -1,12 +1,17 @@
+import activityMaps from '@/assets/whats-new/activity-maps.webp';
 import aiAthlete from '@/assets/whats-new/ai-athlete.webp';
 import aiCoach from '@/assets/whats-new/ai-coach.webp';
 import clubs from '@/assets/whats-new/clubs.webp';
 import coachDashboard from '@/assets/whats-new/coach-dashboard.webp';
 import migration from '@/assets/whats-new/migration.webp';
+import mobileRedesign from '@/assets/whats-new/mobile-redesign.webp';
 import monitoring from '@/assets/whats-new/monitoring.webp';
 import questionnaires from '@/assets/whats-new/questionnaires.webp';
 import sleepNights from '@/assets/whats-new/sleep-nights.webp';
 import strength from '@/assets/whats-new/strength.webp';
+import trainingPlans from '@/assets/whats-new/training-plans.webp';
+import trainingRoutes from '@/assets/whats-new/training-routes.webp';
+import wbal from '@/assets/whats-new/wbal.webp';
 import world from '@/assets/whats-new/world.webp';
 import yearReview from '@/assets/whats-new/year-review.webp';
 import { m } from '@/paraglide/messages';
@@ -39,6 +44,48 @@ export interface WhatsNewEntry {
  * fix: a new one lights the dot on the user menu and the Me tab.
  */
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  {
+    id: 'activity-maps',
+    date: '2026-12-28',
+    title: m.whats_new_activity_maps_title,
+    body: m.whats_new_activity_maps_body,
+    image: activityMaps,
+    feature: Feature.ACTIVITY_MAPS,
+    path: getPath(['dashboard', 'statistics']),
+  },
+  {
+    id: 'training-routes',
+    date: '2026-12-28',
+    title: m.whats_new_training_routes_title,
+    body: m.whats_new_training_routes_body,
+    image: trainingRoutes,
+    feature: Feature.TRAINING_ROUTES,
+    path: getPath(['dashboard', 'calendar']),
+  },
+  {
+    id: 'wbal',
+    date: '2026-12-28',
+    title: m.whats_new_wbal_title,
+    body: m.whats_new_wbal_body,
+    image: wbal,
+    path: getPath(['dashboard', 'metrics']),
+  },
+  {
+    id: 'training-plans',
+    date: '2026-12-23',
+    title: m.whats_new_training_plans_title,
+    body: m.whats_new_training_plans_body,
+    image: trainingPlans,
+    feature: Feature.TRAINING_PLANS,
+    path: getPath(['dashboard', 'plans']),
+  },
+  {
+    id: 'mobile-redesign',
+    date: '2026-12-22',
+    title: m.whats_new_mobile_redesign_title,
+    body: m.whats_new_mobile_redesign_body,
+    image: mobileRedesign,
+  },
   {
     id: 'sleep-nights',
     date: '2026-12-18',

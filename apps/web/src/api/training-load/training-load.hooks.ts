@@ -188,32 +188,48 @@ export const useRecalculateAllLoadsMutation = (
   });
 };
 
-/**
- * Day by day load and form of a calendar range, with the wellness
- * measurements only when the athlete records some (`wellness`).
- */
-export const useDailyFormQuery = ({
+/** The calendar needs daily form and weekly load over the same date range. */
+export const useCalendarLoadSummaryQuery = ({
   startDate,
   endDate,
   athleteId,
   wellness,
-  enabled = true,
+  daily,
+  enabled,
 }: {
   startDate?: Date;
   endDate?: Date;
   athleteId?: number;
   wellness: boolean;
-  enabled?: boolean;
+  daily: boolean;
+  enabled: boolean;
 }) =>
   useQuery({
     enabled: enabled && Boolean(startDate && endDate && athleteId),
-    queryFn: () =>
-      TrainingLoadAPI.getDailyForm(startDate!, endDate!, athleteId, wellness),
+    queryFn: async () =>
+      daily
+        ? TrainingLoadAPI.getCalendarLoadSummary(
+            startDate!,
+            endDate!,
+            athleteId,
+            wellness,
+          )
+        : {
+            daily: [],
+            weekly: await TrainingLoadAPI.getWeeklyLoadSummary(
+              startDate!,
+              endDate!,
+              athleteId,
+            ),
+          },
+    // Existing weekly load invalidations (including calendar socket events) also refresh daily form.
     queryKey: [
-      trainingLoadKeys.getDailyForm,
+      trainingLoadKeys.getWeeklyLoadSummary,
       startDate?.toISOString(),
       endDate?.toISOString(),
       athleteId,
+      'calendar',
+      daily,
       wellness,
     ],
   });

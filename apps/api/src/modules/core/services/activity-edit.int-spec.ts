@@ -53,6 +53,7 @@ describe('editing an activity (PostgreSQL)', () => {
       {} as never,
       {} as never,
       {} as never,
+      { getParameters: jest.fn().mockResolvedValue(null) } as never,
       {} as never,
     );
     equipment = new EquipmentService(prisma);
@@ -126,6 +127,122 @@ describe('editing an activity (PostgreSQL)', () => {
       }),
     ).rejects.toThrow(BadRequestException);
     expect((await activity()).equipmentId).toBe(SHOES_ID);
+  });
+
+  it('keeps the secondary attached and detaches the old primary when the legacy slot is edited (#266 M7, #336 blocker 2)', async () => {
+    const bike = await prisma.equipment.create({
+      data: { name: 'Bike', type: 'BIKE', athleteId: DELETED_ATHLETE_ID },
+    });
+    const chain = await prisma.equipment.create({
+      data: { name: 'Chain', type: 'CHAIN', athleteId: DELETED_ATHLETE_ID },
+    });
+    const gravel = await prisma.equipment.create({
+      data: {
+        name: 'Gravel bike',
+        type: 'BIKE',
+        athleteId: DELETED_ATHLETE_ID,
+      },
+    });
+    // A ride carrying the bike as its primary and the chain as a secondary
+    const ride = await prisma.event.create({
+      data: {
+        name: 'Ride',
+        type: 'ACTIVITY',
+        startDate: new Date('2026-03-01T07:00:00Z'),
+        endDate: new Date('2026-03-01T08:00:00Z'),
+        athleteId: DELETED_ATHLETE_ID,
+        activity: {
+          create: {
+            sport: 'CYCLING',
+            distance: 40000,
+            elevationGain: 500,
+            movingTime: 5400,
+            averageSpeed: 7.4,
+            maxSpeed: 12,
+            externalId: 'ext-m7-ride',
+            equipmentId: bike.equipmentId,
+          },
+        },
+      },
+      include: { activity: true },
+    });
+    const eaId = ride.activity!.eventActivityId;
+    await prisma.eventActivityEquipment.createMany({
+      data: [
+        { eventActivityId: eaId, equipmentId: bike.equipmentId },
+        { eventActivityId: eaId, equipmentId: chain.equipmentId },
+      ],
+    });
+
+    // The web form only knows the single legacy slot: swap the primary
+    await events.updateEvent(athlete, ride.eventId, {
+      type: EVENT_TYPE.ACTIVITY,
+      equipmentId: gravel.equipmentId,
+    });
+
+    // The chain (secondary) stays attached and the primary column moved to the
+    // gravel bike; the bike (previous primary) is detached so it stops accruing
+    // distance as a phantom secondary (#336 blocker 2) — a revert of the
+    // wiring to setActivityEquipment would drop the chain here
+    const carried = (
+      await prisma.eventActivityEquipment.findMany({
+        where: { eventActivityId: eaId },
+        select: { equipmentId: true },
+      })
+    )
+      .map((r) => r.equipmentId)
+      .sort((a, b) => a - b);
+    expect(carried).toEqual(
+      [chain.equipmentId, gravel.equipmentId].sort((a, b) => a - b),
+    );
+    const { equipmentId } = await prisma.eventActivity.findUniqueOrThrow({
+      where: { eventActivityId: eaId },
+    });
+    expect(equipmentId).toBe(gravel.equipmentId);
+  });
+
+  it('gives a 40 km ride to the bike and the chain each via the pivot (#336 blocker 1)', async () => {
+    const bike = await prisma.equipment.create({
+      data: { name: 'Bike', type: 'BIKE', athleteId: DELETED_ATHLETE_ID },
+    });
+    const chain = await prisma.equipment.create({
+      data: { name: 'Chain', type: 'CHAIN', athleteId: DELETED_ATHLETE_ID },
+    });
+    const ride = await prisma.event.create({
+      data: {
+        name: 'Ride',
+        type: 'ACTIVITY',
+        startDate: new Date('2026-03-01T07:00:00Z'),
+        endDate: new Date('2026-03-01T08:00:00Z'),
+        athleteId: DELETED_ATHLETE_ID,
+        activity: {
+          create: {
+            sport: 'CYCLING',
+            distance: 40000,
+            elevationGain: 500,
+            movingTime: 5400,
+            averageSpeed: 7.4,
+            maxSpeed: 12,
+            externalId: 'ext-blocker1-ride',
+            equipmentId: bike.equipmentId,
+          },
+        },
+      },
+      include: { activity: true },
+    });
+    const eaId = ride.activity!.eventActivityId;
+    // The bike (primary) and the chain (secondary) both carry the ride
+    await prisma.eventActivityEquipment.createMany({
+      data: [
+        { eventActivityId: eaId, equipmentId: bike.equipmentId },
+        { eventActivityId: eaId, equipmentId: chain.equipmentId },
+      ],
+    });
+
+    // The chain shows its 40 km from the pivot, not just its career offset
+    const totals = await equipment.getMyEquipment(athlete);
+    expect(totals.find((e) => e.name === 'Bike')?.totalDistance).toBe(40000);
+    expect(totals.find((e) => e.name === 'Chain')?.totalDistance).toBe(40000);
   });
 
   it('moves the activity with its duration and its records', async () => {

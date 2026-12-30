@@ -13,11 +13,9 @@ import { useEventCommentCountsQuery } from '@/api/event-comments';
 import { useUseEventTemplateMutation } from '@/api/event-template';
 import { eventKeys } from '@/api/event/event.keys';
 import { useGetLatestMetricsQuery } from '@/api/metric/metric.hooks';
-import {
-  useDailyFormQuery,
-  useWeeklyLoadSummaryQuery,
-} from '@/api/training-load';
+import { useCalendarLoadSummaryQuery } from '@/api/training-load';
 import { trainingLoadKeys } from '@/api/training-load/training-load.keys';
+import { useAthleteWeatherQuery } from '@/api/weather';
 import {
   CalendarView,
   useCalendarData,
@@ -32,6 +30,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Loader } from '@/components/ui/loader';
+import { useAcRatioShown } from '@/hooks/use-ac-ratio-shown';
 import { useFeature } from '@/hooks/use-feature';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { type PageAction } from '@/hooks/use-page-actions';
@@ -41,7 +40,7 @@ import { AnalyticsEvent } from '@/utils/analytics-events';
 import { cn } from '@/utils/shadcn';
 import { DragEndEvent } from '@dnd-kit/core';
 import { useQueryClient } from '@tanstack/react-query';
-import { format, isValid, parseISO } from 'date-fns';
+import { format, isSameDay, isValid, parseISO } from 'date-fns';
 import {
   Activity,
   Award,
@@ -49,6 +48,7 @@ import {
   ClipboardList,
   ClipboardType,
   Copy,
+  MoreHorizontal,
   Plus,
   Sparkles,
   StickyNote,
@@ -98,6 +98,7 @@ import { EventClipboardProvider } from './contexts/event-clipboard-context';
 import { EventContextMenuProvider } from './contexts/event-context-menu-context';
 import { useSharedDnd } from './contexts/shared-dnd-context';
 import { CycleDetailsDialog } from './cycle-details.dialog';
+import { useCalendarCommentRefresh } from './hooks/use-calendar-comment-refresh';
 import { useCalendarDisplay } from './hooks/use-calendar-display';
 import { CalendarContextType } from './types/calendar-context';
 import { COLORED_BY } from './types/filter';
@@ -138,6 +139,7 @@ export function Calendar({
   const isMobile = useIsMobile();
   const [planningDate, setPlanningDate] = useState(() => new Date());
   const [planSheetOpen, setPlanSheetOpen] = useState(false);
+  const [allPlanActions, setAllPlanActions] = useState(false);
   const { display, updateDisplay } = useCalendarDisplay();
   // A link can ask for a view without changing the saved one
   const [chosenView, setChosenView] = useState<CalendarView | null>(() => {
@@ -185,6 +187,10 @@ export function Calendar({
     return { start, end };
   }, [weekRangeStart, weekRangeEnd]);
 
+  // Today and the six days after it, at the athlete's place: the one week the
+  // calendar solves for, whichever view is open
+  const { byDate: weatherByDate } = useAthleteWeatherQuery(athleteId);
+
   // Files import into the signed-in athlete's own activities only
   const { data: myAthlete } = useGetMyAthleteQuery();
   const ownCalendar = !athleteId || athleteId === myAthlete?.athleteId;
@@ -210,23 +216,27 @@ export function Calendar({
   const recordsWellness = DAILY_WELLNESS_SIGNALS.some(
     (type) => latestMetrics?.[type],
   );
-  const { data: dailyFormList } = useDailyFormQuery({
-    startDate: loadRange.start,
-    endDate: loadRange.end,
-    athleteId,
-    wellness: display.wellness && recordsWellness,
-    // The wellness row and the weekly load charts read it; the phone's
-    // list of months shows neither
-    // Once the metrics say whether to ask for wellness: one request, not two
-    enabled:
-      (display.wellness || display.summary.load) &&
-      (!isMobile || view === 'week') &&
-      !latestMetricsPending,
-  });
+  const acRatioShown = useAcRatioShown(athleteId);
+  const commentRefetchInterval = useCalendarCommentRefresh(!isMobile);
+  const needsDailyForm =
+    (display.wellness || display.summary.load || acRatioShown) &&
+    (!isMobile || view === 'week');
+  const { data: calendarLoad, isPending: weeklyLoadSummaryLoading } =
+    useCalendarLoadSummaryQuery({
+      startDate: loadRange.start,
+      endDate: loadRange.end,
+      athleteId,
+      wellness: needsDailyForm && display.wellness && recordsWellness,
+      daily: needsDailyForm,
+      enabled: !needsDailyForm || !latestMetricsPending,
+    });
+  const dailyFormList = calendarLoad?.daily;
+  const weeklyLoadSummary = calendarLoad?.weekly;
   const { data: commentCountList } = useEventCommentCountsQuery({
     startDate: loadRange.start,
     endDate: loadRange.end,
     athleteId,
+    refetchInterval: commentRefetchInterval,
   });
   const commentCounts = useMemo(
     () =>
@@ -247,14 +257,6 @@ export function Calendar({
   );
 
   const queryClient = useQueryClient();
-  const { data: weeklyLoadSummary, isPending: weeklyLoadSummaryLoading } =
-    useWeeklyLoadSummaryQuery(
-      loadRange.start,
-      loadRange.end,
-      athleteId,
-      Boolean(loadRange.start && loadRange.end),
-    );
-
   // Track events with ongoing load estimations
   const [estimatingEvents, setEstimatingEvents] = useState<Set<number>>(
     new Set(),
@@ -636,6 +638,8 @@ export function Calendar({
       display,
       updateDisplay,
       dailyForm,
+      acRatioShown,
+      weatherByDate,
       importFiles,
       commentCounts,
     }),
@@ -660,6 +664,8 @@ export function Calendar({
       display,
       updateDisplay,
       dailyForm,
+      acRatioShown,
+      weatherByDate,
       importFiles,
       commentCounts,
     ],
@@ -712,7 +718,9 @@ export function Calendar({
       // Handle regular event drag
       const eventId = Number(activeId);
       const event = events?.find((evt) => evt.eventId === eventId);
-      if (!event) return;
+      // An activity stays on the day it was done
+      if (!event || event.type === EVENT_TYPE.ACTIVITY) return;
+      if (!altKey && isSameDay(event.startDate, day)) return;
 
       const startDate = new Date(event.startDate);
       const endDate = new Date(event.endDate);
@@ -963,7 +971,13 @@ export function Calendar({
                 }
               >
                 {view === 'week' ? (
-                  <CalendarWeekView isLoading={isLoading} />
+                  <CalendarWeekView
+                    isLoading={isLoading}
+                    onPlanDay={(day) => {
+                      setPlanningDate(day);
+                      setPlanSheetOpen(true);
+                    }}
+                  />
                 ) : view === 'season' ? (
                   <CalendarSeasonView />
                 ) : isMobile ? (
@@ -1129,7 +1143,10 @@ export function Calendar({
             {mobileActions.length > 0 && (
               <DropdownMenu
                 open={planSheetOpen}
-                onOpenChange={setPlanSheetOpen}
+                onOpenChange={(open) => {
+                  setPlanSheetOpen(open);
+                  if (open) setAllPlanActions(false);
+                }}
               >
                 <DropdownMenuTrigger asChild>
                   <Button
@@ -1154,7 +1171,11 @@ export function Calendar({
                       }}
                     />
                   </label>
-                  {mobileActions.map((action) => (
+                  {/* What is planned most, then the rest on request */}
+                  {(allPlanActions
+                    ? mobileActions
+                    : mobileActions.slice(0, 3)
+                  ).map((action) => (
                     <DropdownMenuItem
                       key={action.label}
                       onSelect={action.onClick}
@@ -1163,6 +1184,18 @@ export function Calendar({
                       {action.label}
                     </DropdownMenuItem>
                   ))}
+                  {!allPlanActions && (
+                    <DropdownMenuItem
+                      className="text-muted-foreground"
+                      onSelect={(event) => {
+                        event.preventDefault();
+                        setAllPlanActions(true);
+                      }}
+                    >
+                      <MoreHorizontal className="size-5" />
+                      {m.calendar_plan_more()}
+                    </DropdownMenuItem>
+                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
             )}

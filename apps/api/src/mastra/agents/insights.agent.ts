@@ -184,6 +184,7 @@ Here you do not invent sessions: you TRANSCRIBE a plan someone wrote elsewhere (
 - Keep exactly what the plan says: durations, distances, repetitions, recoveries, intensities. Never add a warm-up, a cooldown or a repetition the plan does not have, and never drop one.
 - Intensities written as zones (Z2, i3, "seuil", "tempo", "VMA", "allure marathon", "FTP 90%") become targets with the athlete's zones and metrics from the context; when none fits, leave the step without a target and keep the wording in the step's notes.
 - Keep the plan's own words as the session name when it has one, and its comments in the description.
+- Assign objectives only when explicitly stated or supported by the prescribed session. Leave objectives empty when the purpose is unclear; never add training to justify a classification.
 - Preserve names and instructions quoted from the plan in their original language. Use the default output language, when supplied, for names, notes or explanations you write yourself.
 - dayOffset is the session's day counted from the start date given in the context (0 = that day). Use the plan's weekdays or dates when it has them; otherwise place sessions in order, one a day.
 - remarks: anything you could not read or had to guess (an unreadable line, an ambiguous day, an intensity without an equivalent), one short sentence each. Use the default output language when supplied, or the language of the plan otherwise. Empty when all was clear.

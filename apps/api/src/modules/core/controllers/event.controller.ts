@@ -308,12 +308,19 @@ export class EventController {
     status: 401,
     description: 'Unauthorized - invalid or missing authentication token',
   })
+  @ApiQuery({
+    name: 'calendarSummary',
+    type: Boolean,
+    required: false,
+    description: 'Omit activity records and segments for calendar list views.',
+  })
   getMyEvents(
     @JwtUser() user: AuthUser,
     @Query('coach') coach: string,
     @Query('athleteId') athleteId: string,
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
+    @Query('calendarSummary') calendarSummary?: string,
   ) {
     return this.eventService.getMyEvents(
       user,
@@ -321,6 +328,7 @@ export class EventController {
       athleteId ? Number(athleteId) : undefined,
       startDate ? new Date(startDate) : undefined,
       endDate ? new Date(endDate) : undefined,
+      calendarSummary === 'true',
     );
   }
 

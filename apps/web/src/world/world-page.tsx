@@ -24,7 +24,7 @@ import { lookItems } from './progress/shop';
 import { RideRecorder } from './record/recorder';
 import { type RideBackup, rideBackups } from './record/ride-backup';
 import { riderSetup } from './ride/ride-sim';
-import { updateSettings, useSettings } from './settings';
+import { getSettings, updateSettings, useSettings } from './settings';
 import { DeviceChooserSheet } from './ui/device-chooser';
 import { HubScreen } from './ui/hub-screen';
 import { Notice } from './ui/kit';
@@ -140,6 +140,14 @@ export function WorldPage() {
     route,
     onBroken,
   );
+  // A ride too slow even with the picture relieved: lighter for the next,
+  // unless the rider chose the quality
+  useEffect(() => {
+    if (phase === 'riding' || !renderer?.struggling) return;
+    const { quality, qualityChosen } = getSettings();
+    if (quality === 'standard' && !qualityChosen)
+      updateSettings({ quality: 'eco' });
+  }, [phase, renderer]);
   const [routesOpen, setRoutesOpen] = useState(false);
   useLight(renderer, settings.light);
   useLight(showcase.stage, settings.light);

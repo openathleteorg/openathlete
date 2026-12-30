@@ -16,11 +16,13 @@ export const useEventCommentCountsQuery = ({
   endDate,
   athleteId,
   enabled = true,
+  refetchInterval = 60_000,
 }: {
   startDate?: Date;
   endDate?: Date;
   athleteId?: number;
   enabled?: boolean;
+  refetchInterval?: number;
 }) =>
   useQuery({
     queryKey: eventCommentKeys.counts(
@@ -30,8 +32,9 @@ export const useEventCommentCountsQuery = ({
     ),
     queryFn: () => EventCommentsAPI.getCounts(startDate!, endDate!, athleteId),
     enabled: enabled && Boolean(startDate && endDate),
-    // New comments come from others: check now and then
-    refetchInterval: 60_000,
+    // Reconcile changes that arrived while the calendar was closed.
+    refetchOnMount: true,
+    refetchInterval,
   });
 
 export const useEventCommentsQuery = (eventId: number) =>

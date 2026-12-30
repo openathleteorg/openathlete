@@ -43,6 +43,9 @@ model Event {
   /// it was recorded
   createdBy     User?        @relation("EventsCreated", fields: [createdById], references: [userId], onDelete: SetNull)
   createdById   Int?         @map("created_by_id")
+  /// When the athlete or coach changed a session that came from a training
+  /// plan: moving or updating the plan leaves it as they made it
+  planModifiedAt DateTime? @map("plan_modified_at")
 
   // relationships
   activityChatNotices ActivityChatNotice[]
@@ -56,6 +59,9 @@ model Event {
   templates           EventTemplate[]
   trainingWeek        TrainingWeek?        @relation(fields: [trainingWeekId], references: [trainingWeekId])
   trainingWeekId      Int?                 @map("training_week_id")
+  /// The applied plan the session came from, to move or remove it whole
+  trainingPlan        TrainingPlan?        @relation(fields: [trainingPlanId], references: [trainingPlanId], onDelete: SetNull)
+  trainingPlanId      Int?                 @map("training_plan_id")
 
   // timestamps
   createdAt DateTime @default(now()) @map("created_at")
@@ -64,6 +70,7 @@ model Event {
   migrationItems MigrationItem[]
 
   @@index([trainingWeekId])
+  @@index([trainingPlanId])
   /// Every calendar read asks for one athlete's events over a date range
   @@index([athleteId, startDate])
   @@index([seriesId])
@@ -114,10 +121,44 @@ model EventTraining {
   relatedActivity   EventActivity? @relation(fields: [relatedActivityId], references: [eventActivityId])
   relatedActivityId Int?           @unique @map("related_activity_id")
   workout           Workout? // structured workout definition
+  route             TrainingRoute? // where to run it
   messageThread     MessageThread? @relation("TrainingCommentThread", fields: [messageThreadId], references: [messageThreadId])
   messageThreadId   Int?           @unique @map("message_thread_message_thread_id")
 
   @@map("event_training")
+}
+
+/// The route planned for a session, taken from an earlier activity or from
+/// someone's kept routes. A copy, so changing or deleting those leaves the plan
+/// as it is; it holds the way only, never the times, heart rate or pace of the
+/// recording.
+model TrainingRoute {
+  // primary key
+  trainingRouteId Int @id @default(autoincrement()) @map("training_route_id")
+
+  // fields
+  /// Name of the activity or of the kept route it was taken from
+  name          String
+  /// Distance in meters, as recorded
+  distance      Float
+  /// Elevation gain in meters; null when the track has no altitude
+  elevationGain Float?    @map("elevation_gain")
+  /// Simplified track: [[latitude, longitude, altitude or null], ...]
+  points        Json
+  /// Who the track comes from when they must be named ("Garmin fenix 8")
+  source        String?
+  /// Day the athlete ran it; null for a kept route
+  recordedAt    DateTime? @map("recorded_at")
+
+  // relationships
+  training        EventTraining @relation(fields: [eventTrainingId], references: [eventTrainingId], onDelete: Cascade)
+  eventTrainingId Int           @unique @map("event_training_id")
+
+  // timestamps
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("training_route")
 }
 
 /// Competition/race event.
@@ -199,6 +240,8 @@ model EventActivity {
   /// ("Forerunner 965"); null when the provider doesn't say. Garmin requires
   /// it in the attribution of its data
   deviceName             String?            @map("device_name")
+  /// Optional recording provenance explicitly declared in the FIT file.
+  recordingMetadata      Json?              @map("recording_metadata")
   /// Total distance in meters
   distance               Float
   /// Total elevation gain in meters
@@ -291,10 +334,14 @@ model EventActivity {
   isRace              Boolean                     @default(false) @map("is_race")
   equipment           Equipment?                  @relation(fields: [equipmentId], references: [equipmentId])
   equipmentId         Int?                        @map("equipment_id")
+  /// Every equipment carried by the activity (bike, chain, cassette...);
+  /// the legacy equipmentId column stays in sync with the primary one
+  equipmentAssignments EventActivityEquipment[]
   weather             EventActivityWeather?
   normalization       EventActivityNormalization?
   trainingLoadEntries TrainingLoadEntry[]
   profileBins         ActivityProfileBin[]
+  tiles               ActivityTiles?
   messageThread       MessageThread?              @relation("ActivityCommentThread") // comment thread for this activity
   segments            ActivitySegment[]
   feedbackQuestions   ActivityFeedbackQuestion[]
@@ -474,4 +521,25 @@ model ActivityProfileBin {
 
   @@id([eventActivityId, kind, bin])
   @@map("activity_profile_bin")
+}
+
+/// The map tiles an activity went through, for the tile explorer, and its
+/// simplified line, for the heatmap: read from its stream, they hold nothing
+/// of their own. One row per activity read, empty when the recording has no
+/// position.
+model ActivityTiles {
+  /// Tiles of OpenStreetMap's grid at zoom 14, each as x * 16384 + y
+  tiles   Int[]
+  /// Simplified lines in Google's encoded polyline format, separated by
+  /// spaces (encodeTrack); null without a position
+  track   String?
+  /// The way the tiles were read (TILES_VERSION): an older one is read again
+  version Int   @default(1)
+
+  // relationships
+  eventActivity   EventActivity @relation(fields: [eventActivityId], references: [eventActivityId], onDelete: Cascade)
+  eventActivityId Int           @id @map("event_activity_id")
+
+  @@index([version])
+  @@map("activity_tiles")
 }

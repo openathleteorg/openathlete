@@ -24,6 +24,7 @@ import {
   ProfileFigure,
   climbAt,
   descentAt,
+  formatOutput,
   longDrift,
   progress,
   referenceOutput,
@@ -153,9 +154,7 @@ function Profile({ athleteId, sport, visible }: P & { visible: boolean }) {
   };
   const caption = (figure: ProfileFigure) => {
     if (figure.axis === 'cost' && reference) {
-      return unit === 'power'
-        ? `${reference.bin} W`
-        : units.formatKmh(reference.bin);
+      return formatOutput(reference.bin, unit === 'power', sport, units);
     }
     if (figure.axis === 'climb') return `+10${m.percent_symbol()}`;
     if (figure.axis === 'descent') return `-10${m.percent_symbol()}`;

@@ -37,7 +37,7 @@ export function InsightBanner({ text, source, actions, className }: P) {
           <span key={bar} className={cn('w-1 rounded-full', bar)} />
         ))}
       </span>
-      <div className="min-w-0 flex-[1_1_20rem]">
+      <div className="min-w-0 flex-[1_1_14rem] md:flex-[1_1_20rem]">
         <p className="text-sm text-pretty">{text}</p>
         {source && <p className="text-xs text-muted-foreground">{source}</p>}
       </div>

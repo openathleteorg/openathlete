@@ -128,7 +128,7 @@ export function ChatInput({
             onClick={() => paywall.open(Feature.IMAGES, 'messages')}
             aria-label={m.image_add()}
             title={m.feature_locked_title({ name: m.image_add() })}
-            className="h-[60px] w-11 flex-shrink-0"
+            className="size-11 flex-shrink-0 rounded-full"
             data-images-locked
           >
             <ImagePlus className="h-5 w-5" />
@@ -154,7 +154,7 @@ export function ChatInput({
               onClick={() => fileInputRef.current?.click()}
               aria-label={m.image_add()}
               title={m.image_add()}
-              className="h-[60px] w-11 flex-shrink-0"
+              className="size-11 flex-shrink-0 rounded-full"
             >
               <ImagePlus className="h-5 w-5" />
             </Button>
@@ -168,7 +168,9 @@ export function ChatInput({
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
           placeholder={m.chatbot_write_message()}
-          className="min-h-[60px] max-h-[120px] resize-none"
+          rows={1}
+          enterKeyHint="send"
+          className="field-sizing-content max-h-[120px] min-h-11 resize-none rounded-3xl px-4 py-2.5"
           disabled={isStreaming}
         />
         <Button
@@ -176,7 +178,7 @@ export function ChatInput({
           disabled={!canSend}
           size="icon"
           aria-label={m.event_comments_send()}
-          className="h-[60px] w-[60px] flex-shrink-0"
+          className="size-11 flex-shrink-0 rounded-full"
         >
           {isStreaming ? <Loader size="sm" /> : <Send className="h-5 w-5" />}
         </Button>

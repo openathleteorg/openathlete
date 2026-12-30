@@ -53,8 +53,13 @@ test('the last conversation can be deleted', async ({ page, request }) => {
   expect(sent.ok()).toBe(true);
 
   await page.reload();
-  await expect(page.getByText('Into the void')).toBeVisible();
+  // In the conversation, and as its last message in the list
+  await expect(page.getByText('Into the void')).toHaveCount(2);
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Delete', exact: true })
+    .click();
 
   // The page starts a new, empty conversation in its place
   await expect(page.getByText('Into the void')).toHaveCount(0);

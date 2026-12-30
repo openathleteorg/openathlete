@@ -305,6 +305,7 @@ function flattenStep(
       targetMax: t.targetMax ?? null,
       targetValue: t.targetValue ?? null,
       metricType: t.metricType ?? null,
+      ...(t.zoneReference && { zoneReference: t.zoneReference }),
     }),
   );
 

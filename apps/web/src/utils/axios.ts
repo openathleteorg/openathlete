@@ -78,6 +78,10 @@ export const routes = {
     ) => `/event/${eventId}/related-activity/${activityId}`,
     unsetRelatedActivity: (eventId: Event['eventId']) =>
       `/event/${eventId}/related-activity`,
+    route: (eventId: Event['eventId']) => `/event/${eventId}/route`,
+    routeGpx: (eventId: Event['eventId']) => `/event/${eventId}/route/gpx`,
+    routeCandidates: (eventId: Event['eventId']) =>
+      `/event/${eventId}/route/candidates`,
     sessionDone: (eventId: Event['eventId']) => `/event/${eventId}/done`,
     getMyIcalCalendarSecret: '/event/ical/secret',
     getUnvalidatedSessions: (
@@ -140,9 +144,36 @@ export const routes = {
     completeStrengthSession: (eventId: number) =>
       `/event/${eventId}/strength-session`,
   },
+  workoutBlock: {
+    all: '/workout-block',
+    one: (id: number) => `/workout-block/${id}`,
+  },
+  coachRoute: {
+    all: '/coach-route',
+    one: (id: number) => `/coach-route/${id}`,
+    gpx: '/coach-route/gpx',
+    run: '/coach-route/run',
+    runs: '/coach-route/runs',
+  },
   files: {
     uploadImage: '/files/images',
     get: (fileId: string) => `/files/${fileId}`,
+  },
+  trainingPlan: {
+    templates: '/training-plans',
+    template: (templateId: number) => `/training-plans/${templateId}`,
+    fromCalendar: '/training-plans/from-calendar',
+    import: '/training-plans/import',
+    export: (templateId: number) => `/training-plans/${templateId}/export`,
+    previewApply: (templateId: number) =>
+      `/training-plans/${templateId}/apply/preview`,
+    apply: (templateId: number) => `/training-plans/${templateId}/apply`,
+    applyJob: (jobId: string) => `/training-plans/apply-jobs/${jobId}`,
+    applied: '/training-plans/applied',
+    appliedPlan: (trainingPlanId: number) =>
+      `/training-plans/applied/${trainingPlanId}`,
+    shiftApplied: (trainingPlanId: number) =>
+      `/training-plans/applied/${trainingPlanId}/shift`,
   },
   questionnaire: {
     list: '/questionnaires',
@@ -180,6 +211,7 @@ export const routes = {
   metric: {
     getMetrics: '/metric',
     getLatestMetrics: '/metric/latest',
+    getRecentlyUpdatedMetrics: '/metric/recently-updated',
     heartRateSuggestion: '/metric/heart-rate-suggestion',
     getMetricHistory: (type: string) => `/metric/history/${type}`,
     calculateMetric: (type: string) => `/metric/calculate/${type}`,
@@ -191,6 +223,9 @@ export const routes = {
   },
   injury: {
     getInjuries: '/injury',
+    create: '/injury',
+    update: (athleteInjuryId: number) => `/injury/${athleteInjuryId}`,
+    delete: (athleteInjuryId: number) => `/injury/${athleteInjuryId}`,
   },
   provider: {
     getOAuthUri: (provider: ConnectorProvider) =>
@@ -242,6 +277,8 @@ export const routes = {
     terrain: '/statistics/terrain',
     cardiacCost: '/statistics/cardiac-cost',
     efficiency: '/statistics/efficiency',
+    tiles: '/statistics/tiles',
+    heatmap: '/statistics/heatmap',
     durability: '/statistics/durability',
     longRuns: '/statistics/long-runs',
     intensity: '/statistics/intensity',
@@ -421,6 +458,7 @@ export const routes = {
     history: '/training-load/history',
     weeklySummary: '/training-load/weekly-summary',
     days: '/training-load/days',
+    calendarSummary: '/training-load/calendar-summary',
     recalculate: '/training-load/recalculate',
   },
   subscription: {

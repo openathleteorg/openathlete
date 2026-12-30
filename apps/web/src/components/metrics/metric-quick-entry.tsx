@@ -16,9 +16,12 @@ import {
 } from '@/components/ui/select';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
+import { getLocale } from '@/paraglide/runtime';
+import { hapticSelection } from '@/utils/haptics';
 import { metricTypeLabelMap } from '@/utils/label-map/core/metric-type.label-map';
 import { getMetricUnit } from '@/utils/metric-unit';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { Minus, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
@@ -29,6 +32,7 @@ import {
   createMetricBaseSchema,
   isMetricValueAllowed,
   metricFromDisplay,
+  metricToDisplay,
 } from '@openathlete/shared';
 
 import { FormProvider, RHFDatePicker, RHFTextField } from '../hook-form';
@@ -42,6 +46,14 @@ const MANUAL_METRICS = [
   METRIC_TYPE.VMA,
   METRIC_TYPE.FTP_CYCLING,
 ];
+
+/** What one tap on plus or minus changes, in the unit shown */
+const STEPS: Partial<Record<METRIC_TYPE, number>> = {
+  [METRIC_TYPE.WEIGHT]: 0.1,
+  [METRIC_TYPE.HR_REST]: 1,
+  [METRIC_TYPE.VMA]: 0.1,
+  [METRIC_TYPE.FTP_CYCLING]: 1,
+};
 
 const quickEntrySchema = z.object({
   date: createMetricBaseSchema.shape.date,
@@ -82,7 +94,7 @@ export function MetricQuickEntry({ open, onOpenChange, latest, athleteId }: P) {
     resolver: zodResolver(quickEntrySchema),
     defaultValues: { date: new Date(), values: {} },
   });
-  const { handleSubmit, reset } = methods;
+  const { getValues, handleSubmit, reset, setValue } = methods;
 
   useEffect(() => {
     if (open) {
@@ -119,6 +131,26 @@ export function MetricQuickEntry({ open, onOpenChange, latest, athleteId }: P) {
     onOpenChange(false);
   });
 
+  /** Starts from the last value: a weight moves by a few hundred grams */
+  const nudge = (type: METRIC_TYPE, direction: -1 | 1) => {
+    const typed = Number(getValues(`values.${type}`)?.replace(',', '.'));
+    const from =
+      typed || metricToDisplay(type, latest[type].value, units.unitSystem);
+    const step = STEPS[type] ?? 1;
+    const next = Math.max(0, from + direction * step);
+    const digits = step < 1 ? 1 : 0;
+    const shown = next.toLocaleString(getLocale(), {
+      useGrouping: false,
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    });
+    hapticSelection();
+    setValue(`values.${type}`, shown, {
+      shouldDirty: true,
+      shouldValidate: true,
+    });
+  };
+
   const lastValue = (type: METRIC_TYPE) => {
     const metric = latest[type];
     if (!metric) return m.metrics_no_value_yet();
@@ -144,15 +176,42 @@ export function MetricQuickEntry({ open, onOpenChange, latest, athleteId }: P) {
               max={new Date()}
             />
             {types.map((type) => (
-              <div key={type} className="flex flex-col gap-1">
-                <RHFTextField
-                  name={`values.${type}`}
-                  label={`${metricTypeLabelMap[type]} (${getMetricUnit(type, units.unitSystem)})`}
-                  inputMode="decimal"
-                />
-                <span className="text-xs text-muted-foreground">
-                  {lastValue(type)}
-                </span>
+              <div key={type} className="flex items-end gap-2">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <RHFTextField
+                    name={`values.${type}`}
+                    label={`${metricTypeLabelMap[type]} (${getMetricUnit(type, units.unitSystem)})`}
+                    inputMode="decimal"
+                    aria-describedby={`last-${type}`}
+                  />
+                  <span
+                    id={`last-${type}`}
+                    className="block text-xs text-muted-foreground"
+                  >
+                    {lastValue(type)}
+                  </span>
+                </div>
+                {STEPS[type] !== undefined && latest[type] && (
+                  <div className="mb-5 flex gap-1">
+                    {([-1, 1] as const).map((direction) => (
+                      <Button
+                        key={direction}
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        className="size-(--control-h)"
+                        aria-label={(direction < 0
+                          ? m.metrics_quick_less
+                          : m.metrics_quick_more)({
+                          metric: metricTypeLabelMap[type],
+                        })}
+                        onClick={() => nudge(type, direction)}
+                      >
+                        {direction < 0 ? <Minus /> : <Plus />}
+                      </Button>
+                    ))}
+                  </div>
+                )}
               </div>
             ))}
             <Select

@@ -96,8 +96,20 @@ export function CoachOffer({
   const changing =
     subscribed && subscription?.provider === BillingProvider.STRIPE;
   const once = subscription?.billingInterval === BillingInterval.ONCE;
-  // A store's subscription cannot be moved from here, nor a one-time support
-  const blocked = subscribed && (!changing || once);
+  // A store's subscription cannot be moved from here, nor a one-time support.
+  // One that will not renew leaves the way to a Coach plan, except where an
+  // earlier subscription gives more than the plan would (coach_legacy_note)
+  const legacy = Boolean(subscription?.coaching?.legacy);
+  const storeEndsAt =
+    subscribed &&
+    !legacy &&
+    (subscription?.provider === BillingProvider.APPLE ||
+      subscription?.provider === BillingProvider.GOOGLE) &&
+    subscription.cancelAtPeriodEnd &&
+    subscription.currentPeriodEnd
+      ? new Date(subscription.currentPeriodEnd)
+      : null;
+  const blocked = subscribed && !storeEndsAt && (!changing || once);
   const isCurrent =
     current === offer && subscription?.billingInterval === interval;
   // Bought during the trial, the plan is charged only when the trial ends
@@ -118,12 +130,12 @@ export function CoachOffer({
     () => new Date(Date.now() + COACH_TRIAL_DAYS * DAY_MS),
   );
   const freeDays =
-    !subscribed && subscription?.coaching?.trial.status === 'available';
+    !changing && subscription?.coaching?.trial.status === 'available';
   const chargedFrom =
     paidTrialEnd ??
     (freeDays
       ? freeDaysEnd
-      : !subscribed &&
+      : !changing &&
           subscription?.coaching?.trial.status === 'running' &&
           trialEndsAt &&
           new Date(trialEndsAt).getTime() - Date.now() > TRIAL_KEPT_FROM_MS
@@ -222,10 +234,24 @@ export function CoachOffer({
                   subscription.currentPeriodEnd,
                 ).toLocaleDateString(getLocale(), { dateStyle: 'long' }),
               })
-            : m.coach_offer_store_note()}
+            : legacy
+              ? m.coach_legacy_note()
+              : m.coach_offer_store_note()}
         </p>
       ) : (
         <>
+          {storeEndsAt && (
+            <p
+              className="rounded-md bg-muted p-3 text-sm text-pretty"
+              data-coach-store-ending
+            >
+              {m.coach_offer_store_ending_note({
+                date: storeEndsAt.toLocaleDateString(getLocale(), {
+                  dateStyle: 'long',
+                }),
+              })}
+            </p>
+          )}
           <div
             role="radiogroup"
             aria-label={m.supporter_interval_label()}

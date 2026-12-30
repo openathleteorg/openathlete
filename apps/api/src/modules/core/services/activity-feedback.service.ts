@@ -4,6 +4,7 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -18,6 +19,12 @@ import {
   VoiceTranscribedEvent,
 } from 'src/events';
 import { AiConsentRequiredException } from 'src/modules/ai/ai.errors';
+import {
+  AI_ENDPOINT_ENV_NAMES,
+  TRANSCRIPTION_LANGUAGE_AUTO,
+  TranscriptionSettings,
+  readTranscription,
+} from 'src/modules/ai/instance-endpoint';
 import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { accessibleBy } from 'src/modules/auth/services/casl-prisma';
@@ -43,6 +50,7 @@ export const WHISPER_LANGUAGE: Record<UserLanguage, string> = {
 
 @Injectable()
 export class ActivityFeedbackService {
+  private readonly logger = new Logger(ActivityFeedbackService.name);
   private openaiClient: OpenAI | null = null;
 
   constructor(
@@ -53,20 +61,53 @@ export class ActivityFeedbackService {
   ) {}
 
   /**
-   * OpenAI is optional (self-hosted instances may run without it), so the
-   * client is only created when audio transcription is actually used.
+   * Where voice notes go: AI_TRANSCRIPTION_*, the instance endpoint, or
+   * OpenAI. 503 when nothing is configured or the configuration is unusable
+   * (the API log says which variable at boot).
+   */
+  private get transcription(): TranscriptionSettings {
+    const values = Object.fromEntries(
+      AI_ENDPOINT_ENV_NAMES.map((name) => [name, this.configService.get(name)]),
+    );
+    const settings = readTranscription(
+      (name) => values[name]?.trim() || undefined,
+    );
+    if (settings.kind === 'invalid') {
+      throw new ServiceUnavailableException(
+        'Audio transcription is misconfigured on this instance',
+      );
+    }
+    if (settings.kind === 'off') {
+      throw new ServiceUnavailableException(
+        'Audio transcription is not configured on this instance',
+      );
+    }
+    return settings.value;
+  }
+
+  /**
+   * The transcription service is optional (self-hosted instances may run
+   * without it), so the client is only created when audio transcription is
+   * actually used.
    */
   private get openai(): OpenAI {
     if (!this.openaiClient) {
-      const apiKey = this.configService.get('OPENAI_API_KEY');
-      if (!apiKey) {
-        throw new ServiceUnavailableException(
-          'Audio transcription is not configured on this instance',
-        );
-      }
-      this.openaiClient = new OpenAI({ apiKey });
+      const { apiKey, baseUrl } = this.transcription;
+      this.openaiClient = new OpenAI({
+        apiKey,
+        ...(baseUrl ? { baseURL: baseUrl } : {}),
+      });
     }
     return this.openaiClient;
+  }
+
+  /** The language to transcribe in, or undefined to let the model detect it. */
+  private transcriptionLanguage(
+    configured: string | undefined,
+    userLanguage: UserLanguage,
+  ): string | undefined {
+    if (configured === TRANSCRIPTION_LANGUAGE_AUTO) return undefined;
+    return configured ?? WHISPER_LANGUAGE[userLanguage];
   }
 
   async getActivityFeedbackQuestions(user: AuthUser, eventActivityId: number) {
@@ -357,13 +398,17 @@ export class ActivityFeedbackService {
       originalname?: string;
     },
   ): Promise<{ text: string }> {
-    // The recording goes to OpenAI: only with the user's permission
+    // The recording goes to the transcription service: only with the user's
+    // permission
     const { aiDataSharingConsentAt, language } =
       await this.prisma.user.findUniqueOrThrow({
         where: { userId: user.userId },
         select: { aiDataSharingConsentAt: true, language: true },
       });
     if (!aiDataSharingConsentAt) throw new AiConsentRequiredException();
+    // Before the try: a missing or unusable configuration is a 503, not a
+    // failure of this recording
+    const settings = this.transcription;
 
     try {
       let fileForOpenAI: File | Buffer;
@@ -411,8 +456,8 @@ export class ActivityFeedbackService {
 
       const transcription = await this.openai.audio.transcriptions.create({
         file: fileForOpenAI as Uploadable,
-        model: 'whisper-1',
-        language: WHISPER_LANGUAGE[language],
+        model: settings.model,
+        language: this.transcriptionLanguage(settings.language, language),
         // Gives the duration, which the instance pays for
         response_format: 'verbose_json',
       });
@@ -421,15 +466,28 @@ export class ActivityFeedbackService {
         new VoiceTranscribedEvent({
           userId: user.userId,
           seconds: transcription.duration ?? 0,
+          unpriced: settings.custom,
         }),
       );
 
       return { text: transcription.text };
     } catch (error) {
-      const message = `Failed to transcribe audio: ${error instanceof Error ? error.message : String(error)}`;
-      // A recording OpenAI cannot read is the sender's problem, not a 500
-      if (error instanceof OpenAI.APIError && error.status === 400)
+      const detail = error instanceof Error ? error.message : String(error);
+      const message = `Failed to transcribe audio: ${detail}`;
+      // A recording the service cannot read is the sender's problem, not a 500
+      if (error instanceof OpenAI.APIError && error.status === 400) {
+        // What a custom endpoint says may name internal hosts: keep it in the
+        // log, and tell the sender only what they can act on
+        if (settings.custom) {
+          this.logger.warn(
+            `The transcription endpoint refused a recording: ${detail}`,
+          );
+          throw new BadRequestException(
+            'Failed to transcribe audio: the recording could not be read',
+          );
+        }
         throw new BadRequestException(message);
+      }
       throw new Error(message);
     }
   }

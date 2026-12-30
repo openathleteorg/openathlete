@@ -25,8 +25,10 @@ import {
   ImportResult,
   ImportedActivity,
 } from '../../providers-sync/base/provider-import.interface';
+import { ActivityInProgressError } from '../../providers-sync/errors/activity-in-progress.error';
 import { ProviderRateLimitError } from '../../providers-sync/errors/provider-rate-limit.error';
 import {
+  Concept2ProviderService,
   CorosProviderService,
   GarminProviderService,
   PolarProviderService,
@@ -58,6 +60,8 @@ export class ActivityImportProcessor extends WorkerHost {
     private readonly queueService: QueueService,
     @Inject(forwardRef(() => ActivityDuplicateService))
     private readonly duplicates: ActivityDuplicateService,
+    @Inject(forwardRef(() => Concept2ProviderService))
+    private readonly concept2ProviderService: Concept2ProviderService,
     @Optional() private readonly emitter?: EventEmitter2,
     @Optional() private readonly analytics?: AnalyticsService,
     @Optional()
@@ -248,6 +252,11 @@ export class ActivityImportProcessor extends WorkerHost {
           account,
           activity,
         );
+      } else if (account.provider === ConnectorProvider.CONCEPT2) {
+        result = await this.concept2ProviderService.importActivity(
+          account,
+          activity,
+        );
       } else {
         throw new Error(
           `Provider ${account.provider} does not support activity import yet`,
@@ -308,6 +317,12 @@ export class ActivityImportProcessor extends WorkerHost {
       if (error instanceof ProviderRateLimitError && token) {
         await job.moveToDelayed(Date.now() + error.retryAfterMs, token);
         throw new DelayedError();
+      }
+      // Done rather than delayed: this job holds the totals so far, and the
+      // next sync queues the activity again with those of the finished one
+      if (error instanceof ActivityInProgressError) {
+        this.logger.debug(`${error.message}; left to the next sync`);
+        return { success: true, skipped: 'in-progress' };
       }
       this.logger.error(
         `Job ${job.id} failed: ${error instanceof Error ? error.message : String(error)}`,

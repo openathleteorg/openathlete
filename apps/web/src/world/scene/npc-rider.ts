@@ -3,11 +3,9 @@ import * as THREE from 'three';
 import { cloneBike } from '../rider/bike';
 import { type RiderLook, riderSpecOf } from '../rider/look';
 import { buildRider } from '../rider/rider';
-import type { BikeModel, Posture, RiderModel } from '../rider/spec';
-import { postureFor } from './world-rider';
-
-/** The least time spent in a posture before changing, s */
-const HOLD_S = 3;
+import type { BikeModel, RiderModel } from '../rider/spec';
+import { Pedalling } from './pedalling';
+import { finishHair } from './world-rider';
 
 /**
  * Another rider on the road, drawn as light as the player's rider in a
@@ -21,10 +19,7 @@ export class NpcRider {
   readonly object = new THREE.Group();
   private readonly rider: RiderModel;
   private readonly bike: BikeModel;
-  private crank: number;
-  private wheel = 0;
-  private posture: Posture = 'hoods';
-  private held = 0;
+  private readonly pedalling: Pedalling;
 
   constructor(
     look: RiderLook,
@@ -41,32 +36,17 @@ export class NpcRider {
     this.bike.object.position.x = shift;
     this.rider.object.position.x = shift;
     this.rider.mount(this.bike.fit);
-    this.rider.setPosture(this.posture, true);
     this.object.add(this.bike.object, this.rider.object);
     this.object.traverse((child) => {
       child.castShadow = true;
       if (child instanceof THREE.Mesh) finish?.(child);
     });
-    this.crank = phase;
+    if (finish) finishHair(this.rider, finish);
+    this.pedalling = new Pedalling(phase);
   }
 
   update(dtS: number, cadenceRpm: number, speedMs: number, grade: number) {
-    this.held += dtS;
-    const next = postureFor(cadenceRpm, speedMs, grade, this.posture);
-    if (next !== this.posture && this.held > HOLD_S) {
-      this.posture = next;
-      this.held = 0;
-      this.rider.setPosture(next);
-    }
-    this.crank += (cadenceRpm / 60) * Math.PI * 2 * dtS;
-    this.wheel += (speedMs / this.bike.fit.wheelRadius) * dtS;
-    const effort = Math.min(
-      1,
-      Math.max(0.15, (cadenceRpm - 60) / 60 + grade * 4),
-    );
-    this.rider.pose(this.crank, dtS, effort);
-    this.bike.setCrank(this.crank, this.rider.pedalPitch(this.crank));
-    this.bike.setWheels(this.wheel);
+    this.pedalling.ride(this.rider, this.bike, dtS, cadenceRpm, speedMs, grade);
   }
 
   dispose() {

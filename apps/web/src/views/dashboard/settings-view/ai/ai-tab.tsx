@@ -5,7 +5,11 @@ import { m } from '@/paraglide/messages';
 import { purchaseChannel } from '@/utils/capacitor';
 import { useSearchParams } from 'react-router-dom';
 
-import { SettingsPanel, SettingsRow } from '../settings-section';
+import {
+  SettingsPanel,
+  SettingsRow,
+  SettingsRowsSkeleton,
+} from '../settings-section';
 import { AiDataSharingSection } from './ai-data-sharing-section';
 import { AiInstructionsSection } from './ai-instructions-section';
 import { AiKeysSection } from './ai-keys-section';
@@ -16,9 +20,12 @@ export function AiTab() {
   const { data: access } = useAiAccessQuery();
   const [, setSearchParams] = useSearchParams();
 
+  // The first sections depend on it: drawn before, the others would jump
+  if (!access) return <SettingsRowsSkeleton count={6} />;
+
   return (
     <div className="space-y-8">
-      {access?.hostedAccess && (
+      {access.hostedAccess && (
         <SettingsPanel>
           <SettingsRow
             leading={<SparklesIcon className="size-5" />}
@@ -28,7 +35,7 @@ export function AiTab() {
         </SettingsPanel>
       )}
 
-      {access?.upgradeUnlocksHosted && purchaseChannel() !== null && (
+      {access.upgradeUnlocksHosted && purchaseChannel() !== null && (
         <SettingsPanel>
           <SettingsRow
             stacked
@@ -49,7 +56,7 @@ export function AiTab() {
 
       <AiDataSharingSection />
 
-      {access && <AiUsageSection access={access} />}
+      <AiUsageSection access={access} />
 
       <AiKeysSection />
       <AiModelsSection />

@@ -41,7 +41,7 @@ import {
 } from '@openathlete/shared';
 
 import { REAL_ATHLETE_LINK } from 'src/common/utils/demo-athlete';
-import { CoachCapacityEvent } from 'src/events';
+import { CoachCapacityEvent, StoreStillRenewsEvent } from 'src/events';
 
 import { PrismaService } from '../../prisma/services/prisma.service';
 import { GoogleSubscriptionPurchase } from '../google/google-play.service';
@@ -104,6 +104,12 @@ export const OFFER_OF_PLAN: Record<PrismaSubscriptionPlan, Offer> = {
 /** The plans someone pays for: all give the Supporter perks */
 export const PAID_PRISMA_PLANS: PrismaSubscriptionPlan[] = [
   PrismaSubscriptionPlan.SUPPORTER,
+  PrismaSubscriptionPlan.COACH,
+  PrismaSubscriptionPlan.COACH_PRO,
+];
+
+/** The plans sold on the web only: no store can bill them */
+const COACH_PRISMA_PLANS: PrismaSubscriptionPlan[] = [
   PrismaSubscriptionPlan.COACH,
   PrismaSubscriptionPlan.COACH_PRO,
 ];
@@ -363,14 +369,20 @@ export class SubscriptionService {
     fields: { plan: PrismaSubscriptionPlan; status: SubscriptionStatus },
     now = new Date(),
   ): { coachTrialUsedAt?: Date; coachTrialSeenAt?: Date } {
-    const coachPlan =
-      fields.plan === PrismaSubscriptionPlan.COACH ||
-      fields.plan === PrismaSubscriptionPlan.COACH_PRO;
-    const runs =
-      fields.status === SubscriptionStatus.trialing ||
-      fields.status === SubscriptionStatus.active;
-    if (!coachPlan || !runs || existing?.coachTrialUsedAt) return {};
+    if (!this.givesCoachPlan(fields) || existing?.coachTrialUsedAt) return {};
     return { coachTrialUsedAt: now, coachTrialSeenAt: now };
+  }
+
+  /** Whether Stripe says a Coach plan runs: paid, or in its free days */
+  private givesCoachPlan(fields: {
+    plan: PrismaSubscriptionPlan;
+    status: SubscriptionStatus;
+  }): boolean {
+    return (
+      COACH_PRISMA_PLANS.includes(fields.plan) &&
+      (fields.status === SubscriptionStatus.active ||
+        fields.status === SubscriptionStatus.trialing)
+    );
   }
 
   /** A plan may have made room for the athletes waiting for their coach */
@@ -589,17 +601,14 @@ export class SubscriptionService {
     await this.assertUserExistsForSubscription(userId);
 
     const existing = await this.getCurrentSubscription(userId);
-    if (
-      existing &&
-      this.billedByAnotherStore(existing, BillingProvider.stripe)
-    ) {
+    const fields = this.fieldsFromStripe(stripeSubscription);
+    if (existing && this.leftToTheStore(existing, fields)) {
       this.logger.warn(
-        `Ignoring Stripe subscription ${stripeSubscription.id}: user ${userId} is billed by the App Store`,
+        `Ignoring Stripe subscription ${stripeSubscription.id}: user ${userId} is billed by ${existing.provider}`,
       );
       return existing;
     }
 
-    const fields = this.fieldsFromStripe(stripeSubscription);
     const gives =
       fields.status === SubscriptionStatus.active ||
       fields.status === SubscriptionStatus.trialing;
@@ -623,6 +632,19 @@ export class SubscriptionService {
       );
       return existing;
     }
+    // Nor may a Supporter subscription paid beside it take a running Coach
+    // plan's place: both are charged, and the smaller one would win
+    if (
+      existing &&
+      this.givesCoachPlan(existing) &&
+      !this.givesCoachPlan(fields) &&
+      this.runsOnAnotherStripeSubscription(existing, stripeSubscription.id)
+    ) {
+      this.logger.error(
+        `User ${userId} pays for Stripe subscription ${stripeSubscription.id} on top of their Coach plan ${existing.stripeSubscriptionId}: cancel and refund it`,
+      );
+      return existing;
+    }
     const data = {
       ...fields,
       stripeCustomerId: customerId,
@@ -633,13 +655,13 @@ export class SubscriptionService {
       }),
       ...this.startsFreePeriod(existing, fields),
     };
-    return this.tellOfCapacity(
-      await this.prisma.subscription.upsert({
-        where: { userId },
-        create: { userId, ...data },
-        update: data,
-      }),
-    );
+    const saved = await this.prisma.subscription.upsert({
+      where: { userId },
+      create: { userId, ...data },
+      update: data,
+    });
+    this.warnOfStoreLeftRenewing(existing, saved);
+    return this.tellOfCapacity(saved);
   }
 
   /**
@@ -853,20 +875,23 @@ export class SubscriptionService {
     });
     if (existing) {
       // An old Stripe subscription ending must not undo an App Store one
+      let fields = this.fieldsFromStripe(stripeSubscription);
       if (this.billedByAnotherStore(existing, BillingProvider.stripe)) {
-        return existing;
+        fields = this.fieldsFromStripe(
+          await this.currentStripeSubscription(stripeSubscription),
+        );
       }
-      const fields = this.fieldsFromStripe(stripeSubscription);
-      return this.tellOfCapacity(
-        await this.prisma.subscription.update({
-          where: { subscriptionId: existing.subscriptionId },
-          data: {
-            ...fields,
-            ...keepsEarlierRights(existing, { status: fields.status }),
-            ...this.startsFreePeriod(existing, fields),
-          },
-        }),
-      );
+      if (this.leftToTheStore(existing, fields)) return existing;
+      const saved = await this.prisma.subscription.update({
+        where: { subscriptionId: existing.subscriptionId },
+        data: {
+          ...fields,
+          ...keepsEarlierRights(existing, { status: fields.status }),
+          ...this.startsFreePeriod(existing, fields),
+        },
+      });
+      this.warnOfStoreLeftRenewing(existing, saved);
+      return this.tellOfCapacity(saved);
     }
 
     // The webhook can arrive before checkout.session.completed: find the
@@ -883,7 +908,23 @@ export class SubscriptionService {
     return this.saveStripeSubscription(
       Number.parseInt(userId, 10),
       customerId,
-      stripeSubscription,
+      await this.currentStripeSubscription(stripeSubscription),
+    );
+  }
+
+  /**
+   * An event announcing a running Coach plan can come late: the subscription
+   * as Stripe has it now, for such a plan takes the place of a store's.
+   */
+  private async currentStripeSubscription(
+    stripeSubscription: Stripe.Subscription,
+  ): Promise<Stripe.Subscription> {
+    if (!this.givesCoachPlan(this.fieldsFromStripe(stripeSubscription))) {
+      return stripeSubscription;
+    }
+    return (
+      (await this.stripeService.getSubscription(stripeSubscription.id)) ??
+      stripeSubscription
     );
   }
 
@@ -1281,6 +1322,72 @@ export class SubscriptionService {
     );
   }
 
+  /**
+   * Whether a store's running subscription stays over what Stripe says. A
+   * Coach plan that runs always takes over: it is paid for, gives more, and
+   * no store sells it.
+   */
+  private leftToTheStore(
+    existing: Subscription,
+    fields: { plan: PrismaSubscriptionPlan; status: SubscriptionStatus },
+  ): boolean {
+    return (
+      this.billedByAnotherStore(existing, BillingProvider.stripe) &&
+      !this.givesCoachPlan(fields)
+    );
+  }
+
+  /**
+   * Whether the row is a Coach plan Stripe bills, a payment being retried
+   * included: a store's notification about the Supporter subscription it
+   * followed must not take its place.
+   */
+  private holdsCoachPlan(subscription: Subscription): boolean {
+    return (
+      subscription.provider === BillingProvider.stripe &&
+      (this.givesCoachPlan(subscription) ||
+        (COACH_PRISMA_PLANS.includes(subscription.plan) &&
+          subscription.status === SubscriptionStatus.past_due))
+    );
+  }
+
+  /** The Coach plan was paid while the store was still set to renew */
+  private warnOfStoreLeftRenewing(
+    before: Subscription | null,
+    saved: Subscription,
+  ): void {
+    if (
+      !before?.provider ||
+      !before.currentPeriodEnd ||
+      before.cancelAtPeriodEnd ||
+      !this.billedByAnotherStore(before, BillingProvider.stripe)
+    ) {
+      return;
+    }
+    this.warnOfDoubleBilling(saved, before.provider, before.currentPeriodEnd);
+  }
+
+  /**
+   * Someone on a Coach plan whose store would charge Supporter again: only
+   * they can stop it, on their phone, so they are told. Also when the Coach
+   * plan is ending: it may be resumed, and nobody would know by then.
+   */
+  private warnOfDoubleBilling(
+    subscription: Subscription,
+    store: BillingProvider,
+    renewsAt: Date,
+  ): void {
+    if (!this.holdsCoachPlan(subscription)) return;
+    this.eventEmitter?.emit(
+      StoreStillRenewsEvent.SLUG,
+      new StoreStillRenewsEvent({
+        userId: subscription.userId,
+        store: store === BillingProvider.google ? 'google' : 'apple',
+        renewsAt,
+      }),
+    );
+  }
+
   /** A store's subscription is changed and cancelled in that store */
   private assertNotBilledByAppStore(subscription: Subscription): void {
     if (subscription.provider === BillingProvider.apple) {
@@ -1294,11 +1401,22 @@ export class SubscriptionService {
   /**
    * Stripe checkout and its portal are refused while a store (App Store,
    * Google Play) bills the user; once that subscription ends, the user may
-   * subscribe on the web.
+   * subscribe on the web. A Coach plan, which no store sells, may be bought
+   * (`offer`) as soon as the store will not renew, except by someone whose
+   * earlier subscription gives unlimited athletes: they would lose them.
    */
-  async assertBilledByStripe(userId: number): Promise<void> {
+  async assertBilledByStripe(userId: number, offer?: WebOffer): Promise<void> {
     const subscription = await this.getCurrentSubscription(userId);
     if (!subscription || !this.isEntitled(subscription)) return;
+    if (
+      offer &&
+      COACH_PRISMA_PLANS.includes(PLAN_OF_OFFER[offer]) &&
+      subscription.cancelAtPeriodEnd &&
+      !subscription.legacyCoaching &&
+      !subscription.isFounder
+    ) {
+      return;
+    }
     if (subscription.provider === BillingProvider.apple) {
       throw new ConflictException('MANAGED_BY_APP_STORE');
     }
@@ -1377,7 +1495,18 @@ export class SubscriptionService {
           })
         : null);
     if (!subscription) return null;
-    if (this.billedByAnotherStore(subscription, BillingProvider.apple)) {
+    if (
+      this.billedByAnotherStore(subscription, BillingProvider.apple) ||
+      this.holdsCoachPlan(subscription)
+    ) {
+      const renewsAt = new Date(transaction.expiresDate ?? 0);
+      if (
+        renewalInfo?.autoRenewStatus === AutoRenewStatus.ON &&
+        transaction.revocationDate === undefined &&
+        renewsAt > new Date()
+      ) {
+        this.warnOfDoubleBilling(subscription, BillingProvider.apple, renewsAt);
+      }
       return subscription;
     }
     return this.applyAppleTransaction(subscription, transaction, renewalInfo);
@@ -1453,7 +1582,15 @@ export class SubscriptionService {
           })
         : null);
     if (!before) return null;
-    if (this.billedByAnotherStore(before, BillingProvider.google)) {
+    if (
+      this.billedByAnotherStore(before, BillingProvider.google) ||
+      this.holdsCoachPlan(before)
+    ) {
+      const [line] = purchase.lineItems ?? [];
+      const renewsAt = new Date(line?.expiryTime ?? 0);
+      if (line?.autoRenewingPlan?.autoRenewEnabled && renewsAt > now) {
+        this.warnOfDoubleBilling(before, BillingProvider.google, renewsAt);
+      }
       return { before, after: before };
     }
     return {
@@ -1474,19 +1611,39 @@ export class SubscriptionService {
     now: Date,
   ): Promise<Subscription> {
     const fields = googleSubscriptionFields(purchaseToken, purchase, now);
-    return await this.prisma.subscription.update({
-      where: { subscriptionId: subscription.subscriptionId },
-      data: {
-        ...fields,
-        // The row is Google Play's now: nothing of another store remains
-        stripeSubscriptionId: null,
-        ...(subscription.googlePurchaseToken === purchaseToken
-          ? keepsEarlierRights(subscription, { status: fields.status })
-          : keepsEarlierRights(subscription, {
-              status: fields.status,
-              googlePurchaseToken: purchaseToken,
-            })),
-      },
+    return await this.saveFromStore(subscription, {
+      ...fields,
+      // The row is Google Play's now: nothing of another store remains
+      stripeSubscriptionId: null,
+      ...(subscription.googlePurchaseToken === purchaseToken
+        ? keepsEarlierRights(subscription, { status: fields.status })
+        : keepsEarlierRights(subscription, {
+            status: fields.status,
+            googlePurchaseToken: purchaseToken,
+          })),
+    });
+  }
+
+  /**
+   * Writes what a store says, unless the row changed hands since it was
+   * read: a Coach plan paid in between stays.
+   */
+  private async saveFromStore(
+    read: Subscription,
+    data: Prisma.SubscriptionUncheckedUpdateManyInput,
+  ): Promise<Subscription> {
+    const { subscriptionId, provider, stripeSubscriptionId } = read;
+    const { count } = await this.prisma.subscription.updateMany({
+      where: { subscriptionId, provider, stripeSubscriptionId },
+      data,
+    });
+    if (count === 0) {
+      this.logger.warn(
+        `Store update skipped: the subscription of user ${read.userId} changed meanwhile`,
+      );
+    }
+    return await this.prisma.subscription.findUniqueOrThrow({
+      where: { subscriptionId },
     });
   }
 
@@ -1514,6 +1671,12 @@ export class SubscriptionService {
     const data = earlierPeriod
       ? { cancelAtPeriodEnd: fields.cancelAtPeriodEnd }
       : {
+          // Without renewal info, a cancellation of what the row held before
+          // says nothing of this subscription: taken as renewing, which it
+          // is when just bought, until Apple tells
+          ...(subscription.provider !== BillingProvider.apple && {
+            cancelAtPeriodEnd: false,
+          }),
           ...fields,
           ...keepsEarlierRights(subscription, {
             status: fields.status,
@@ -1521,10 +1684,7 @@ export class SubscriptionService {
           }),
         };
 
-    return await this.prisma.subscription.update({
-      where: { subscriptionId: subscription.subscriptionId },
-      data,
-    });
+    return await this.saveFromStore(subscription, data);
   }
 
   /**

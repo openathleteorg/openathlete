@@ -8,12 +8,21 @@ import {
   startOfDay,
 } from '@openathlete/shared';
 
+import { Language } from 'src/common/constants/languages.constant';
 import { validTimeZone, zonedClock } from 'src/common/utils/time-zone';
 import { WorkoutPlannedChangedEvent } from 'src/events';
+import { lostZoneTargetsNotification } from 'src/modules/notification/push/workout-export';
+import { PushNotificationService } from 'src/modules/notification/services/push-notification.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { ProviderExportService } from 'src/modules/providers-sync/export.service';
 
 type ProviderKey = 'garmin' | 'suunto' | 'coros';
+
+const PROVIDER_NAMES: Record<ProviderKey, string> = {
+  garmin: 'Garmin',
+  suunto: 'Suunto',
+  coros: 'COROS',
+};
 
 @Injectable()
 export class WorkoutSyncListener {
@@ -22,6 +31,7 @@ export class WorkoutSyncListener {
   constructor(
     private readonly prisma: PrismaService,
     private readonly exportService: ProviderExportService,
+    private readonly push: PushNotificationService,
   ) {}
 
   @OnEvent(WorkoutPlannedChangedEvent.SLUG, { async: true })
@@ -112,7 +122,11 @@ export class WorkoutSyncListener {
       where: { eventId: eventId },
       include: {
         training: true,
-        athlete: { select: { user: { select: { timeZone: true } } } },
+        athlete: {
+          select: {
+            user: { select: { timeZone: true, userId: true, language: true } },
+          },
+        },
       },
     });
 
@@ -135,7 +149,7 @@ export class WorkoutSyncListener {
     const exportPromises = providerAccounts.map(async (account) => {
       const providerKey = account.provider.toLowerCase() as ProviderKey;
       try {
-        await this.exportService.upsertPlannedExport({
+        const result = await this.exportService.upsertPlannedExport({
           athleteId,
           provider: providerKey,
           workoutId,
@@ -145,6 +159,7 @@ export class WorkoutSyncListener {
         this.logger.debug(
           `Exported workout ${workoutId} to ${account.provider} for athlete ${athleteId}`,
         );
+        return result.lostSteps ? PROVIDER_NAMES[providerKey] : null;
       } catch (err) {
         this.logger.error(
           `Failed to export workout ${workoutId} to ${account.provider} for athlete ${athleteId}: ${err instanceof Error ? err.message : String(err)}`,
@@ -153,6 +168,29 @@ export class WorkoutSyncListener {
       }
     });
 
-    await Promise.allSettled(exportPromises);
+    const providers = (await Promise.all(exportPromises)).filter(Boolean);
+    const user = eventEntity?.athlete?.user;
+    if (!user || !providers.length) return;
+
+    try {
+      const { title, body } = lostZoneTargetsNotification(
+        user.language as Language,
+        {
+          session: normalized.title?.trim() || null,
+          date: dateStr,
+          provider: providers.join(', '),
+        },
+      );
+      await this.push.sendPushNotification({
+        userId: user.userId,
+        title,
+        body,
+        data: { type: 'workout_export_targets_lost', eventId: String(eventId) },
+      });
+    } catch (err) {
+      this.logger.warn(
+        `Failed to tell athlete ${athleteId} about lost targets: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   }
 }

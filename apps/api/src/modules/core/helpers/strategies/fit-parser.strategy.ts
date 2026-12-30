@@ -14,6 +14,9 @@ import {
   toFitTimestamp,
   toNumber,
 } from '../activity-parser.utils';
+import type { LapTotals } from '../activity-segment';
+import { buildDfaAlpha1Channel } from '../dfa-alpha1';
+import { fitRecordingMetadata } from '../fit-recording-metadata';
 
 const logger = new Logger('FitParserStrategy');
 
@@ -22,6 +25,7 @@ type BaseLapSegment = {
   startMs: number | null;
   endMs: number | null;
   durationSeconds: number | null;
+  totals: LapTotals;
   name?: string;
   order: number;
 };
@@ -187,6 +191,17 @@ export class FitParserStrategy implements ActivityParser {
       return { stream: {}, segments: [] };
     }
 
+    // FIT `hrv` messages carry no timestamp of their own, but they are interleaved
+    // with (timestamped) `record` messages in the stream. mesgListener exposes that
+    // ordered stream, so we anchor each hrv message to the last record timestamp —
+    // rebuilding a drift-free real-time axis and letting computeDfaAlpha1 cut out
+    // recording gaps (a pure cumulative-RR clock silently lags after a dropout).
+    let lastRecordMs: number | null = null;
+    const anchoredHrv: Array<{
+      time?: Array<number | null> | null;
+      anchorMs?: number | null;
+    }> = [];
+
     const { messages, errors } = decoder.read({
       applyScaleAndOffset: true,
       expandSubFields: true,
@@ -196,13 +211,29 @@ export class FitParserStrategy implements ActivityParser {
       includeUnknownData: false,
       mergeHeartRates: true,
       decodeMemoGlobs: false,
+      mesgListener: (mesgNum, mesg) => {
+        if (mesgNum === 20) {
+          // record — track the latest timestamp to anchor hrv messages.
+          // Reuse the shared FIT timestamp converter (Date → ms, or FIT seconds
+          // → ms) instead of re-implementing the conversion inline.
+          const ms = toFitTimestamp(
+            (mesg as unknown as { timestamp?: unknown }).timestamp,
+          );
+          if (ms !== null) lastRecordMs = ms;
+        } else if (mesgNum === 78) {
+          // hrv — anchor to the last record timestamp (hrv has none of its own).
+          const time = (
+            mesg as unknown as { time?: Array<number | null> | null }
+          ).time;
+          if (time && time.length > 0) {
+            anchoredHrv.push({ time, anchorMs: lastRecordMs });
+          }
+        }
+      },
     });
 
     if (errors && errors.length > 0) {
-      logger.warn(
-        `FIT file decode errors detected: ${errors.length} error(s)`,
-        errors,
-      );
+      logger.warn(`FIT file decode errors detected: ${errors.length} error(s)`);
     }
 
     if (!messages) {
@@ -215,6 +246,12 @@ export class FitParserStrategy implements ActivityParser {
       )?.[0]?.type,
       sessions: messages.sessionMesgs ?? [],
       decodeErrors: !!errors?.length,
+      ...fitRecordingMetadata(
+        (messages.fileIdMesgs ?? []) as Array<Record<string, unknown>>,
+        (messages.deviceInfoMesgs ?? []) as Array<Record<string, unknown>>,
+        Array.isArray(messages.barometerDataMesgs) &&
+          messages.barometerDataMesgs.length > 0,
+      ),
     };
     const records = (messages.recordMesgs ?? []) as Array<
       Record<string, unknown>
@@ -253,6 +290,9 @@ export class FitParserStrategy implements ActivityParser {
     const verticalRatio: (number | null)[] = [];
     const respiration: (number | null)[] = [];
     const stanceTime: (number | null)[] = [];
+    // Absolute timestamps (ms) of the records kept in the stream, for the
+    // native DFA alpha-1 channel (aligned 1:1 with `time` below).
+    const includedTimestamps: Array<number | null> = [];
 
     let previousLat: number | null = null;
     let previousLon: number | null = null;
@@ -271,6 +311,7 @@ export class FitParserStrategy implements ActivityParser {
       // thirty back: the copy is dropped so that time never goes backwards
       if (timestamp !== null && timestamp < latestTimestamp) continue;
       if (timestamp !== null) latestTimestamp = timestamp;
+      includedTimestamps.push(timestamp);
 
       const lat =
         typeof record.positionLat === 'number' ? record.positionLat : null;
@@ -446,6 +487,33 @@ export class FitParserStrategy implements ActivityParser {
       result.temp = temp;
     }
 
+    // Native DFA alpha-1 (aerobic stability) from the Garmin HRV RR intervals
+    // already present in `messages.hrvMesgs`. Computed once at import (≈0.5 s);
+    // aligned 1:1 with the included records (`time`). Nulls mark records where
+    // alpha-1 could not be computed; the channel is omitted entirely when the
+    // file carries no HRV data (e.g. a MyWhoosh-only export).
+    const resolvedTimestamps: number[] = (() => {
+      let last = startTimestamp ?? 0;
+      return includedTimestamps.map((t) => {
+        if (t !== null) {
+          last = t;
+          return t;
+        }
+        return last;
+      });
+    })();
+    const dfaAlpha1 = buildDfaAlpha1Channel(
+      (anchoredHrv.length > 0
+        ? anchoredHrv
+        : (messages.hrvMesgs ?? undefined)) as Parameters<
+        typeof buildDfaAlpha1Channel
+      >[0],
+      resolvedTimestamps,
+    );
+    if (dfaAlpha1 && dfaAlpha1.length === time.length) {
+      result.dfaAlpha1 = dfaAlpha1;
+    }
+
     const totalDurationSeconds =
       typeof session?.totalTimerTime === 'number'
         ? session.totalTimerTime
@@ -481,14 +549,20 @@ export class FitParserStrategy implements ActivityParser {
         lap.startTime ?? lap.start_time ?? lap.start_time_ms,
       );
       const endMs = toFitTimestamp(lap.endTime ?? lap.end_time);
+      const timer = toNumber(lap.totalTimerTime ?? lap.total_timer_time);
+      const distance = toNumber(lap.totalDistance ?? lap.total_distance);
+      // The lap ends where the clock does, pauses included
       const durationSeconds =
-        toNumber(lap.totalTimerTime ?? lap.total_timer_time) ??
-        toNumber(lap.totalElapsedTime ?? lap.total_elapsed_time);
+        toNumber(lap.totalElapsedTime ?? lap.total_elapsed_time) ?? timer;
 
       return {
         startMs,
         endMs,
         durationSeconds,
+        totals: {
+          ...(timer !== null && timer > 0 && { movingTime: timer }),
+          ...(distance !== null && distance > 0 && { distance }),
+        },
         name:
           typeof lap.name === 'string' && lap.name.trim().length > 0
             ? lap.name.trim()
@@ -549,6 +623,7 @@ export class FitParserStrategy implements ActivityParser {
         endTimeSeconds: endSeconds,
         orderIndex: normalizedSegments.length,
         name: lap.name,
+        totals: lap.totals,
       });
     }
 

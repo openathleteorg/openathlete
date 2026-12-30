@@ -15,6 +15,7 @@ import { buildFitActivityDetails } from './fit-activity-details';
 import {
   MAX_MANUAL_TRACK_POINTS,
   alignChannel,
+  alignHeartrate,
   elevationGain,
   maxSpeed,
   trackDistance,
@@ -32,7 +33,7 @@ type GpxPoint = {
   time?: unknown;
   extensions?: Record<string, unknown>;
 };
-type GpxTrack = { type?: unknown; points?: GpxPoint[] };
+type GpxTrack = { name?: unknown; type?: unknown; points?: GpxPoint[] };
 
 // <type> values written by Garmin, Strava, Komoot, Wahoo and others.
 const GPX_SPORTS: Record<string, SPORT_TYPE> = {
@@ -104,25 +105,31 @@ export function gpxSport(type: unknown): SPORT_TYPE | undefined {
   return GPX_SPORTS[key];
 }
 
-/**
- * Validates a recorded GPX activity and prepares it like a manual FIT file.
- * GPX has no laps, timer or summary: distance, moving time and climbing are
- * computed from the track. `sport` overrides the sport the file declares.
- */
-export function prepareManualGpx(buffer: Buffer, sport?: SPORT_TYPE) {
-  let tracks: GpxTrack[];
-  let routes: unknown[];
+/** The tracks and planned routes of a GPX file */
+export function parseGpx(buffer: Buffer) {
   try {
     const [parsed, error] = parseGPXWithCustomParser(
       buffer.toString('utf-8'),
       (text) => new DOMParser().parseFromString(text, 'text/xml'),
     );
     if (error || !parsed) throw error;
-    tracks = (parsed.tracks ?? []) as GpxTrack[];
-    routes = parsed.routes ?? [];
+    return {
+      name: parsed.metadata?.name as unknown,
+      tracks: (parsed.tracks ?? []) as GpxTrack[],
+      routes: (parsed.routes ?? []) as GpxTrack[],
+    };
   } catch {
     throw new BadRequestException('GPX_INVALID');
   }
+}
+
+/**
+ * Validates a recorded GPX activity and prepares it like a manual FIT file.
+ * GPX has no laps, timer or summary: distance, moving time and climbing are
+ * computed from the track. `sport` overrides the sport the file declares.
+ */
+export function prepareManualGpx(buffer: Buffer, sport?: SPORT_TYPE) {
+  const { tracks, routes } = parseGpx(buffer);
   // The first track, all its segments. A route alone is a plan, not an activity.
   const track = tracks.find((item) => item.points?.length);
   if (!track) {
@@ -157,20 +164,19 @@ export function prepareManualGpx(buffer: Buffer, sport?: SPORT_TYPE) {
   );
   const { distance, total } = trackDistance(coordinates, time);
   const hasGps = coordinates.some((point) => point.length === 2);
-  const sensor = (names: string[]) =>
-    alignChannel(
-      points.map(({ point }) => {
-        const value = extensionValue(point.extensions, names);
-        return value !== null && Number.isFinite(value) && value >= 0
-          ? value
-          : null;
-      }),
-    );
+  const readings = (names: string[]) =>
+    points.map(({ point }) => {
+      const value = extensionValue(point.extensions, names);
+      return value !== null && Number.isFinite(value) && value >= 0
+        ? value
+        : null;
+    });
+  const sensor = (names: string[]) => alignChannel(readings(names));
   const channels = {
     altitude: alignChannel(
       points.map(({ point }) => toNumber(point.elevation)),
     ),
-    heartrate: sensor(['hr', 'heartrate']),
+    heartrate: alignHeartrate(readings(['hr', 'heartrate']), time),
     cadence: sensor(['cad', 'cadence']),
     watts: sensor(['power', 'watts']),
   };

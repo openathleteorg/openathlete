@@ -613,7 +613,7 @@ export class UserService {
 
     await this.prisma.user.update({
       where: { userId: user.userId },
-      data: { password: hashedPassword },
+      data: { password: hashedPassword, passwordChangedAt: new Date() },
     });
   };
 
