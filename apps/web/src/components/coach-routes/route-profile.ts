@@ -120,10 +120,13 @@ export function stretchSlopes(profile: ProfilePoint[]) {
   });
 }
 
-/** Slopes from which the colour changes, as on the rides of OpenAthlete World */
-export const SLOPE_STEPS = [0.03, 0.06, 0.09];
+/**
+ * Slopes from which the colour changes: the steps of the rides of OpenAthlete
+ * World, and one more for the walls
+ */
+export const SLOPE_STEPS = [0.03, 0.06, 0.09, 0.12];
 
-/** 0 for flat or downhill, up to 3 for the steepest climbs */
+/** 0 for flat or downhill, up to 4 for the steepest climbs */
 export const slopeLevel = (slope: number) =>
   SLOPE_STEPS.filter((step) => slope >= step).length;
 

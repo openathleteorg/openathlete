@@ -77,6 +77,7 @@
   --slope-2: #f5cf2e;
   --slope-3: #f58a1f;
   --slope-4: #d92d20;
+  --slope-5: #8a0f14;
   /* Status of an athlete or a value: text colours pass AA on their soft
      background and on the page. Always paired with an icon or a word. */
   --status-ok: #11703f;
@@ -160,6 +161,8 @@
   --chart-5: #4cd7b0;
   --chart-6: #e58ad0;
   --chart-7: #9aa4d6;
+  /* Darker, to stand apart from the red below it */
+  --slope-5: #650a10;
   --status-ok: oklch(0.8 0.13 155);
   --status-ok-soft: oklch(0.31 0.05 155);
   --status-watch: oklch(0.85 0.13 80);
@@ -367,6 +370,7 @@
   --color-slope-2: var(--slope-2);
   --color-slope-3: var(--slope-3);
   --color-slope-4: var(--slope-4);
+  --color-slope-5: var(--slope-5);
   --color-event-activity: var(--event-activity);
   --color-event-activity-hover: var(--event-activity-hover);
   --color-event-activity-border: var(--event-activity-border);

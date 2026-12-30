@@ -139,9 +139,8 @@ describe('how steep the stretches of a route are', () => {
     expect(stretchSlopes(profileOf([50, 100], [50, 105]))).toEqual([0]);
   });
 
-  it('has four levels, and downhill is the lowest', () => {
-    expect([-0.2, 0, 0.029, 0.03, 0.06, 0.09, 0.3].map(slopeLevel)).toEqual([
-      0, 0, 0, 1, 2, 3, 3,
-    ]);
+  it('has five levels, and downhill is the lowest', () => {
+    const slopes = [-0.2, 0, 0.029, 0.03, 0.06, 0.09, 0.119, 0.12, 0.3];
+    expect(slopes.map(slopeLevel)).toEqual([0, 0, 0, 1, 2, 3, 3, 4, 4]);
   });
 });

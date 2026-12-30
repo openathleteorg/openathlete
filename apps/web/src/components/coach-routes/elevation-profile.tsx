@@ -25,6 +25,8 @@ const LEVEL_COLORS = [
   { fill: 'fill-slope-2/60', swatch: 'bg-slope-2/60' },
   { fill: 'fill-slope-3/60', swatch: 'bg-slope-3/60' },
   { fill: 'fill-slope-4/60', swatch: 'bg-slope-4/60' },
+  // Less see-through: a pale dark red is only grey
+  { fill: 'fill-slope-5/85', swatch: 'bg-slope-5/85' },
 ];
 
 type Props = {
