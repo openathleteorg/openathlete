@@ -37,6 +37,8 @@ interface P {
   variant?: 'month' | 'week';
   /** Week view: the day's total, planned sessions and activities alike */
   total?: string;
+  /** Keep the weather line's height: another day of the week has a forecast */
+  weatherReserved?: boolean;
 }
 
 export function CalendarDay({
@@ -45,6 +47,7 @@ export function CalendarDay({
   cycleSegments = [],
   variant = 'month',
   total,
+  weatherReserved = false,
 }: P) {
   const {
     displayedMonth,
@@ -303,8 +306,9 @@ export function CalendarDay({
 
           {/* The day's weather, at the athlete's place: the first line under
               the number, above cycles and sessions. Every day the forecast
-              window covers has one, in the month too */}
-          <CalendarDayWeather day={dayWeather} />
+              window covers has one, in the month too; the other days of
+              the same week keep its height, so cycle bars stay level */}
+          <CalendarDayWeather day={dayWeather} reserved={weatherReserved} />
 
           {/* Cycles display - positioned for cross-cell rendering */}
           {cycleSegments.length > 0 && (
