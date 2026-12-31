@@ -205,6 +205,7 @@ export class UserService {
         accentTheme: true,
         coachDashboard: true,
         hiddenActivityTracks: true,
+        activityLayout: true,
         supportReminderDismissedAt: true,
         supportReminderDismissCount: true,
         supporterNudgeSeenAt: true,
@@ -460,6 +461,7 @@ export class UserService {
         accentTheme: data.accentTheme,
         coachDashboard: data.coachDashboard,
         hiddenActivityTracks: data.hiddenActivityTracks,
+        activityLayout: data.activityLayout,
         supportReminderDismissedAt: data.supportReminderDismissed
           ? new Date()
           : undefined,
@@ -505,6 +507,7 @@ export class UserService {
         accentTheme: true,
         coachDashboard: true,
         hiddenActivityTracks: true,
+        activityLayout: true,
         supportReminderDismissedAt: true,
         supportReminderDismissCount: true,
         supporterNudgeSeenAt: true,

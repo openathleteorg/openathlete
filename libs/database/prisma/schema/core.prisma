@@ -81,6 +81,9 @@ model User {
   coachDashboard              Json?                @map("coach_dashboard")
   /// Tracks hidden from activity charts, per sport (see hiddenActivityTracksSchema)
   hiddenActivityTracks        Json?                @map("hidden_activity_tracks")
+  /// Order of the sections of an activity, from top to bottom (see
+  /// activityLayoutSchema); null: the default
+  activityLayout              Json?                @map("activity_layout")
   /// When the user dismissed the request to support the project
   supportReminderDismissedAt  DateTime?            @map("support_reminder_dismissed_at")
   /// How many times the request was dismissed: on the hosted instance it
