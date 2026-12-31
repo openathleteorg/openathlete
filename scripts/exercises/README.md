@@ -39,7 +39,7 @@ node scripts/exercises/build-catalog.mjs /tmp/hy /tmp/ek
 ```
 
 It writes `apps/web/public/exercises`,
-`apps/api/src/modules/providers-sync/mapping/garmin-exercises.ts` and, by
+`libs/shared/src/utils/strength/garmin-exercises.ts` and, by
 running `build-index.mjs`, the exercise index below. Keep
 `apps/web/public/exercises/ATTRIBUTION.md` with the drawings: CC BY-SA asks
 for the credit and the changes made.

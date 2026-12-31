@@ -101,6 +101,13 @@ interface FitStep {
   customTargetSpeedHigh?: number;
   customTargetCadenceLow?: number;
   customTargetCadenceHigh?: number;
+  secondaryTargetType?: string;
+  secondaryTargetValue?: number;
+  secondaryCustomTargetValueLow?: number;
+  secondaryCustomTargetValueHigh?: number;
+  secondaryCustomTargetSpeedLow?: number;
+  secondaryCustomTargetSpeedHigh?: number;
+  exerciseWeight?: number;
   intensity?: string;
 }
 
@@ -187,13 +194,37 @@ function readStep(
 ): CreateWorkoutStepDto {
   const notes: string[] = [];
   const target = readTarget(fitStep, sport, notes, warnings);
+  const targets = target ? [target] : [];
+  if (fitStep.secondaryTargetType && fitStep.secondaryTargetType !== 'open') {
+    const secondary = readTarget(
+      {
+        targetType: fitStep.secondaryTargetType,
+        targetValue: fitStep.secondaryTargetValue,
+        customTargetValueLow: fitStep.secondaryCustomTargetValueLow,
+        customTargetValueHigh: fitStep.secondaryCustomTargetValueHigh,
+        customTargetSpeedLow: fitStep.secondaryCustomTargetSpeedLow,
+        customTargetSpeedHigh: fitStep.secondaryCustomTargetSpeedHigh,
+      },
+      sport,
+      notes,
+      warnings,
+    );
+    if (secondary) targets.push(secondary);
+  }
+  // The FIT profile always stores kilograms, even for a pound display unit.
+  if (fitStep.exerciseWeight != null && fitStep.exerciseWeight > 0) {
+    targets.push({
+      targetType: WORKOUT_TARGET_TYPE.WEIGHT,
+      targetValue: fitStep.exerciseWeight,
+    });
+  }
   if (fitStep.notes?.trim()) notes.push(fitStep.notes.trim());
   return {
     stepType: stepType(fitStep.intensity),
     name: fitStep.wktStepName?.trim() || null,
     ...readDuration(fitStep, notes, warnings),
     notes: notes.length ? notes.join('\n') : null,
-    targets: target ? [target] : [],
+    targets,
   };
 }
 

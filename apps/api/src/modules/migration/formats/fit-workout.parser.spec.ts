@@ -45,6 +45,48 @@ function fitWorkout(
 }
 
 describe('parseFitWorkout', () => {
+  it('keeps cadence alongside the primary watts prescription', () => {
+    const ride = parseFitWorkout(
+      fitWorkout({ sport: 'cycling' }, [
+        {
+          durationType: 'time',
+          durationValue: 2400000,
+          targetType: 'power',
+          targetValue: 0,
+          customTargetValueLow: 1200,
+          customTargetValueHigh: 1240,
+          secondaryTargetType: 'cadence',
+          secondaryTargetValue: 0,
+          secondaryCustomTargetValueLow: 85,
+          secondaryCustomTargetValueHigh: 95,
+        },
+      ]),
+    );
+    expect(ride.steps[0].targets).toMatchObject([
+      { targetType: 'POWER', targetMin: 200, targetMax: 240 },
+      { targetType: 'CADENCE', targetMin: 85, targetMax: 95 },
+    ]);
+  });
+
+  it('reads the mass of a set in kilograms regardless of the watch display unit', () => {
+    const lift = parseFitWorkout(
+      fitWorkout({ sport: 'training', subSport: 'strengthTraining' }, [
+        {
+          durationType: 'reps',
+          durationValue: 8,
+          targetType: 'open',
+          exerciseWeight: 62.5,
+          weightDisplayUnit: 'pound',
+        },
+      ]),
+    );
+    expect(lift.steps[0]).toMatchObject({
+      durationType: 'REPS',
+      durationValue: 8,
+      targets: [{ targetType: 'WEIGHT', targetValue: 62.5 }],
+    });
+  });
+
   it('reads a run with bpm, pace, % max HR and a repeat block', () => {
     const workout = parseFitWorkout(
       fitWorkout({ wktName: 'Track 6 x 400', sport: 'running' }, [

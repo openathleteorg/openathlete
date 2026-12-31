@@ -52,6 +52,7 @@ import {
 import { CompetitionInfo } from './competition-info';
 import { MarkDoneDialog } from './mark-done-dialog';
 import { TrainingRouteCard } from './training-route-card';
+import { WorkoutFitDownload } from './workout-fit-download';
 import { WorkoutZwoDownload } from './workout-zwo-download';
 
 interface P {
@@ -440,6 +441,7 @@ export function TrainingCompetitionDetails({ event }: P) {
           {portal}
           {related}
           {isTraining && <SessionExplanation eventId={event.eventId} />}
+          {isTraining && <WorkoutFitDownload event={event} />}
           {isTraining && <WorkoutZwoDownload event={event} />}
           {(play || toMark) && (
             <div className="sticky -bottom-(--sheet-end) z-10 -mx-4 flex gap-2 border-t bg-background/90 px-4 pt-3 pb-[calc(0.75rem+var(--safe-bottom))] backdrop-blur-xl [&>*]:flex-1">
@@ -461,6 +463,7 @@ export function TrainingCompetitionDetails({ event }: P) {
       ) : (
         <div className="space-y-4">
           {isTraining && <TrainingObjectives objectives={event.objectives} />}
+          {isTraining && <WorkoutFitDownload event={event} />}
           {isTraining && <WorkoutZwoDownload event={event} />}
           {isTraining && <SessionExplanation eventId={event.eventId} />}
           {portal}
