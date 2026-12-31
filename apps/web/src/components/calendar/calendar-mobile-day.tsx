@@ -11,6 +11,7 @@ import { CalendarWeatherDay, Event } from '@openathlete/shared';
 import { CalendarWeatherLine } from './calendar-day-weather';
 import { CalendarEvent } from './calendar-event';
 import { useTemplateLibrarySidebar } from './contexts/template-library-sidebar-context';
+import { PeriodSportIcons } from './period-sport-icons';
 import { CycleDaySegment } from './utils/cycle-day-layout';
 
 interface P {
@@ -87,6 +88,7 @@ export function CalendarMobileDay({
             <span className="truncate text-xs font-medium">
               {segment.cycle.name}
             </span>
+            <PeriodSportIcons cycle={segment.cycle} />
           </div>
         ))}
         {[...events]

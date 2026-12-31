@@ -414,12 +414,19 @@ export const periodSchema = (healthFree: boolean) =>
     startDate: z.string(),
     endDate: z.string(),
     color: z.string().describe('Palette name, or hex when set outside it'),
+    allowedSports: z
+      .array(z.nativeEnum(SPORT_TYPE))
+      .optional()
+      .describe(
+        'The only sports possible during a period without training; absent: none',
+      ),
     description: z.string().optional(),
   });
 
 /**
  * A period as agents read it. Without health data, an illness or an injury
- * reads as a time off, without the name and description that tell which.
+ * reads as a time off, without the name and description that tell which. The
+ * sports still possible stay: planning needs them, and they name no ailment.
  */
 export function toPeriod(
   period: Cycle,
@@ -435,6 +442,9 @@ export function toPeriod(
     startDate: day(period.startDate),
     endDate: day(period.endDate),
     color: cycleColorName(period.color),
+    ...(period.allowedSports.length > 0 && {
+      allowedSports: period.allowedSports as SPORT_TYPE[],
+    }),
     ...(!hidden && period.description && { description: period.description }),
   };
 }

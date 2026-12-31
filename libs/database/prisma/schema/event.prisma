@@ -487,6 +487,9 @@ model Cycle {
   phase       CyclePhase?
   /// Training block, or a period without training (travel, illness, injury)
   kind        CycleKind   @default(TRAINING)
+  /// Sports still possible during a period without training. Empty: none.
+  /// Always empty on a training block.
+  allowedSports SportType[] @default([]) @map("allowed_sports")
 
   // relationships
   athlete        Athlete?       @relation(fields: [athleteId], references: [athleteId])

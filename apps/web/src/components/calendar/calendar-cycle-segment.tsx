@@ -15,11 +15,13 @@ import {
   ContextMenuTrigger,
 } from '../ui/context-menu';
 import { useCalendarContext } from './hooks/use-calendar-context';
+import { PeriodSportIcons } from './period-sport-icons';
 import { CycleDaySegment } from './utils/cycle-day-layout';
 import {
   cycleBackground,
   cycleKindIcon,
   isUnavailableKind,
+  possibleSportsText,
 } from './utils/cycle-kind';
 
 interface P {
@@ -113,7 +115,13 @@ export function CalendarCycleSegment({ segment }: P) {
             left: leftOffset,
             right: rightOffset,
           }}
-          title={`${segment.cycle.name}${segment.cycle.description ? `\n${segment.cycle.description}` : ''}`}
+          title={[
+            segment.cycle.name,
+            possibleSportsText(segment.cycle),
+            segment.cycle.description,
+          ]
+            .filter(Boolean)
+            .join('\n')}
           onClick={(e) => {
             e.stopPropagation();
             viewCycle(segment.cycle.cycleId);
@@ -139,6 +147,17 @@ export function CalendarCycleSegment({ segment }: P) {
                 <KindIcon aria-hidden className="size-3 shrink-0" />
               )}
               <span className="truncate">{segment.cycle.name}</span>
+            </span>
+          )}
+
+          {/* Once per calendar row, clear of the name on longer periods */}
+          {segment.isRowEnd && (
+            <span className="ml-auto shrink-0 pl-1 pointer-events-none">
+              <PeriodSportIcons
+                cycle={segment.cycle}
+                max={segment.isStart ? 1 : 3}
+                onBar
+              />
             </span>
           )}
 

@@ -2870,6 +2870,57 @@ describe('MCP tools (PostgreSQL)', () => {
     });
   });
 
+  it('says which sports a period leaves possible', async () => {
+    const { call } = await connect(athlete);
+    for (const [name, sport] of [
+      ['Run', 'RUNNING'],
+      ['Ride', 'CYCLING'],
+    ] as const) {
+      await prisma.event.create({
+        data: {
+          athleteId: DELETED_ATHLETE_ID,
+          name,
+          type: 'TRAINING',
+          startDate: new Date('2026-10-14T10:00:00Z'),
+          endDate: new Date('2026-10-14T11:00:00Z'),
+          training: { create: { sport, description: '' } },
+        },
+      });
+    }
+    type Period = {
+      periodId: number;
+      allowedSports?: string[];
+      sessionsInside: { name: string; sport: string; possible: boolean }[];
+    };
+    const trip = data<Period>(
+      await call('create_period', {
+        kind: 'travel',
+        startDate: '2026-10-13',
+        endDate: '2026-10-15',
+        allowedSports: ['RUNNING'],
+      }),
+    );
+    expect(trip.allowedSports).toEqual(['RUNNING']);
+    expect(trip.sessionsInside).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'Run', possible: true }),
+        expect.objectContaining({ name: 'Ride', possible: false }),
+      ]),
+    );
+
+    // Another change leaves them; a training block has none
+    const update = async (change: Record<string, unknown>) =>
+      data<Period>(
+        await call('update_period', { periodId: trip.periodId, ...change }),
+      );
+    expect((await update({ name: 'Lisbon' })).allowedSports).toEqual([
+      'RUNNING',
+    ]);
+    const block = await update({ kind: 'training' });
+    expect(block.allowedSports).toBeUndefined();
+    expect(block.sessionsInside.every(({ possible }) => possible)).toBe(true);
+  });
+
   it('colours periods with the palette of the web app', async () => {
     const { call } = await connect(athlete);
     const block = data<{ periodId: number; color: string }>(

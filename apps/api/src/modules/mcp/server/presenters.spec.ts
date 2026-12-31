@@ -90,12 +90,16 @@ describe('toCalendarItem attribution', () => {
 
 describe('toPeriod', () => {
   const day = (instant: Date) => instant.toISOString().slice(0, 10);
-  const cycle = (kind: Cycle['kind']) =>
+  const cycle = (
+    kind: Cycle['kind'],
+    allowedSports: Cycle['allowedSports'] = [],
+  ) =>
     ({
       cycleId: 7,
       name: 'Flu',
       description: 'Fever',
       kind,
+      allowedSports,
       color: '#3b82f6',
       startDate: new Date('2026-10-13T00:00:00Z'),
       endDate: new Date('2026-10-15T00:00:00Z'),
@@ -119,6 +123,17 @@ describe('toPeriod', () => {
         color: 'blue',
       });
     }
+  });
+
+  it('keeps the possible sports of a hidden injury, not its words', () => {
+    expect(toPeriod(cycle('INJURY', ['SWIMMING']), day, true)).toEqual({
+      periodId: 7,
+      kind: 'unavailable',
+      startDate: '2026-10-13',
+      endDate: '2026-10-15',
+      color: 'blue',
+      allowedSports: ['SWIMMING'],
+    });
   });
 
   it('keeps training and travel periods whole', () => {

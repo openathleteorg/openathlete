@@ -1,4 +1,5 @@
 import { useCreateCycleMutation, useUpdateCycleMutation } from '@/api/cycle';
+import { useGetMeQuery } from '@/api/user';
 import { m } from '@/paraglide/messages';
 import { cn } from '@/utils/shadcn';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -8,7 +9,7 @@ import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
 
-import { CYCLE_KIND, Cycle } from '@openathlete/shared';
+import { CYCLE_KIND, Cycle, SPORT_TYPE } from '@openathlete/shared';
 
 import {
   CYCLE_COLORS,
@@ -24,21 +25,38 @@ import {
   endOfLocalDateInput,
   startOfLocalDateInput,
 } from '../calendar/utils/local-date';
-import { FormProvider, RHFDatePicker, RHFTextField } from '../hook-form';
+import {
+  FormProvider,
+  RHFDatePicker,
+  RHFMultiSportSelector,
+  RHFTextField,
+} from '../hook-form';
 import { RHFTextarea } from '../hook-form/rhf-textarea';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
 import { Label } from '../ui/label';
 
 // Form schema with string dates for date inputs
-const cycleFormSchema = z.object({
-  name: z.string().min(1),
-  description: z.string().optional(),
-  startDate: z.string(),
-  endDate: z.string(),
-  color: z.string().optional(),
-  kind: z.nativeEnum(CYCLE_KIND),
-});
+const cycleFormSchema = z
+  .object({
+    name: z.string().min(1),
+    description: z.string().optional(),
+    startDate: z.string(),
+    endDate: z.string(),
+    color: z.string().optional(),
+    kind: z.nativeEnum(CYCLE_KIND),
+    /** Some sports stay possible: `allowedSports` says which */
+    someSports: z.boolean(),
+    allowedSports: z.array(z.nativeEnum(SPORT_TYPE)),
+  })
+  .refine(
+    ({ kind, someSports, allowedSports }) =>
+      !isUnavailableKind(kind) || !someSports || allowedSports.length > 0,
+    () => ({
+      path: ['allowedSports'],
+      message: m.cycle_only_sports_required(),
+    }),
+  );
 
 type CycleFormValues = z.infer<typeof cycleFormSchema>;
 
@@ -60,6 +78,7 @@ type P =
 export function CreateCycleDialog({ open, onClose, ...rest }: P) {
   const { athleteId } = useCalendarContext();
   const posthog = usePostHog();
+  const { data: me } = useGetMeQuery();
   const edit = 'cycle' in rest;
   const create = 'startDate' in rest && 'endDate' in rest;
 
@@ -129,6 +148,8 @@ export function CreateCycleDialog({ open, onClose, ...rest }: P) {
             endDate: formatDateForInput(initialEndDate),
             color: rest.cycle.color || '#3b82f6',
             kind: rest.cycle.kind as CYCLE_KIND,
+            someSports: !!rest.cycle.allowedSports?.length,
+            allowedSports: (rest.cycle.allowedSports ?? []) as SPORT_TYPE[],
           }
         : {
             name: '',
@@ -137,6 +158,8 @@ export function CreateCycleDialog({ open, onClose, ...rest }: P) {
             endDate: formatDateForInput(initialEndDate),
             color: DEFAULT_CYCLE_COLOR,
             kind: CYCLE_KIND.TRAINING,
+            someSports: false,
+            allowedSports: [],
           },
   });
 
@@ -151,6 +174,10 @@ export function CreateCycleDialog({ open, onClose, ...rest }: P) {
       endDate: endOfLocalDateInput(data.endDate),
       color: data.color,
       kind: data.kind,
+      allowedSports:
+        isUnavailableKind(data.kind) && data.someSports
+          ? data.allowedSports
+          : [],
     };
 
     if (create) {
@@ -167,6 +194,7 @@ export function CreateCycleDialog({ open, onClose, ...rest }: P) {
   const colorValue = watch('color');
   const kind = watch('kind');
   const unavailable = isUnavailableKind(kind);
+  const someSports = watch('someSports');
 
   // Choosing a kind names the cycle after it, unless the name was typed
   const chooseKind = (next: CYCLE_KIND) => {
@@ -230,10 +258,55 @@ export function CreateCycleDialog({ open, onClose, ...rest }: P) {
             </div>
             {unavailable && (
               <p className="text-xs text-muted-foreground">
-                {m.cycle_kind_unavailable_help()}
+                {someSports
+                  ? m.cycle_only_sports_help()
+                  : m.cycle_kind_unavailable_help()}
               </p>
             )}
           </div>
+
+          {unavailable && (
+            <div className="flex flex-col gap-2" data-period-sports>
+              <Label id="cycle-sports-label">{m.cycle_possible_label()}</Label>
+              <div
+                role="radiogroup"
+                aria-labelledby="cycle-sports-label"
+                className="flex flex-wrap gap-2"
+              >
+                {[false, true].map((value) => (
+                  <button
+                    key={String(value)}
+                    type="button"
+                    role="radio"
+                    aria-checked={someSports === value}
+                    onClick={() => methods.setValue('someSports', value)}
+                    className={cn(
+                      'min-h-10 rounded-md border px-3 text-sm transition-colors',
+                      someSports === value
+                        ? 'border-primary bg-primary text-primary-foreground'
+                        : 'hover:bg-muted',
+                    )}
+                  >
+                    {value ? m.cycle_only_sports() : m.cycle_no_training()}
+                  </button>
+                ))}
+              </div>
+              {someSports && (
+                <RHFMultiSportSelector
+                  name="allowedSports"
+                  aria-label={m.cycle_only_sports()}
+                  selectAll={false}
+                  icons
+                  // A coach's own sports say nothing of their athlete's
+                  first={
+                    me?.athlete?.athleteId === athleteId || !athleteId
+                      ? (me?.practicedSports as SPORT_TYPE[] | undefined)
+                      : undefined
+                  }
+                />
+              )}
+            </div>
+          )}
 
           <RHFTextField
             name="name"
