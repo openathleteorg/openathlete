@@ -28,6 +28,7 @@ import {
   CreateMenstrualPeriodDto,
   MENSTRUAL_FLOW,
   MENSTRUAL_SYMPTOM,
+  MENSTRUAL_SYMPTOM_SEVERITY,
   MenstrualCycleDto,
   MenstrualDayLogDto,
   MenstrualPeriodDto,
@@ -227,7 +228,8 @@ export class MenstrualCycleController {
   @Put('days')
   @ApiOperation({
     summary: 'Save the flow and symptoms of a day',
-    description: 'Replaces what was saved for that day.',
+    description:
+      'Replaces what was saved for that day. What is left out counts as not recorded; a flow of NONE or a severity of 0 says there was no bleeding or no such symptom.',
   })
   @ApiBody({
     schema: {
@@ -241,7 +243,22 @@ export class MenstrualCycleController {
         },
         symptoms: {
           type: 'array',
-          items: { type: 'string', enum: Object.values(MENSTRUAL_SYMPTOM) },
+          items: {
+            type: 'object',
+            properties: {
+              symptom: {
+                type: 'string',
+                enum: Object.values(MENSTRUAL_SYMPTOM),
+              },
+              severity: {
+                type: 'integer',
+                minimum: MENSTRUAL_SYMPTOM_SEVERITY.ABSENT,
+                maximum: MENSTRUAL_SYMPTOM_SEVERITY.SEVERE,
+                description: '0 absent, 1 mild, 2 moderate, 3 severe',
+              },
+            },
+            required: ['symptom', 'severity'],
+          },
         },
       },
       required: ['date'],
@@ -250,7 +267,8 @@ export class MenstrualCycleController {
   @ApiResponse({ status: 200, description: 'The entry of that day' })
   @ApiResponse({
     status: 400,
-    description: 'Bad request - a day to come, or neither flow nor symptom',
+    description:
+      'Bad request - a day to come, neither flow nor symptom, or a symptom given twice',
   })
   @ApiResponse({ status: 403, description: 'Forbidden - tracking is off' })
   saveDayLog(

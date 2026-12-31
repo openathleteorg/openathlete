@@ -402,7 +402,10 @@ export class AccountExportService {
           select: {
             date: true,
             flow: true,
-            symptoms: true,
+            symptoms: {
+              select: { symptom: true, severity: true },
+              orderBy: { symptom: 'asc' },
+            },
             createdAt: true,
             updatedAt: true,
           },

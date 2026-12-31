@@ -128,7 +128,7 @@ describe('menstrual cycle (PostgreSQL)', () => {
     const log = await service.saveDayLog(ana, {
       date: '2026-03-01',
       flow: MENSTRUAL_FLOW.HEAVY,
-      symptoms: [MENSTRUAL_SYMPTOM.CRAMPS],
+      symptoms: [{ symptom: MENSTRUAL_SYMPTOM.CRAMPS, severity: 3 }],
     });
     return {
       ana,
@@ -229,6 +229,7 @@ describe('menstrual cycle (PostgreSQL)', () => {
       });
       expect(await prisma.menstrualShare.count()).toBe(0);
       expect(await prisma.menstrualDayLog.count()).toBe(0);
+      expect(await prisma.menstrualDaySymptom.count()).toBe(0);
       expect((await service.getCycle(other, {})).periods).toHaveLength(1);
     });
   });
@@ -239,7 +240,7 @@ describe('menstrual cycle (PostgreSQL)', () => {
       await service.saveDayLog(ana, {
         date: '2026-03-08',
         flow: null,
-        symptoms: [MENSTRUAL_SYMPTOM.FATIGUE],
+        symptoms: [{ symptom: MENSTRUAL_SYMPTOM.FATIGUE, severity: 1 }],
       });
 
       const cycle = await service.getCycle(ana, { to: '2026-03-07' });
@@ -330,6 +331,77 @@ describe('menstrual cycle (PostgreSQL)', () => {
         flow: MENSTRUAL_FLOW.LIGHT,
         symptoms: [],
       });
+      expect(await prisma.menstrualDaySymptom.count()).toBe(0);
+    });
+
+    it('tells "nothing" from "not recorded"', async () => {
+      const { ana } = await setUp();
+      const nothing = {
+        date: '2026-03-07',
+        flow: MENSTRUAL_FLOW.NONE,
+        symptoms: [{ symptom: MENSTRUAL_SYMPTOM.CRAMPS, severity: 0 }],
+      };
+      const flowNotRecorded = {
+        date: '2026-03-08',
+        flow: null,
+        symptoms: [{ symptom: MENSTRUAL_SYMPTOM.FATIGUE, severity: 1 }],
+      };
+      await service.saveDayLog(ana, nothing);
+      await service.saveDayLog(ana, flowNotRecorded);
+
+      const { dayLogs, summary } = await service.getCycle(ana, {
+        from: '2026-03-06',
+      });
+      expect(dayLogs).toEqual([
+        { ...nothing, menstrualDayLogId: expect.any(Number) },
+        { ...flowNotRecorded, menstrualDayLogId: expect.any(Number) },
+      ]);
+      // The cycle is read from the periods alone
+      expect(summary.cycleDay).toBe(10);
+    });
+
+    it('keeps one whole entry when a day is saved twice at once', async () => {
+      const { ana } = await setUp();
+      const entries = [
+        {
+          date: '2026-03-08',
+          flow: MENSTRUAL_FLOW.NONE,
+          symptoms: [
+            { symptom: MENSTRUAL_SYMPTOM.CRAMPS, severity: 0 },
+            { symptom: MENSTRUAL_SYMPTOM.FATIGUE, severity: 1 },
+          ],
+        },
+        {
+          date: '2026-03-08',
+          flow: MENSTRUAL_FLOW.SPOTTING,
+          symptoms: [{ symptom: MENSTRUAL_SYMPTOM.CRAMPS, severity: 2 }],
+        },
+      ];
+      await Promise.all(entries.map((dto) => service.saveDayLog(ana, dto)));
+
+      const { dayLogs } = await service.getCycle(ana, { from: '2026-03-08' });
+      expect(dayLogs).toHaveLength(1);
+      const { menstrualDayLogId: _, ...saved } = dayLogs[0];
+      expect(entries).toContainEqual(saved);
+    });
+
+    it('deletes the symptoms with their day', async () => {
+      const { ana, log } = await setUp();
+      await service.deleteDayLog(ana, log.menstrualDayLogId);
+      expect(await prisma.menstrualDaySymptom.count()).toBe(0);
+    });
+
+    it('refuses a severity off the scale in the database too', async () => {
+      const { log } = await setUp();
+      await expect(
+        prisma.menstrualDaySymptom.create({
+          data: {
+            menstrualDayLogId: log.menstrualDayLogId,
+            symptom: MENSTRUAL_SYMPTOM.NAUSEA,
+            severity: 4,
+          },
+        }),
+      ).rejects.toThrow('menstrual_day_symptom_severity_check');
     });
 
     it("never touches another athlete's entries", async () => {

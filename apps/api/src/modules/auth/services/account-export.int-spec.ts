@@ -357,7 +357,10 @@ describe('AccountExportService (PostgreSQL)', () => {
       expect.objectContaining({ startDate: '2026-01-02T00:00:00.000Z' }),
     ]);
     expect(data.athlete.menstrualDayLogs).toEqual([
-      expect.objectContaining({ flow: 'HEAVY', symptoms: ['CRAMPS'] }),
+      expect.objectContaining({
+        flow: 'HEAVY',
+        symptoms: [{ symptom: 'CRAMPS', severity: 2 }],
+      }),
     ]);
     expect(data.athlete.menstrualShares).toEqual([
       expect.objectContaining({ coach: { firstName: 'Co', lastName: 'Ach' } }),
@@ -367,7 +370,9 @@ describe('AccountExportService (PostgreSQL)', () => {
     const coach = await exportOf(COACH_USER_ID);
     expect(coach.data.athlete.menstrualPeriods).toHaveLength(1);
     expect(coach.data.athlete.menstrualDayLogs).toEqual([
-      expect.objectContaining({ symptoms: ['HEADACHE'] }),
+      expect.objectContaining({
+        symptoms: [{ symptom: 'HEADACHE', severity: 2 }],
+      }),
     ]);
     expect(coach.text).not.toContain('CRAMPS');
   });

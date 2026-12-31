@@ -146,6 +146,7 @@ describe('AccountDeletionService (PostgreSQL)', () => {
       menstrual_settings: 1,
       menstrual_period: 1,
       menstrual_day_log: 1,
+      menstrual_day_symptom: 1,
       ai_credential: 1,
       ai_model_preference: 1,
       ai_custom_instruction: 1,

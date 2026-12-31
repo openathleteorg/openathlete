@@ -2,7 +2,11 @@ import { z } from 'zod';
 
 import type { ConnectorProvider } from '../../../entities';
 import type { MenstrualCycleSummary } from '../../../utils/menstrual-cycle';
-import { MENSTRUAL_FLOW, MENSTRUAL_SYMPTOM } from '../../misc';
+import {
+  MENSTRUAL_FLOW,
+  MENSTRUAL_SYMPTOM,
+  MENSTRUAL_SYMPTOM_SEVERITY,
+} from '../../misc';
 
 /** `code` of the 403 when the athlete has not turned the tracking on */
 export const MENSTRUAL_TRACKING_OFF_ERROR = 'MENSTRUAL_TRACKING_OFF';
@@ -37,16 +41,34 @@ export const createMenstrualPeriodDtoSchema = z.object({
 export const updateMenstrualPeriodDtoSchema =
   createMenstrualPeriodDtoSchema.partial();
 
-/** Replaces what was noted that day */
+const symptomSchema = z.object({
+  symptom: z.nativeEnum(MENSTRUAL_SYMPTOM),
+  severity: z
+    .number()
+    .int()
+    .min(MENSTRUAL_SYMPTOM_SEVERITY.ABSENT)
+    .max(MENSTRUAL_SYMPTOM_SEVERITY.SEVERE),
+});
+
+/**
+ * Replaces what was noted that day. What is left out was not recorded: a flow
+ * of NONE or a severity of 0 says there was nothing.
+ */
 export const saveMenstrualDayLogDtoSchema = z
   .object({
     date: dateKey,
     flow: z.nativeEnum(MENSTRUAL_FLOW).nullable().default(null),
     symptoms: z
-      .array(z.nativeEnum(MENSTRUAL_SYMPTOM))
+      .array(symptomSchema)
       .max(Object.keys(MENSTRUAL_SYMPTOM).length)
-      .default([])
-      .transform((symptoms) => [...new Set(symptoms)]),
+      // Two severities for one symptom: no telling which one is meant
+      .refine(
+        (symptoms) =>
+          new Set(symptoms.map(({ symptom }) => symptom)).size ===
+          symptoms.length,
+        'Give each symptom once',
+      )
+      .default([]),
   })
   .refine((log) => log.flow !== null || log.symptoms.length > 0, {
     message: 'Give a flow or a symptom, or delete the entry',
@@ -90,11 +112,15 @@ export interface MenstrualPeriodDto {
   source: ConnectorProvider | null;
 }
 
+export type MenstrualDaySymptomDto = z.infer<typeof symptomSchema>;
+
 export interface MenstrualDayLogDto {
   menstrualDayLogId: number;
   date: string;
+  /** Null: not recorded. NONE: no bleeding */
   flow: MENSTRUAL_FLOW | null;
-  symptoms: MENSTRUAL_SYMPTOM[];
+  /** Only the symptoms the athlete rated, 0 included */
+  symptoms: MenstrualDaySymptomDto[];
 }
 
 /** What the athlete, or a coach they share with, reads */

@@ -317,6 +317,7 @@ export class AccountDeletionService {
     await tx.clubSessionTargetNotice.deleteMany({ where: ofAthlete });
     // Cascade too; health data, so what goes is said here
     await tx.menstrualShare.deleteMany({ where: ofAthlete });
+    // The symptoms go with their day
     await tx.menstrualDayLog.deleteMany({ where: ofAthlete });
     await tx.menstrualPeriod.deleteMany({ where: ofAthlete });
     await tx.menstrualSettings.deleteMany({ where: ofAthlete });

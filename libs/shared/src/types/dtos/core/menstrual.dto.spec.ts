@@ -17,23 +17,42 @@ describe('menstrual DTOs', () => {
     expect(accepts('2026-02-28T10:00:00Z')).toBe(false);
   });
 
-  it('refuses an empty day and drops repeated symptoms', () => {
+  describe('day log', () => {
     const date = '2026-02-01';
-    expect(saveMenstrualDayLogDtoSchema.safeParse({ date }).success).toBe(
-      false,
-    );
-    expect(
-      saveMenstrualDayLogDtoSchema.parse({
-        date,
-        symptoms: [MENSTRUAL_SYMPTOM.CRAMPS, MENSTRUAL_SYMPTOM.CRAMPS],
-      }),
-    ).toEqual({ date, flow: null, symptoms: [MENSTRUAL_SYMPTOM.CRAMPS] });
-    expect(
-      saveMenstrualDayLogDtoSchema.safeParse({
-        date,
-        flow: MENSTRUAL_FLOW.LIGHT,
-      }).success,
-    ).toBe(true);
+    const accepts = (log: object) =>
+      saveMenstrualDayLogDtoSchema.safeParse({ date, ...log }).success;
+    const cramps = (severity: number) => ({
+      symptom: MENSTRUAL_SYMPTOM.CRAMPS,
+      severity,
+    });
+
+    it('refuses a day that says nothing', () => {
+      expect(accepts({})).toBe(false);
+      expect(accepts({ flow: null, symptoms: [] })).toBe(false);
+      expect(accepts({ flow: MENSTRUAL_FLOW.LIGHT })).toBe(true);
+    });
+
+    it('takes "nothing" as an answer, apart from no answer', () => {
+      expect(
+        saveMenstrualDayLogDtoSchema.parse({ date, flow: MENSTRUAL_FLOW.NONE }),
+      ).toEqual({ date, flow: MENSTRUAL_FLOW.NONE, symptoms: [] });
+      expect(
+        saveMenstrualDayLogDtoSchema.parse({ date, symptoms: [cramps(0)] }),
+      ).toEqual({ date, flow: null, symptoms: [cramps(0)] });
+    });
+
+    it('takes a whole severity from 0 to 3, once per symptom', () => {
+      for (const severity of [0, 1, 2, 3]) {
+        expect(accepts({ symptoms: [cramps(severity)] })).toBe(true);
+      }
+      for (const severity of [-1, 4, 1.5]) {
+        expect(accepts({ symptoms: [cramps(severity)] })).toBe(false);
+      }
+      expect(
+        accepts({ symptoms: [{ symptom: MENSTRUAL_SYMPTOM.CRAMPS }] }),
+      ).toBe(false);
+      expect(accepts({ symptoms: [cramps(0), cramps(2)] })).toBe(false);
+    });
   });
 
   it('refuses a range that ends before it starts', () => {

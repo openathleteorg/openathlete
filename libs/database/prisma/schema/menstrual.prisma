@@ -11,6 +11,8 @@
 // ============================================================================
 
 enum MenstrualFlow {
+  /// The athlete noted that there was no bleeding; a null flow says nothing
+  NONE
   SPOTTING
   LIGHT
   MEDIUM
@@ -78,15 +80,14 @@ model MenstrualDayLog {
   menstrualDayLogId Int @id @default(autoincrement()) @map("menstrual_day_log_id")
 
   // fields
-  date     DateTime       @db.Date
-  flow     MenstrualFlow?
-  /// MENSTRUAL_SYMPTOM values of the shared package. Text rather than a
-  /// database enum, so the list can change without a data migration
-  symptoms String[]       @default([])
+  date DateTime       @db.Date
+  /// Null when the athlete did not say
+  flow MenstrualFlow?
 
   // relationships
-  athlete   Athlete @relation(fields: [athleteId], references: [athleteId], onDelete: Cascade)
-  athleteId Int     @map("athlete_id")
+  athlete   Athlete               @relation(fields: [athleteId], references: [athleteId], onDelete: Cascade)
+  athleteId Int                   @map("athlete_id")
+  symptoms  MenstrualDaySymptom[]
 
   // timestamps
   createdAt DateTime @default(now()) @map("created_at")
@@ -94,6 +95,24 @@ model MenstrualDayLog {
 
   @@unique([athleteId, date])
   @@map("menstrual_day_log")
+}
+
+/// One symptom the athlete rated on a day. No row means they did not say,
+/// which is not the same as a severity of 0.
+model MenstrualDaySymptom {
+  // fields
+  /// MENSTRUAL_SYMPTOM value of the shared package. Text rather than a
+  /// database enum, so the list can change without a data migration
+  symptom  String
+  /// 0 absent, 1 mild, 2 moderate, 3 severe; a check in the migration bounds it
+  severity Int    @db.SmallInt
+
+  // relationships
+  dayLog            MenstrualDayLog @relation(fields: [menstrualDayLogId], references: [menstrualDayLogId], onDelete: Cascade)
+  menstrualDayLogId Int             @map("menstrual_day_log_id")
+
+  @@id([menstrualDayLogId, symptom])
+  @@map("menstrual_day_symptom")
 }
 
 /// Read-only access the athlete gives to one of their coaches. It goes with

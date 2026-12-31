@@ -8,6 +8,7 @@ import {
 
 import {
   MenstrualDayLog,
+  MenstrualDaySymptom,
   MenstrualFlow,
   MenstrualPeriod,
   Prisma,
@@ -19,6 +20,7 @@ import {
   MENSTRUAL_TRACKING_OFF_ERROR,
   MenstrualCycleDto,
   MenstrualDayLogDto,
+  MenstrualDaySymptomDto,
   MenstrualPeriodDto,
   MenstrualRangeDto,
   MenstrualSettingsDto,
@@ -154,6 +156,7 @@ export class MenstrualCycleService {
             },
           ],
         },
+        include: { symptoms: { orderBy: { symptom: 'asc' } } },
         orderBy: { date: 'asc' },
       }),
     ]);
@@ -236,17 +239,30 @@ export class MenstrualCycleService {
     const date = toDate(dto.date);
     await this.assertNotFuture(user, date);
 
-    const data = {
-      flow: dto.flow as MenstrualFlow | null,
-      symptoms: dto.symptoms,
-    };
-    return dayLogDto(
-      await this.prisma.menstrualDayLog.upsert({
+    const flow = dto.flow as MenstrualFlow | null;
+    return this.prisma.$transaction(async (tx) => {
+      // First, and without nested writes: it then locks the row of the day,
+      // so two saves at once replace the symptoms one after the other
+      const { menstrualDayLogId } = await tx.menstrualDayLog.upsert({
         where: { athleteId_date: { athleteId, date } },
-        create: { athleteId, date, ...data },
-        update: data,
-      }),
-    );
+        create: { athleteId, date, flow },
+        update: { flow },
+      });
+      await tx.menstrualDaySymptom.deleteMany({ where: { menstrualDayLogId } });
+      await tx.menstrualDaySymptom.createMany({
+        data: dto.symptoms.map(({ symptom, severity }) => ({
+          menstrualDayLogId,
+          symptom,
+          severity,
+        })),
+      });
+      return dayLogDto(
+        await tx.menstrualDayLog.findUniqueOrThrow({
+          where: { menstrualDayLogId },
+          include: { symptoms: { orderBy: { symptom: 'asc' } } },
+        }),
+      );
+    });
   }
 
   async deleteDayLog(user: AuthUser, menstrualDayLogId: number): Promise<void> {
@@ -433,12 +449,18 @@ const periodDto = (period: MenstrualPeriod): MenstrualPeriodDto => ({
   source: period.source,
 });
 
-const dayLogDto = (log: MenstrualDayLog): MenstrualDayLogDto => ({
+const isListed = (
+  row: Pick<MenstrualDaySymptom, 'symptom' | 'severity'>,
+): row is MenstrualDaySymptomDto => SYMPTOMS.has(row.symptom);
+
+const dayLogDto = (
+  log: MenstrualDayLog & { symptoms: MenstrualDaySymptom[] },
+): MenstrualDayLogDto => ({
   menstrualDayLogId: log.menstrualDayLogId,
   date: toKey(log.date),
   flow: log.flow as MENSTRUAL_FLOW | null,
   // A symptom since removed from the list is kept, but no longer shown
-  symptoms: log.symptoms.filter((symptom): symptom is MENSTRUAL_SYMPTOM =>
-    SYMPTOMS.has(symptom),
-  ),
+  symptoms: log.symptoms
+    .map(({ symptom, severity }) => ({ symptom, severity }))
+    .filter(isListed),
 });
