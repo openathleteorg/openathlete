@@ -10,8 +10,10 @@ jest.mock('src/modules/ai', () => ({
 }));
 
 describe('training output language', () => {
+  const findMany = jest.fn();
   const prisma = {
     user: { findUnique: jest.fn().mockResolvedValue(null) },
+    cycle: { findMany },
   } as unknown as ConstructorParameters<typeof EventGenerationService>[0];
   const resolveForUser = jest.fn().mockResolvedValue({});
   const resolver = {
@@ -47,6 +49,28 @@ describe('training output language', () => {
     expect(agent.instructions).toContain(
       'If the user explicitly requests an output language, use it.',
     );
+  });
+
+  it('names the sports every period of that day leaves possible', async () => {
+    generateObject.mockResolvedValue({ name: 'Easy run', sport: 'RUNNING' });
+    const promptWith = async (...allowed: string[][]) => {
+      findMany.mockResolvedValue(
+        allowed.map((allowedSports) => ({ kind: 'TRAVEL', allowedSports })),
+      );
+      const day = new Date('2026-12-06T11:00:00Z');
+      await generation.generateTrainingEvent('Easy', 1, 2, 'en', day);
+      return generateObject.mock.lastCall?.[2] as string;
+    };
+
+    expect(await promptWith(['RUNNING', 'STRENGTH'])).toContain(
+      'POSSIBLE SPORTS THAT DAY: RUNNING, STRENGTH.',
+    );
+    expect(
+      await promptWith(['RUNNING', 'STRENGTH'], ['STRENGTH', 'SWIMMING']),
+    ).toContain('POSSIBLE SPORTS THAT DAY: STRENGTH.');
+    // No period, or a full time off: the form warns about the latter
+    expect(await promptWith()).not.toContain('POSSIBLE SPORTS');
+    expect(await promptWith([])).not.toContain('POSSIBLE SPORTS');
   });
 
   it('uses the account language for clients that omit the locale', async () => {

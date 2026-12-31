@@ -85,6 +85,7 @@ import {
 } from './utils/compliance';
 import { complianceLabel } from './utils/compliance-labels';
 import { isActivityDrag, linkDropId } from './utils/link-drop';
+import { noticePeriods } from './utils/period-notice';
 import { restoreDeleted } from './utils/restore-deleted';
 import { EDIT_KEY, isKeyHeld } from './utils/shortcuts';
 import { undoable } from './utils/undo';
@@ -250,6 +251,7 @@ export function CalendarEvent({ event, wrapped, detailed = false }: P) {
     athleteId,
     display,
     commentCounts,
+    cycles,
   } = useCalendarContext();
   const compact = display.density === 'compact' && !detailed;
   const [deleteEventDialog, setDeleteEventDialog] = useState<boolean>(false);
@@ -299,6 +301,7 @@ export function CalendarEvent({ event, wrapped, detailed = false }: P) {
       posthog?.capture(AnalyticsEvent.event_duplicated, {
         event_type: duplicated.type,
       });
+      noticePeriods([duplicated], cycles);
     },
     onError: (error) => {
       if (!toastMissingTargets(error)) toast.error(m.failed_to_create_event());

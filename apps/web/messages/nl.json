@@ -450,6 +450,8 @@
   "cycle_only_sports_help": "Na het opslaan kies je wat er gebeurt met de geplande trainingen in andere sporten.",
   "cycle_only_sports_required": "Kies minstens één sport.",
   "cycle_possible_sports": "Nog mogelijk: {sports}",
+  "period_sport_not_possible": "Niet mogelijk tijdens ‘{name}’: {sport}",
+  "period_sessions_not_possible": "Trainingen in een periode waarin hun sport niet mogelijk is: {count}",
   "unavailable_review_title": "Trainingen gepland in deze periode",
   "unavailable_review_description": "Trainingen gepland van {start} tot {end}: {count}. Wat moet ermee gebeuren?",
   "unavailable_review_move": "Verplaatsen naar na de periode",

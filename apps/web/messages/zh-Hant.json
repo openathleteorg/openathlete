@@ -449,6 +449,8 @@
   "cycle_only_sports_help": "儲存後，你可以選擇如何處理其他運動項目已計劃的課表。",
   "cycle_only_sports_required": "請至少選擇一項運動。",
   "cycle_possible_sports": "仍可進行：{sports}",
+  "period_sport_not_possible": "「{name}」期間無法進行：{sport}",
+  "period_sessions_not_possible": "所在期間無法進行該運動的課表：{count} 堂",
   "unavailable_review_title": "此期間已計劃的課表",
   "unavailable_review_description": "由 {start} 至 {end} 已計劃的課表：{count} 堂。應如何處理？",
   "unavailable_review_move": "將它們移至期間之後",

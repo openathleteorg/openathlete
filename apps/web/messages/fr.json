@@ -448,6 +448,8 @@
   "cycle_only_sports_help": "Après l'enregistrement, vous choisissez ce que deviennent les séances prévues dans d'autres sports.",
   "cycle_only_sports_required": "Choisissez au moins un sport.",
   "cycle_possible_sports": "Encore possible : {sports}",
+  "period_sport_not_possible": "Impossible pendant « {name} » : {sport}",
+  "period_sessions_not_possible": "Séances dans une période où leur sport n'est pas possible : {count}",
   "unavailable_review_title": "Séances prévues pendant cette période",
   "unavailable_review_description": "Séances prévues du {start} au {end} : {count}. Que voulez-vous en faire ?",
   "unavailable_review_move": "Les décaler après la période",

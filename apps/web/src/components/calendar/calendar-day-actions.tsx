@@ -28,6 +28,7 @@ import { SparklesIcon } from '../ui/sparkles-icon';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 import { useEventClipboard } from './contexts/event-clipboard-context';
 import { useCalendarContext } from './hooks/use-calendar-context';
+import { noticePeriods } from './utils/period-notice';
 import { periodOn } from './utils/period-on';
 
 type ItemProps = Pick<
@@ -65,6 +66,7 @@ export function CalendarDayActions({
 }) {
   const { Item, Separator } = MENUS[menu];
   const {
+    cycles,
     createEvent,
     createCycle,
     createEventFromTemplate,
@@ -84,8 +86,9 @@ export function CalendarDayActions({
     AiTask.EVENT_GENERATION,
   );
   const duplicateEventMutation = useDuplicateEventMutation({
-    onSuccess: () => {
+    onSuccess: (pasted) => {
       toast.success(m.event_created_successfully());
+      noticePeriods([pasted], cycles);
     },
     onError: (error) => {
       if (!toastMissingTargets(error)) toast.error(m.failed_to_create_event());

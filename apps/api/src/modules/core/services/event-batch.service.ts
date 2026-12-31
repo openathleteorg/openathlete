@@ -14,7 +14,9 @@ import {
   PlanForAthletesPreviewDto,
   PlanForAthletesResultDto,
   PlanForAthletesSource,
+  SPORT_TYPE,
   UndoEventBatchResultDto,
+  periodAllowsSport,
   startOfDay,
 } from '@openathlete/shared';
 
@@ -35,6 +37,7 @@ import {
   missingTargetsException,
   resolvePlacements,
 } from '../helpers/athlete-targets';
+import { periodBlocks } from '../helpers/period-blocks';
 import { requireLibraryItem } from '../helpers/template-library';
 import { EventBulkService } from './event-bulk.service';
 import {
@@ -280,9 +283,21 @@ export class EventBatchService {
             startDate: { lt: to },
             endDate: { gte: from },
           },
-          select: { kind: true },
+          select: {
+            kind: true,
+            allowedSports: true,
+            startDate: true,
+            endDate: true,
+          },
         }),
       ]);
+      const landings = slots.map((slot) => ({
+        sport: slot.event.training?.sport ?? slot.event.competition?.sport,
+        startDate: this.datesFor(slot, athlete, dto).startDate,
+      }));
+      const blocking = periods.filter((period) =>
+        periodBlocks(period, landings),
+      );
 
       const lacks = missing.get(athlete.athleteId) ?? [];
       const landing = new Set(dates);
@@ -299,11 +314,14 @@ export class EventBatchService {
         ).length,
         unavailable: [
           ...new Set(
-            periods.map(
+            blocking.map(
               (period) => period.kind as (typeof UNAVAILABLE_KINDS)[number],
             ),
           ),
         ],
+        possibleSports: (blocking[0]?.allowedSports ?? []).filter((sport) =>
+          blocking.every((period) => periodAllowsSport(period, sport)),
+        ) as SPORT_TYPE[],
       });
     }
 

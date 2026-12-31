@@ -11,7 +11,7 @@ import {
   TrainingEvent,
 } from '@openathlete/shared';
 
-import { daysAfter, sessionsDuring } from './unavailability';
+import { daysAfter, periodsAgainst, sessionsDuring } from './unavailability';
 
 // Local dates: a trip from Thursday 15 to Saturday 17 October 2026
 const trip = {
@@ -68,5 +68,37 @@ describe('sessions during a period without training', () => {
 
   it('moves them by the length of the period, so they land after it', () => {
     expect(daysAfter(trip)).toBe(3);
+  });
+});
+
+describe('periods a session goes against', () => {
+  const runs = {
+    ...trip,
+    athleteId: 7,
+    allowedSports: [SPORT_TYPE.RUNNING],
+  } as Cycle;
+  const ride = (day: number, athleteId?: number) => ({
+    startDate: new Date(2026, 9, day, 23),
+    sport: SPORT_TYPE.CYCLING,
+    athleteId,
+  });
+
+  it('finds the period that leaves out its sport, last day included', () => {
+    expect(periodsAgainst(ride(17, 7), [runs])).toEqual([runs]);
+    expect(periodsAgainst(ride(18, 7), [runs])).toEqual([]);
+    expect(
+      periodsAgainst({ ...ride(16), sport: SPORT_TYPE.RUNNING }, [runs]),
+    ).toEqual([]);
+  });
+
+  it('counts a full time off, but no training block', () => {
+    const block = { ...runs, kind: CYCLE_KIND.TRAINING, allowedSports: [] };
+    const off = { ...runs, allowedSports: [] };
+    expect(periodsAgainst(ride(16), [block, off])).toEqual([off]);
+  });
+
+  it('leaves out other athletes, and calendars without periods', () => {
+    expect(periodsAgainst(ride(16, 8), [runs])).toEqual([]);
+    expect(periodsAgainst(ride(16), undefined)).toEqual([]);
   });
 });

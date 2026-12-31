@@ -24,8 +24,10 @@ import type {
 } from '@openathlete/shared';
 import { EVENT_TYPE } from '@openathlete/shared';
 
+import { useCalendarContext } from '../../calendar/hooks/use-calendar-context';
 import type { SeriesScope } from '../../calendar/series-scope-dialog';
 import { endOfLocalDateInput } from '../../calendar/utils/local-date';
+import { noticePeriods } from '../../calendar/utils/period-notice';
 import {
   type EventFormValues,
   withEquipmentId,
@@ -60,12 +62,14 @@ export function useEventFormSubmission(
   const edit = 'event' in props;
   const create = 'type' in props && 'date' in props;
   const posthog = usePostHog();
+  const { cycles } = useCalendarContext();
   const queryClient = useQueryClient();
 
   const updateSeriesMutation = useUpdateEventSeriesMutation({
     onSuccess: async (updated) => {
       await complete?.(updated);
       toast.success(m.series_updated({ count: updated.length }));
+      noticePeriods(updated, cycles);
       onClose();
     },
     onError: (error) => {
@@ -89,6 +93,8 @@ export function useEventFormSubmission(
         until: endOfLocalDateInput(until),
       });
       toast.success(m.repeat_done({ count: copies.length }));
+      // The form showed the first date only
+      noticePeriods(copies, cycles);
     } catch {
       toast.error(m.repeat_failed());
     }
@@ -248,6 +254,7 @@ export function useEventFormSubmission(
       updateEventMutation,
       createEventTemplateMutation,
       chooseSeriesScope,
+      cycles,
     ],
   );
 

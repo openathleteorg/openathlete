@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { SPORT_TYPE } from '../../misc';
+
 /** A club's group, or a coach's selection: past that, plan by groups */
 export const PLAN_FOR_ATHLETES_MAX_ATHLETES = 200;
 /** A few weeks of sessions copied at once */
@@ -53,8 +55,13 @@ export const planForAthletesPreviewAthleteSchema = z.object({
   missingZones: z.boolean(),
   /** Sessions or races already planned on the days the copies land on */
   sameDayEvents: z.number(),
-  /** Illness, injury or travel periods over those days */
+  /**
+   * Illness, injury or travel periods over those days, unless every session
+   * that lands in them is in a sport they leave possible
+   */
   unavailable: z.array(z.enum(['ILLNESS', 'INJURY', 'TRAVEL', 'UNAVAILABLE'])),
+  /** Sports all of those periods leave possible */
+  possibleSports: z.array(z.nativeEnum(SPORT_TYPE)),
 });
 export type PlanForAthletesPreviewAthleteDto = z.infer<
   typeof planForAthletesPreviewAthleteSchema
