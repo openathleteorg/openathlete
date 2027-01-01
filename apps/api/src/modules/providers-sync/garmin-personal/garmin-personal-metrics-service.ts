@@ -547,9 +547,35 @@ export class GarminPersonalMetricsService {
           // limit is never saved, so it is not "complete" and will retry.
           const officialNight = existing?.stages != null;
           const storedHeartRate = existing?.heartRate;
+          const build = (previousHeartRate: unknown) =>
+            buildPersonalNight({
+              day: job.date,
+              sleep: nightParts.sleep,
+              heartRate: nightParts.heartRate,
+              previousHeartRate,
+              hrv: nightParts.hrv,
+            });
+          // Garmin moves the window when the sleep is corrected or read again
+          const latest = build(null);
           const nightComplete =
-            Array.isArray(storedHeartRate) && storedHeartRate.length > 0;
-          if (!officialNight && !nightComplete) {
+            Array.isArray(storedHeartRate) &&
+            storedHeartRate.length > 0 &&
+            existing?.startAt.getTime() === latest?.startAt.getTime() &&
+            existing?.endAt.getTime() === latest?.endAt.getTime();
+          // Point 3: the official connection sends the same nights with their
+          // stages, sometimes later: leave them all to it.
+          const officialAccount =
+            latest && !officialNight && !nightComplete
+              ? await this.prisma.providerAccount.findFirst({
+                  where: {
+                    athleteId: c.athleteId,
+                    provider: ConnectorProvider.GARMIN,
+                    status: 'active',
+                  },
+                  select: { providerAccountId: true },
+                })
+              : null;
+          if (latest && !officialNight && !nightComplete && !officialAccount) {
             const previousDay = keyOf(
               new Date(dateOf(job.date).getTime() - DAY_MS),
             );
@@ -572,13 +598,7 @@ export class GarminPersonalMetricsService {
               )
                 throw error;
             }
-            const night = buildPersonalNight({
-              day: job.date,
-              sleep: nightParts.sleep,
-              heartRate: nightParts.heartRate,
-              previousHeartRate,
-              hrv: nightParts.hrv,
-            });
+            const night = build(previousHeartRate);
             if (night)
               await this.sleepNights.save(
                 c.athleteId,

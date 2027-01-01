@@ -62,7 +62,7 @@ const sleep = z.union([
 const heartRateDay = z.object({
   calendarDate: day,
   heartRateValues: z
-    .array(z.tuple([z.number(), z.number()]))
+    .array(z.tuple([z.number(), z.number().nullable()]))
     .nullable()
     .optional(),
 });
@@ -104,7 +104,7 @@ const heartRateSamples = (payload: unknown): TimedValue[] => {
   if (!parsed.success) return [];
   return (parsed.data.heartRateValues ?? []).flatMap((value): TimedValue[] => {
     const [milliseconds, bpm] = value;
-    if (!Number.isFinite(milliseconds) || !Number.isFinite(bpm)) return [];
+    if (bpm === null || !Number.isFinite(milliseconds + bpm)) return [];
     return [[milliseconds / 1000, bpm]];
   });
 };

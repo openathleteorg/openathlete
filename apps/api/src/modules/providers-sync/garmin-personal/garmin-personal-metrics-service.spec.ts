@@ -49,6 +49,15 @@ const PREVIOUS_DAY = '2026-12-18';
 const SLEEP_PATH = '/sleep-service/sleep/dailySleep';
 const HEART_RATE_PATH = '/wellness-service/wellness/dailyHeartRate';
 
+const recordedDto = (recordedSleep.dailySleepDTO ?? recordedSleep) as {
+  sleepStartTimestampGMT: number;
+  sleepEndTimestampGMT: number;
+};
+const WINDOW = {
+  startAt: new Date(recordedDto.sleepStartTimestampGMT),
+  endAt: new Date(recordedDto.sleepEndTimestampGMT),
+};
+
 type HarnessOverrides = {
   /** A night already stored for this (athlete, date, GARMIN) key. */
   existingNight?: unknown;
@@ -56,6 +65,8 @@ type HarnessOverrides = {
   previousDayError?: GarminPersonalError;
   /** Error the night save should throw. */
   saveError?: Error;
+  /** The athlete also connected Garmin officially. */
+  officialAccount?: boolean;
 };
 
 type MetricsServiceNew = new (
@@ -79,6 +90,13 @@ function harness(overrides: HarnessOverrides = {}) {
       findUnique: jest.fn().mockResolvedValue(connection),
       count: jest.fn().mockResolvedValue(1),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+    },
+    providerAccount: {
+      findFirst: jest
+        .fn()
+        .mockResolvedValue(
+          overrides.officialAccount ? { providerAccountId: 3 } : null,
+        ),
     },
     garminPersonalMetricDay: {
       updateMany: metricDayUpdateMany,
@@ -191,7 +209,7 @@ describe('Garmin Personal metrics — sleep-night orchestration', () => {
 
   it('skips the previous-day re-fetch when the stored night is already complete', async () => {
     const { service, sleepNights, clientGet } = harness({
-      existingNight: { stages: null, heartRate: [[1797653400, 58]] },
+      existingNight: { stages: null, heartRate: [[1797653400, 58]], ...WINDOW },
     });
     await service.run(JOB);
     expect(sleepNights.save).not.toHaveBeenCalled();
@@ -201,5 +219,24 @@ describe('Garmin Personal metrics — sleep-night orchestration', () => {
         (call[2] as { date?: string } | undefined)?.date === PREVIOUS_DAY,
     );
     expect(refetchedPrevious).toBe(false);
+  });
+
+  it('replaces a stored night whose window Garmin moved', async () => {
+    const { service, sleepNights } = harness({
+      existingNight: {
+        stages: null,
+        heartRate: [[1797653400, 58]],
+        ...WINDOW,
+        endAt: new Date(WINDOW.endAt.getTime() - 60_000),
+      },
+    });
+    await service.run(JOB);
+    expect(sleepNights.save).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the nights to the official connection when there is one', async () => {
+    const { service, sleepNights } = harness({ officialAccount: true });
+    await service.run(JOB);
+    expect(sleepNights.save).not.toHaveBeenCalled();
   });
 });
