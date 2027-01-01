@@ -253,7 +253,7 @@ const garminLines = Object.keys(garmin)
   });
 const garminModule = join(
   root,
-  'apps/api/src/modules/providers-sync/mapping/garmin-exercises.ts',
+  'libs/shared/src/utils/strength/garmin-exercises.ts',
 );
 writeFileSync(
   garminModule,
@@ -275,9 +275,9 @@ writeFileSync(
   ].join('\n'),
 );
 
-// As the API's lint formats it, so a rebuild changes nothing
+// As the shared library formats it, so a rebuild changes nothing
 execFileSync('pnpm', ['exec', 'prettier', '--write', garminModule], {
-  cwd: join(root, 'apps/api'),
+  cwd: join(root, 'libs/shared'),
   stdio: 'ignore',
 });
 

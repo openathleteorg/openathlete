@@ -9,6 +9,7 @@ import {
   zoneValueForSport,
 } from '@openathlete/shared';
 
+import { workoutFileName } from './workout-file-name';
 import { workoutPowerProfile, zwoCyclingSports } from './workout-power-profile';
 
 export { zwoCyclingSports } from './workout-power-profile';
@@ -502,14 +503,5 @@ export function workoutZwo(event: Event, options: ZwoOptions = {}) {
 }
 
 export function workoutZwoFileName(event: Pick<Event, 'name' | 'startDate'>) {
-  const name =
-    event.name
-      .normalize('NFKD')
-      .replace(/[^\w\s-]/g, '')
-      .trim()
-      .replace(/\s+/g, '-')
-      .slice(0, 60) || 'workout';
-  const date = new Date(event.startDate);
-  const day = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-  return `${day}-${name}.zwo`;
+  return workoutFileName(event, 'zwo');
 }
