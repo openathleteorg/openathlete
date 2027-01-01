@@ -1,3 +1,4 @@
+import { extractGarminFitNutrition } from '../garmin';
 import { prepareManualFit } from '../manual-fit-import';
 import { FitParserStrategy } from './fit-parser.strategy';
 
@@ -487,5 +488,60 @@ describe('FitParserStrategy laps', () => {
         totals: { distance: 60, movingTime: 12 },
       },
     ]);
+  });
+});
+
+describe('FitParserStrategy Garmin nutrition', () => {
+  const crc = (bytes: Uint8Array) =>
+    bytes.reduce((sum, byte) => {
+      sum ^= byte;
+      for (let bit = 0; bit < 8; bit++)
+        sum = sum & 1 ? (sum >> 1) ^ 0xa001 : sum >> 1;
+      return sum;
+    }, 0);
+
+  it('reads the session fields the FIT profile does not name', async () => {
+    const encoder = new sdk.Encoder();
+    const start =
+      (Date.parse('2020-01-02T09:00:00Z') - Date.UTC(1989, 11, 31)) / 1000;
+    encoder.onMesg(0, {
+      type: 'activity',
+      manufacturer: 'garmin',
+      product: 1,
+      timeCreated: start,
+    });
+    for (const second of [0, 1, 2])
+      encoder.onMesg(20, { timestamp: start + second, heartRate: 120 });
+    encoder.onMesg(18, {
+      startTime: start,
+      timestamp: start + 2,
+      totalElapsedTime: 2,
+      totalTimerTime: 2,
+      sport: 'running',
+      totalCalories: 300,
+      avgPower: 865,
+      maxPower: 500,
+    });
+    const bytes = Uint8Array.from(encoder.close());
+    // The SDK only encodes the fields it knows: renumber three of the same type
+    for (const [known, unknown] of [
+      [11, 177],
+      [20, 178],
+      [21, 179],
+    ]) {
+      const at = bytes.findIndex(
+        (byte, i) =>
+          byte === known && bytes[i + 1] === 2 && bytes[i + 2] === 0x84,
+      );
+      expect(at).toBeGreaterThan(0);
+      bytes[at] = unknown;
+    }
+    const sum = crc(bytes.subarray(0, -2));
+    bytes.set([sum & 0xff, sum >> 8], bytes.length - 2);
+
+    const { fit } = await new FitParserStrategy().parse(bytes.buffer);
+    expect(extractGarminFitNutrition(fit?.sessions, fit?.manufacturer)).toEqual(
+      { caloriesConsumed: 300, sweatLostMl: 865, fluidsIngestedMl: 500 },
+    );
   });
 });
