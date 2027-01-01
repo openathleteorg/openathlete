@@ -8,11 +8,17 @@ import { CalendarDay } from './calendar-day';
 import { CalendarWeekSummary } from './calendar-week-summary';
 import { useCalendarContext } from './hooks/use-calendar-context';
 import { calculateCyclesForDay } from './utils/cycle-day-layout';
-import { weekHasWeather } from './utils/week-weather';
+import { weekHasAny } from './utils/week-has-any';
 
 export function CalendarBody() {
-  const { displayedWeeks, events, cycles, cycleResize, weatherByDate } =
-    useCalendarContext();
+  const {
+    displayedWeeks,
+    events,
+    cycles,
+    cycleResize,
+    weatherByDate,
+    menstrualByDate,
+  } = useCalendarContext();
 
   // Create a modified cycles array with resize preview
   const displayedCycles = cycles.map((cycle) => {
@@ -63,7 +69,8 @@ export function CalendarBody() {
                     ),
                 )}
                 cycleSegments={calculateCyclesForDay(displayedCycles, day)}
-                weatherReserved={weekHasWeather(week, weatherByDate)}
+                weatherReserved={weekHasAny(week, weatherByDate)}
+                menstrualReserved={weekHasAny(week, menstrualByDate)}
               />
             ))}
             {/* Summary column - hidden on mobile, shown on desktop */}

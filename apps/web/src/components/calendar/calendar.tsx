@@ -20,6 +20,10 @@ import {
   CalendarView,
   useCalendarData,
 } from '@/components/calendar/hooks/use-calendar-data';
+import {
+  MenstrualDayDialog,
+  useMenstrualCalendar,
+} from '@/components/menstrual-cycle';
 import { toastMissingTargets } from '@/components/missing-targets/toast-missing-targets';
 import { Button } from '@/components/ui/button';
 import {
@@ -37,10 +41,18 @@ import { type PageAction } from '@/hooks/use-page-actions';
 import { m } from '@/paraglide/messages';
 import { activityPath } from '@/routes/paths';
 import { AnalyticsEvent } from '@/utils/analytics-events';
+import { NO_CAPTURE, NO_CAPTURE_CLASS } from '@/utils/no-capture';
 import { cn } from '@/utils/shadcn';
 import { DragEndEvent } from '@dnd-kit/core';
 import { useQueryClient } from '@tanstack/react-query';
-import { format, isSameDay, isValid, parseISO } from 'date-fns';
+import {
+  format,
+  isFuture,
+  isSameDay,
+  isValid,
+  parseISO,
+  startOfDay,
+} from 'date-fns';
 import {
   Activity,
   Award,
@@ -48,6 +60,7 @@ import {
   ClipboardList,
   ClipboardType,
   Copy,
+  Droplet,
   MoreHorizontal,
   Plus,
   Sparkles,
@@ -195,6 +208,14 @@ export function Calendar({
   // Files import into the signed-in athlete's own activities only
   const { data: myAthlete } = useGetMyAthleteQuery();
   const ownCalendar = !athleteId || athleteId === myAthlete?.athleteId;
+  // Strictly the athlete's own: without an id this can be a coach's calendar
+  const [menstrualDay, setMenstrualDay] = useState<Date | null>(null);
+  const { tracking: tracksMenstrualCycle, byDate: menstrualByDate } =
+    useMenstrualCalendar(
+      !!myAthlete && athleteId === myAthlete.athleteId,
+      calendarData.displayedWeeks[0]?.[0],
+      calendarData.displayedWeeks.at(-1)?.at(-1),
+    );
   const planImport = useFeature(
     ownCalendar ? Feature.AI_PLAN_IMPORT : Feature.AI_COACH_PLAN_PASTE,
   );
@@ -643,6 +664,8 @@ export function Calendar({
       dailyForm,
       acRatioShown,
       weatherByDate,
+      menstrualByDate,
+      logMenstrualDay: tracksMenstrualCycle ? setMenstrualDay : undefined,
       importFiles,
       commentCounts,
     }),
@@ -669,6 +692,8 @@ export function Calendar({
       dailyForm,
       acRatioShown,
       weatherByDate,
+      menstrualByDate,
+      tracksMenstrualCycle,
       importFiles,
       commentCounts,
     ],
@@ -873,6 +898,16 @@ export function Calendar({
           setCreateCycleDialog({ startDate, endDate });
         },
       },
+      ...(tracksMenstrualCycle && !isFuture(startOfDay(planningDate))
+        ? [
+            {
+              label: m.menstrual_log_day(),
+              icon: Droplet,
+              onClick: () => setMenstrualDay(planningDate),
+              sensitive: true,
+            },
+          ]
+        : []),
     ];
 
     // Shown without AI too: it leads to the AI settings
@@ -900,6 +935,7 @@ export function Calendar({
     planningDate,
     canPlaceQuestionnaire,
     planImport.hidden,
+    tracksMenstrualCycle,
   ]);
 
   // Handle global mouse up to end drag selection and cycle resize
@@ -1119,6 +1155,10 @@ export function Calendar({
                     setUnavailableReview({ cycle, sessions });
                 }}
               />
+              <MenstrualDayDialog
+                date={menstrualDay}
+                onClose={() => setMenstrualDay(null)}
+              />
               <UnavailableSessionsDialog
                 key={unavailableReview?.cycle.cycleId}
                 cycle={unavailableReview?.cycle ?? null}
@@ -1184,6 +1224,10 @@ export function Calendar({
                     <DropdownMenuItem
                       key={action.label}
                       onSelect={action.onClick}
+                      className={
+                        action.sensitive ? NO_CAPTURE_CLASS : undefined
+                      }
+                      {...(action.sensitive && NO_CAPTURE)}
                     >
                       {action.icon && <action.icon className="size-5" />}
                       {action.label}

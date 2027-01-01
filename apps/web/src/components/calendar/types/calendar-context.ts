@@ -8,6 +8,7 @@ import {
   Cycle,
   EVENT_TYPE,
   Event,
+  MenstrualCalendarDay,
 } from '@openathlete/shared';
 
 import { CalendarView } from '../hooks/use-calendar-data';
@@ -65,6 +66,10 @@ export type CalendarContextType = {
    * grids render nothing for.
    */
   weatherByDate: Record<string, CalendarWeatherDay>;
+  /** The athlete's cycle day, by date (YYYY-MM-DD): on their own calendar only */
+  menstrualByDate: Record<string, MenstrualCalendarDay>;
+  /** Opens what they noted that day; absent unless they track their cycle */
+  logMenstrualDay?: (day: Date) => void;
   /** Imports activity files dropped on a day; absent on others' calendars */
   importFiles?: (files: File[]) => void;
   /** Comments on each commented event of the range, by event id */

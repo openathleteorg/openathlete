@@ -1,3 +1,4 @@
+import { MenstrualDayButton } from '@/components/menstrual-cycle';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
 import { getDateLocale } from '@/utils/locales';
@@ -6,7 +7,11 @@ import { useDroppable } from '@dnd-kit/core';
 import { Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-import { CalendarWeatherDay, Event } from '@openathlete/shared';
+import {
+  CalendarWeatherDay,
+  Event,
+  MenstrualCalendarDay,
+} from '@openathlete/shared';
 
 import { CalendarWeatherLine } from './calendar-day-weather';
 import { CalendarEvent } from './calendar-event';
@@ -20,6 +25,9 @@ interface P {
   cycleSegments?: CycleDaySegment[];
   /** The day's forecast, when the place has one for it */
   weather?: CalendarWeatherDay;
+  /** The athlete's cycle day, on their own calendar */
+  menstrual?: MenstrualCalendarDay;
+  onOpenMenstrual?: (day: Date) => void;
   isToday: boolean;
   isSelected: boolean;
   onPlan?: (day: Date) => void;
@@ -32,6 +40,8 @@ export function CalendarMobileDay({
   events,
   cycleSegments = [],
   weather,
+  menstrual,
+  onOpenMenstrual,
   isToday,
   isSelected,
   onPlan,
@@ -74,6 +84,14 @@ export function CalendarMobileDay({
       <div className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-2">
         {/* Above the sessions, where the grids put it under the number */}
         <CalendarWeatherLine day={weather} />
+        {menstrual && onOpenMenstrual && (
+          // 44 px to touch, 20 px of the list
+          <MenstrualDayButton
+            day={menstrual}
+            onOpen={() => onOpenMenstrual(day)}
+            className="-my-3 h-11 self-start text-xs"
+          />
+        )}
         {cycleSegments.map((segment, index) => (
           <div
             key={`${segment.cycle.cycleId}-${index}`}
