@@ -1,8 +1,14 @@
 import { type Page, expect, test } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
 
 import { importRecentRun } from '../../support/activities';
-import { createAthlete, createCoachWithAthlete } from '../../support/api';
+import {
+  apiHeaders,
+  createAthlete,
+  createCoachWithAthlete,
+} from '../../support/api';
 import { signIn } from '../../support/browser';
+import { API_URL } from '../../support/env';
 import { trackPageProblems } from '../../support/page-health';
 
 /**
@@ -134,6 +140,12 @@ for (const colorScheme of ['light', 'dark'] as const) {
       1,
       30,
     );
+    // Listed in the connectors, which hide the section without any
+    const device = await request.post(`${API_URL}/device-access`, {
+      headers: apiHeaders(undefined, athlete.accessToken),
+      data: { deviceId: randomUUID(), name: 'iPhone' },
+    });
+    expect(device.status(), await device.text()).toBe(201);
     await signIn(page, athlete);
     await checkScreens(page, [...ATHLETE, `activity/${eventId}`]);
   });

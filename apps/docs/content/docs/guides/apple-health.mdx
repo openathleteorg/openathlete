@@ -75,10 +75,17 @@ Nothing to configure: the iOS app shows Apple Health when the server announces
 `appleHealth: true` on `GET /instance`, which every version with this feature
 does. Older servers keep it hidden.
 
-The app uses two endpoints, both for the signed-in athlete:
+The app uses two endpoints. Both take the athlete's session, or the token of
+one of their devices:
 
 - `POST /activity-import/apple-health`: multipart with `file` (TCX), `name`,
   `sport` and `workoutId` (the HealthKit UUID). The activity is saved with the
   provider `APPLE_HEALTH`; the response is the one of a file import.
 - `POST /metric/apple-health`: `{ "metrics": [{ "type", "date", "value" }] }`,
   up to 2,000 values per request, `date` as `YYYY-MM-DD`.
+
+A device token works on these two endpoints only, and lasts 30 days. A signed-in
+app can get one from `POST /device-access`, with `deviceId` (a random UUID it
+keeps) and `name`, and renew it with `POST /device-access/<mcpGrantId>/renew`.
+Devices are listed and removed in **Settings** → **Connectors**, and a password
+reset removes them all.
