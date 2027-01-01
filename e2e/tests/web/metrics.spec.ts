@@ -10,6 +10,68 @@ test.use({ storageState: { cookies: [], origins: [] } });
 const dayAgo = (days: number) =>
   new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
 
+test('enters sleep in hours and minutes and keeps the stored precision on a notes edit', async ({
+  page,
+  request,
+}) => {
+  const athlete = await createAthlete(request);
+  const headers = apiHeaders(undefined, athlete.accessToken);
+  const saved = await request.post(`${API_URL}/metric`, {
+    headers,
+    data: { type: 'SLEEP_DURATION', date: dayAgo(1), value: 6.83 },
+  });
+  expect(saved.status()).toBe(201);
+  await signIn(page, athlete);
+  await page.goto('/dashboard/metrics');
+  await page.locator('[data-metric-row="SLEEP_DURATION"]').click();
+  const detail = page.locator('[data-metric-detail="SLEEP_DURATION"]');
+  const hours = detail.getByRole('spinbutton', { name: 'hours' });
+  const minutes = detail.getByRole('spinbutton', { name: 'mins' });
+  const save = detail.getByRole('button', { name: 'Save' });
+  await detail.getByRole('button', { name: /^Edit the value/ }).click();
+  await expect(hours).toHaveValue('6');
+  await expect(minutes).toHaveValue('50');
+  await detail.getByLabel('Notes').fill('Restful');
+  await save.click();
+  await expect(detail.getByRole('button', { name: 'Cancel' })).toBeHidden();
+  const history = await request.get(`${API_URL}/metric?type=SLEEP_DURATION`, {
+    headers,
+  });
+  expect(await history.json()).toMatchObject([
+    { value: 6.83, notes: 'Restful' },
+  ]);
+
+  await hours.fill('6');
+  await minutes.fill('60');
+  await save.click();
+  expect(
+    await minutes.evaluate(
+      (input: HTMLInputElement) => input.validity.rangeOverflow,
+    ),
+  ).toBe(true);
+  await minutes.fill('50');
+  const created = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname.endsWith('/metric') &&
+      response.request().method() === 'POST',
+  );
+  await save.click();
+  expect((await created).status()).toBe(201);
+
+  await page.getByRole('button', { name: 'Enter my values' }).click();
+  const quick = page.getByRole('dialog');
+  await quick.getByRole('combobox', { name: 'Add another metric' }).click();
+  await page.getByRole('option', { name: 'REM Sleep' }).click();
+  await quick.getByRole('spinbutton', { name: 'mins' }).fill('45');
+  await quick.getByRole('button', { name: 'Save' }).click();
+  await expect(quick).toBeHidden();
+  const latest = await request.get(`${API_URL}/metric/latest`, { headers });
+  expect(await latest.json()).toMatchObject({
+    SLEEP_DURATION: { value: 6 + 50 / 60 },
+    SLEEP_REM_DURATION: { value: 0.75 },
+  });
+});
+
 test('follows a metric, then adds, edits and deletes its values', async ({
   page,
   request,
