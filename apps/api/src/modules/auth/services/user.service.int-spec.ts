@@ -6,6 +6,8 @@ import { SPORT_TYPE } from '@openathlete/shared';
 import { SendEmailEvent } from 'src/events/send-email.event';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
+import { AuthUser } from '../decorators/user.decorator';
+import { accountFixtureSql } from './account-deletion.fixture';
 import { UserService } from './user.service';
 
 // Integration test: needs a migrated, disposable PostgreSQL database.
@@ -458,5 +460,54 @@ describe('UserService referrals (PostgreSQL)', () => {
       acquisitionSource: null,
       signupAttribution: { utmSource: 'referral' },
     });
+  });
+});
+
+describe('UserService.updateAccount (PostgreSQL)', () => {
+  let prisma: PrismaService;
+  let service: UserService;
+
+  beforeAll(async () => {
+    prisma = new PrismaService({ datasourceUrl: databaseUrl });
+    await prisma.$connect();
+    service = new UserService(
+      prisma,
+      { get: () => undefined } as never,
+      { emit: jest.fn() } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    const tables = await prisma.$queryRaw<{ table_name: string }[]>`
+      SELECT table_name FROM information_schema.tables
+      WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name <> '_prisma_migrations'`;
+    await prisma.$executeRawUnsafe(
+      `TRUNCATE ${tables.map((t) => `"${t.table_name}"`).join(', ')} RESTART IDENTITY CASCADE`,
+    );
+    for (const sql of accountFixtureSql) await prisma.$executeRawUnsafe(sql);
+  }, 20000);
+
+  afterAll(async () => {
+    await prisma.$disconnect();
+  });
+
+  it('moves the load with the activities when the time zone changes', async () => {
+    // The fixture's run, of athlete 2001 (user 1001)
+    await prisma.event.update({
+      where: { eventId: 3002 },
+      data: { startDate: new Date('2026-11-18T18:00:00Z') },
+    });
+    const loadDayIn = async (timeZone: string) => {
+      await service.updateAccount({ userId: 1001 } as AuthUser, { timeZone });
+      const entry = await prisma.trainingLoadEntry.findFirstOrThrow({
+        where: { activityId: 3501 },
+      });
+      return entry.date.toISOString().slice(0, 10);
+    };
+
+    expect(await loadDayIn('UTC')).toBe('2026-11-18');
+    expect(await loadDayIn('Pacific/Auckland')).toBe('2026-11-19');
+    expect(await loadDayIn('America/Montreal')).toBe('2026-11-18');
   });
 });
