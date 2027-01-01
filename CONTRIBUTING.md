@@ -836,7 +836,7 @@ Thank you for helping make OpenAthlete better! 🎉
 
 ## License
 
-By contributing to OpenAthlete, you agree that your contributions will be licensed under the project's [MPL-2.0 License](LICENSE).
+By contributing to OpenAthlete, you agree that your contributions will be licensed under the project's [AGPL-3.0 License](LICENSE).
 
 ---
 

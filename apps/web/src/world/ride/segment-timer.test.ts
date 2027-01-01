@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { RouteSegment } from '../island/segments';
+import { formatSegmentTime } from '../ui/progress/segment-name';
 import { SegmentTimer, projectedTimeS, rankAmong } from './segment-timer';
 
 const sprint = (startM: number): RouteSegment => ({
@@ -78,5 +79,34 @@ describe('the segment timer', () => {
     expect(rankAmong([20000, 21000, 25000], 21000)).toBe(2);
     expect(rankAmong([20000, 21000, 25000], 30000)).toBe(4);
     expect(rankAmong([], 30000)).toBe(1);
+  });
+});
+
+describe('segment time display', () => {
+  it.each([
+    [0, '0.0'],
+    [59949, '59.9'],
+    [59960, '1:00.0'],
+    [119949, '1:59.9'],
+    [119960, '2:00.0'],
+    [3599960, '60:00.0'],
+    [90061000, '1501:01.0'],
+    [-1000, '-1:59.0'],
+  ] as const)('formats %s milliseconds as %s', (ms, expected) => {
+    expect(formatSegmentTime(ms)).toBe(expected);
+  });
+
+  it('keeps whole-second displays truncated', () => {
+    expect(formatSegmentTime(59999, false)).toBe('59');
+    expect(formatSegmentTime(119960, false)).toBe('1:59');
+    expect(formatSegmentTime(-1000, false)).toBe('-1:59');
+  });
+
+  it('displays an interpolated segment finish at the minute boundary', () => {
+    const timer = new SegmentTimer([sprint(100)], null);
+    timer.update(0, 100, 0, 10, 200);
+    const [finish] = timer.update(100, 400, 10, 129.96, 200);
+    expect(finish.timeMs).toBe(119960);
+    expect(formatSegmentTime(finish.timeMs)).toBe('2:00.0');
   });
 });

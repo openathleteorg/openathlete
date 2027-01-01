@@ -14,7 +14,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
-import { Prisma } from '@openathlete/database';
+import { ConnectorProvider, Prisma } from '@openathlete/database';
 import {
   ApiEnvSchemaType,
   GarminPersonalMetricsResult,
@@ -27,6 +27,7 @@ import {
 
 import { savingCompletesHeartRateProfile } from '../../core/helpers/heart-rate-profile';
 import { roundMetricValue } from '../../core/helpers/round-activity-values';
+import { SleepNightService } from '../../core/services/sleep-night.service';
 import { PrismaService } from '../../prisma/services/prisma.service';
 import { QueueService } from '../../queue/queue.service';
 import { GarminPersonalCipher } from './garmin-personal-cipher';
@@ -38,6 +39,7 @@ import {
   PersonalHealthMetric,
   mapPersonalHealth,
 } from './garmin-personal-health.mapper';
+import { buildPersonalNight } from './garmin-personal-night';
 
 export const PERSONAL_METRICS_JOB = 'metrics-day';
 export const MAX_METRICS_RATE_LIMIT_RETRIES = 3;
@@ -99,6 +101,9 @@ export class GarminPersonalMetricsService {
     private readonly jobs: Queue | undefined,
     @Inject(forwardRef(() => QueueService))
     private readonly processing: QueueService,
+    @Optional()
+    @Inject(forwardRef(() => SleepNightService))
+    private readonly sleepNights?: SleepNightService,
   ) {
     this.cipher = new GarminPersonalCipher(config.getOrThrow('HASH_PEPPER'));
   }
@@ -412,6 +417,11 @@ export class GarminPersonalMetricsService {
       if (credentials.expiresAt <= Date.now() + 3600000) await renew();
       const result = empty();
       const metrics: PersonalHealthMetric[] = [];
+      // Raw payloads the sleep-night builder reads — the daily mapping only
+      // keeps the totals and drops the series.
+      const nightParts: Partial<
+        Record<'sleep' | 'heartRate' | 'hrv', unknown>
+      > = {};
       for (const dataset of [
         'sleep',
         'heartRate',
@@ -477,6 +487,12 @@ export class GarminPersonalMetricsService {
             await renew();
             payload = await get();
           }
+          if (
+            dataset === 'sleep' ||
+            dataset === 'heartRate' ||
+            dataset === 'hrv'
+          )
+            nightParts[dataset] = payload;
           const mapped = mapPersonalHealth(dataset, payload, job.date);
           if (mapped.invalid) {
             result.warnings.push(dataset);
@@ -509,6 +525,97 @@ export class GarminPersonalMetricsService {
         metrics,
         result,
       );
+      // The night of `job.date`: window and summary from the sleep payload,
+      // heart-rate curve from the two days it spans — Garmin's daily heart
+      // rate is per local day and the night crosses midnight — and the HRV
+      // curve from the night's readings. A failure here must not fail the
+      // day's metrics: the night rebuilds on the next sync.
+      if (nightParts.sleep != null && this.sleepNights) {
+        try {
+          const existing = await this.sleepNights.find(
+            c.athleteId,
+            job.date,
+            ConnectorProvider.GARMIN,
+          );
+          // Point 1: an official Garmin night carries a stage timeline; the
+          // Personal builder has none, so never clobber it on the shared
+          // (athlete, date, GARMIN) key.
+          // Point 2: a stored Personal night that already has its heart-rate
+          // curve is complete — the hourly cron re-queues a two-day window, so
+          // re-fetching the previous day every run would burn ~48 GETs/day for
+          // data already stored. A night whose previous-day fetch hit a rate
+          // limit is never saved, so it is not "complete" and will retry.
+          const officialNight = existing?.stages != null;
+          const storedHeartRate = existing?.heartRate;
+          const build = (previousHeartRate: unknown) =>
+            buildPersonalNight({
+              day: job.date,
+              sleep: nightParts.sleep,
+              heartRate: nightParts.heartRate,
+              previousHeartRate,
+              hrv: nightParts.hrv,
+            });
+          // Garmin moves the window when the sleep is corrected or read again
+          const latest = build(null);
+          const nightComplete =
+            Array.isArray(storedHeartRate) &&
+            storedHeartRate.length > 0 &&
+            existing?.startAt.getTime() === latest?.startAt.getTime() &&
+            existing?.endAt.getTime() === latest?.endAt.getTime();
+          // Point 3: the official connection sends the same nights with their
+          // stages, sometimes later: leave them all to it.
+          const officialAccount =
+            latest && !officialNight && !nightComplete
+              ? await this.prisma.providerAccount.findFirst({
+                  where: {
+                    athleteId: c.athleteId,
+                    provider: ConnectorProvider.GARMIN,
+                    status: 'active',
+                  },
+                  select: { providerAccountId: true },
+                })
+              : null;
+          if (latest && !officialNight && !nightComplete && !officialAccount) {
+            const previousDay = keyOf(
+              new Date(dateOf(job.date).getTime() - DAY_MS),
+            );
+            let previousHeartRate: unknown = null;
+            try {
+              previousHeartRate = await this.client.get(
+                credentials,
+                '/wellness-service/wellness/dailyHeartRate',
+                { date: previousDay },
+              );
+            } catch (error) {
+              // Only a genuinely absent or unparseable previous day is
+              // swallowable — the night keeps its morning curve. A rate limit
+              // (or anything else) must NOT store a half-curve night: rethrow so
+              // the night is skipped here and rebuilds on the next sync instead
+              // of being saved incomplete and the day marked completed.
+              if (
+                !(error instanceof GarminPersonalError) ||
+                !['not_found', 'invalid_response'].includes(error.code)
+              )
+                throw error;
+            }
+            const night = build(previousHeartRate);
+            if (night)
+              await this.sleepNights.save(
+                c.athleteId,
+                ConnectorProvider.GARMIN,
+                night,
+              );
+          }
+        } catch (error) {
+          // The day's metrics stand; the night rebuilds on the next sync,
+          // whose two-day window covers it again.
+          this.logger.warn(
+            `Garmin Personal sleep-night of ${job.date}: ${
+              error instanceof Error ? error.message : 'unknown'
+            }`,
+          );
+        }
+      }
       // Daily resting-HR changes do not justify recomputing the full history.
       if (completed)
         await this.processing.addTrainingLoadRecalcJob(c.athleteId);

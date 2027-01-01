@@ -10,20 +10,25 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
-import { Athlete, ConnectorProvider, Prisma } from '@openathlete/database';
 import {
-  CompressedActivityStream,
-  SPORT_TYPE,
-  isValidGpsPoint,
-} from '@openathlete/shared';
+  type ActivityFileFormat,
+  Athlete,
+  ConnectorProvider,
+  Prisma,
+} from '@openathlete/database';
+import { SPORT_TYPE, isValidGpsPoint } from '@openathlete/shared';
 
 import { isRecentActivity } from 'src/common/constants/recent-activity.constant';
+import { ActivityFileService } from 'src/modules/stored-files/activity-file.service';
 
 import { CoachActivityNoticeEvent } from '../../../events/coach-activity-notice.event';
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import { PrismaService } from '../../prisma/services/prisma.service';
 import { QueueService } from '../../queue/queue.service';
-import { uncompressActivityStream } from '../helpers/activity-stream';
+import {
+  compressActivityStream,
+  uncompressActivityStream,
+} from '../helpers/activity-stream';
 import {
   MAX_MANUAL_FIT_BYTES,
   prepareManualFit,
@@ -31,6 +36,7 @@ import {
 } from '../helpers/manual-fit-import';
 import { prepareManualGpx } from '../helpers/manual-gpx-import';
 import { prepareManualTcx } from '../helpers/manual-tcx-import';
+import { readStream } from '../helpers/stored-stream';
 import { FitParserStrategy } from '../helpers/strategies/fit-parser.strategy';
 import { ActivityDuplicateService } from './activity-duplicate.service';
 
@@ -40,8 +46,6 @@ export type ManualFitFile = {
   buffer: Buffer;
 };
 
-export type ActivityFileFormat = 'FIT' | 'GPX' | 'TCX';
-type FileFormat = ActivityFileFormat;
 type PreparedActivity =
   | ReturnType<typeof prepareManualFit>
   | ReturnType<typeof prepareManualGpx>
@@ -54,6 +58,7 @@ export class ManualFitImportService {
     private readonly queue: QueueService,
     private readonly duplicates: ActivityDuplicateService,
     @Optional() private readonly emitter?: EventEmitter2,
+    @Optional() private readonly files?: ActivityFileService,
   ) {}
 
   /** The activity always goes to the caller's own athlete profile. */
@@ -67,7 +72,7 @@ export class ManualFitImportService {
 
   private checkFile(
     file: ManualFitFile | undefined,
-    format: FileFormat,
+    format: ActivityFileFormat,
   ): asserts file is ManualFitFile {
     if (
       !file?.buffer?.length ||
@@ -188,6 +193,8 @@ export class ManualFitImportService {
       name: string | ((sport: SPORT_TYPE) => string);
       description?: string | null;
       sport?: SPORT_TYPE | null;
+      /** Written by us from another format: not an original to keep */
+      converted?: boolean;
     },
   ): Promise<{ eventIds: number[]; duplicates: number }> {
     const athlete = await this.prisma.athlete.findUniqueOrThrow({
@@ -214,6 +221,7 @@ export class ManualFitImportService {
           {
             description: file.description ?? '',
             history: true,
+            converted: file.converted,
             ...(parts.length > 1 ? { part: index } : {}),
           },
         );
@@ -301,10 +309,11 @@ export class ManualFitImportService {
     fit: PreparedActivity,
     file: ManualFitFile,
     name: string,
-    format: FileFormat,
+    format: ActivityFileFormat,
     options: {
       description?: string;
       history?: boolean;
+      converted?: boolean;
       /** Which sport of a multisport file: each has an id of its own */
       part?: number;
       /** A connector's own id, instead of the file's hash */
@@ -318,7 +327,7 @@ export class ManualFitImportService {
     const findExisting = () =>
       this.prisma.eventActivity.findUnique({
         where: { externalId },
-        include: { event: true },
+        include: { event: true, storedStream: true },
       });
     const store = () =>
       this.prisma.$transaction(
@@ -330,13 +339,12 @@ export class ManualFitImportService {
           await tx.$executeRaw`SELECT pg_advisory_xact_lock(7139, ${athlete.athleteId}::int)`;
           const existing = await tx.eventActivity.findUnique({
             where: { externalId },
-            include: { event: true },
+            include: { event: true, storedStream: true },
           });
           if (existing) {
             // Restore only missing GPS from the exact same owned file. Keep
             // name, feedback, summaries, laps and processed sensor data intact.
-            const stored = (existing.stream ?? {}) as CompressedActivityStream;
-            const oldStream = uncompressActivityStream(stored);
+            const oldStream = (await readStream(existing)) ?? {};
             const newStream = uncompressActivityStream(fit.details.stream);
             if (
               !oldStream.latlng?.some(isValidGpsPoint) &&
@@ -348,7 +356,7 @@ export class ManualFitImportService {
                 where: { eventActivityId: existing.eventActivityId },
                 data: {
                   stream: {
-                    ...stored,
+                    ...compressActivityStream(oldStream),
                     latlng: fit.details.stream.latlng,
                   } as Prisma.InputJsonObject,
                 },
@@ -400,7 +408,7 @@ export class ManualFitImportService {
                 },
               },
             },
-            include: { activity: true },
+            include: { activity: { include: { storedStream: true } } },
           });
           return {
             activity: { ...event.activity!, event },
@@ -448,6 +456,15 @@ export class ManualFitImportService {
       );
     } catch {
       processingQueued = false;
+    }
+    // A connector's file (Apple Health) is converted too, by our own app from
+    // what the phone holds. The same file sent again is kept if it was not.
+    if (!options.source && !options.converted) {
+      await this.files?.keep(saved.activity.eventActivityId, {
+        bytes: file.buffer,
+        format,
+        source: null,
+      });
     }
     return {
       eventId: saved.activity.eventId,

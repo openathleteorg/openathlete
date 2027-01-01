@@ -35,6 +35,7 @@ export * from './athlete-weather.dto';
 export * from './provider-preferences.dto';
 export * from './activity-description-preview.dto';
 export * from './injury.dto';
+export * from './menstrual.dto';
 export * from './records.dto';
 export * from './statistics.dto';
 export * from './tile-explorer.dto';

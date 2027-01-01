@@ -7,7 +7,7 @@ import { m } from '@/paraglide/messages';
 import { MapPinned } from 'lucide-react';
 import { useState } from 'react';
 
-import { Feature } from '@openathlete/shared';
+import { Feature, type SPORT_TYPE } from '@openathlete/shared';
 
 import { FeatureGate } from '../../supporter-perks/locks';
 import { Button } from '../../ui/button';
@@ -19,14 +19,21 @@ export type RouteChoice = PickedRoute | null | undefined;
 type Props = {
   /** The session, once it exists */
   eventId?: number;
-  /** Whose earlier runs; the user's own by default */
+  /** Whose earlier activities; the user's own by default */
   athleteId?: number;
+  sport: SPORT_TYPE;
   choice: RouteChoice;
   onChange: (choice: RouteChoice) => void;
 };
 
-/** Where to run, chosen with the rest and saved with the session */
-export function RouteField({ eventId, athleteId, choice, onChange }: Props) {
+/** Where to go, chosen with the rest and saved with the session */
+export function RouteField({
+  eventId,
+  athleteId,
+  sport,
+  choice,
+  onChange,
+}: Props) {
   const facts = useRouteFacts();
   const { available, hidden } = useFeature(Feature.TRAINING_ROUTES);
   const [choosing, setChoosing] = useState(false);
@@ -96,6 +103,7 @@ export function RouteField({ eventId, athleteId, choice, onChange }: Props) {
       )}
       <TrainingRouteDialog
         owner={{ athleteId }}
+        sport={sport}
         open={choosing}
         onClose={() => setChoosing(false)}
         onUse={(picked) => {

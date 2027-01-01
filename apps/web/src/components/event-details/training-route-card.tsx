@@ -12,14 +12,14 @@ import { downloadFile } from '@/utils/csv';
 import { getDateLocale } from '@/utils/locales';
 import { shareFile } from '@/utils/share-file';
 import { Download, MapPinned, Share2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { toast } from 'sonner';
 
-import { Feature } from '@openathlete/shared';
+import { Feature, type SPORT_TYPE } from '@openathlete/shared';
 
 import { routeSource } from '../coach-routes/picked-route';
+import { StoredRouteTrack } from '../coach-routes/route-track';
 import { useRouteFacts } from '../coach-routes/use-route-facts';
-import { Map } from '../map/map';
 import { EarlyAccessChip, FeatureGate } from '../supporter-perks/locks';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
@@ -27,8 +27,10 @@ import { Skeleton } from '../ui/skeleton';
 import { activityFileName } from './activity-file-name';
 import { TrainingRouteDialog } from './training-route-dialog';
 
-/** Where to run a planned session, from an earlier run or a kept route */
-export function TrainingRouteCard({ eventId }: { eventId: number }) {
+type Props = { eventId: number; sport: SPORT_TYPE };
+
+/** Where a planned session goes, from an earlier activity or a kept route */
+export function TrainingRouteCard({ eventId, sport }: Props) {
   const facts = useRouteFacts();
   const native = isCapacitor();
   const { available, hidden } = useFeature(Feature.TRAINING_ROUTES);
@@ -42,10 +44,6 @@ export function TrainingRouteCard({ eventId }: { eventId: number }) {
   } = useGetTrainingRouteQuery(eventId);
   const saving = useSetTrainingRouteMutation();
   const removal = useRemoveTrainingRouteMutation();
-  const polyline = useMemo(
-    () => route?.points.map(([lat, lon]) => [lat, lon]),
-    [route],
-  );
 
   // The web view of the apps has no download folder: the share sheet takes the
   // file there, to Garmin Connect for example
@@ -95,11 +93,13 @@ export function TrainingRouteCard({ eventId }: { eventId: number }) {
               {m.offline_retry()}
             </Button>
           </>
-        ) : route && polyline ? (
+        ) : route ? (
           <>
-            <Map
-              className="h-56 w-full rounded-md md:h-72"
-              polyline={polyline}
+            <StoredRouteTrack
+              points={route.points}
+              length={route.distance}
+              elevationGain={route.elevationGain}
+              mapClassName="h-56 w-full rounded-md md:h-72"
             />
             <div className="space-y-1">
               <p className="font-medium tabular-nums">
@@ -172,6 +172,7 @@ export function TrainingRouteCard({ eventId }: { eventId: number }) {
       </CardContent>
       <TrainingRouteDialog
         owner={{ eventId }}
+        sport={sport}
         open={choosing}
         onClose={() => setChoosing(false)}
         isSaving={saving.isPending}

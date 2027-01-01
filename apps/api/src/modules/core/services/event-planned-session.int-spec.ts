@@ -70,10 +70,10 @@ describe('an activity read on its own (PostgreSQL)', () => {
     for (const sql of accountFixtureSql) await prisma.$executeRawUnsafe(sql);
   });
 
-  it('carries the training it was linked to, with its workout', async () => {
+  it('carries the training it was linked to, with its objectives and workout', async () => {
     await prisma.eventTraining.update({
       where: { eventId: TRAINING_EVENT_ID },
-      data: { goalDuration: 3600 },
+      data: { goalDuration: 3600, objectives: ['ENDURANCE', 'TECHNIQUE'] },
     });
 
     const run = await events.getEventById(athlete, RUN_EVENT_ID);
@@ -82,6 +82,7 @@ describe('an activity read on its own (PostgreSQL)', () => {
       plannedSession: {
         type: EVENT_TYPE.TRAINING,
         eventId: TRAINING_EVENT_ID,
+        objectives: ['ENDURANCE', 'TECHNIQUE'],
         goalDuration: 3600,
         goalDistance: null,
       },
@@ -104,6 +105,7 @@ describe('an activity read on its own (PostgreSQL)', () => {
       eventId: 3003,
     });
     expect(run.plannedSession!.workout).toBeUndefined();
+    expect(run.plannedSession).not.toHaveProperty('objectives');
   });
 
   it('carries no plan when nothing is linked', async () => {
@@ -183,6 +185,38 @@ describe('an activity read on its own (PostgreSQL)', () => {
       await expect(events.getEventFit(athlete, RUN_EVENT_ID)).rejects.toThrow(
         'No recording',
       );
+    });
+
+    it('writes the stored totals into the FIT session', async () => {
+      await prisma.eventActivity.update({
+        where: { eventId: RUN_EVENT_ID },
+        data: {
+          stream: { time: [0, 1, 2], watts: [300, 310, 320] },
+          averageSpeed: 3.125,
+          maxSpeed: 5.5,
+          averageCadence: 86,
+          maxWatts: 380,
+          weightedAverageWatts: 265,
+          kilojoules: 812.5,
+          rpe: 0.6,
+        },
+      });
+      const fit = await events.getEventFit(athlete, RUN_EVENT_ID);
+      const sdk = process.getBuiltinModule('module').createRequire(__filename)(
+        '@garmin/fitsdk',
+      );
+      const decoder = new sdk.Decoder(
+        sdk.Stream.fromByteArray(Array.from(fit.content)),
+      );
+      expect(decoder.read().messages.sessionMesgs[0]).toMatchObject({
+        enhancedAvgSpeed: 3.125,
+        enhancedMaxSpeed: 5.5,
+        avgCadence: 86,
+        maxPower: 380,
+        normalizedPower: 265,
+        totalWork: 610,
+        workoutRpe: 60,
+      });
     });
 
     it("is not given for another athlete's activity", async () => {

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { BestRecordDto } from '../types/dtos/core/records.dto';
 import { RECORD_TYPE } from '../types/misc/core/record-type.enum';
 import {
+  coherenceAnchors,
   missingDistances,
   predictionAnchor,
   racePredictions,
@@ -41,6 +42,23 @@ describe('recordCoherence', () => {
 
   it('has nothing without its anchor', () => {
     expect(recordCoherence([record(5000, 1200)], 10000)).toEqual([]);
+  });
+});
+
+describe('coherenceAnchors', () => {
+  it('lists the distances below the half, shortest first', () => {
+    expect(
+      coherenceAnchors([
+        record(21097.5, 5700),
+        record(5000, 1200),
+        record(1000, 200),
+        record(3000, 700),
+      ]),
+    ).toEqual([1000, 3000, 5000]);
+  });
+
+  it('has none from the half up', () => {
+    expect(coherenceAnchors([record(42195, 12000)])).toEqual([]);
   });
 });
 

@@ -5,6 +5,7 @@ import {
   BadRequestException,
   Inject,
   Injectable,
+  Optional,
   forwardRef,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -23,6 +24,8 @@ import { ActivityStream, ApiEnvSchemaType } from '@openathlete/shared';
 
 import { streamUpdate } from 'src/modules/core/helpers/activity-corrections';
 import { fitRecordingFields } from 'src/modules/core/helpers/fit-recording-fields';
+import { streamChannels } from 'src/modules/core/helpers/stored-stream';
+import { ActivityFileService } from 'src/modules/stored-files/activity-file.service';
 
 import { ActivityFileParserService } from '../../core/helpers/activity-file-parser.service';
 import { FitFileSegment } from '../../core/helpers/activity-parser.interface';
@@ -226,6 +229,7 @@ export class SuuntoProviderService
     @Inject(forwardRef(() => QueueService))
     private readonly queueService: QueueService,
     private readonly activityFileParserService: ActivityFileParserService,
+    @Optional() private readonly files?: ActivityFileService,
   ) {
     super(prisma, configService);
   }
@@ -730,11 +734,10 @@ export class SuuntoProviderService
         provider: ConnectorProvider.SUUNTO,
         externalId: activity.externalId,
       },
+      include: { storedStream: true },
     });
     // Saved, but its FIT file failed last time: try the file again
-    const missingStream =
-      existing &&
-      (!existing.stream || Object.keys(existing.stream as object).length === 0);
+    const missingStream = existing && !streamChannels(existing).length;
     if (existing) await this.applyTitles([activity]);
     if (existing && !missingStream) {
       return { activity: existing, created: false };
@@ -902,6 +905,13 @@ export class SuuntoProviderService
           parseResult.stream,
         );
       }
+      // Last: whatever happens to the bucket, the streams are saved
+      await this.files?.keep(activity.eventActivityId, {
+        bytes: response.data,
+        format: 'FIT',
+        source: ConnectorProvider.SUUNTO,
+        parsed: parseResult,
+      });
     } catch (error) {
       if (isAxiosError(error) && error.response?.status === 404) {
         // FIT file not available, skip
@@ -991,7 +1001,16 @@ export class SuuntoProviderService
     const withoutStream = await this.prisma.eventActivity.findMany({
       where: {
         externalId: { in: externalIds },
-        OR: [{ stream: { equals: Prisma.DbNull } }, { stream: { equals: {} } }],
+        OR: [
+          {
+            stream: { equals: Prisma.DbNull },
+            OR: [
+              { storedStream: { is: null } },
+              { storedStream: { is: { channels: { isEmpty: true } } } },
+            ],
+          },
+          { stream: { equals: {} } },
+        ],
       },
       select: { externalId: true },
     });
@@ -1571,13 +1590,20 @@ export class SuuntoProviderService
     // others; a failure of them all, like an expired account, is retried
     const failures: unknown[] = [];
     const safely = <T>(request: Promise<T[]>): Promise<T[]> =>
-      request.catch((error: unknown) => {
-        failures.push(error);
-        this.logger.warn(
-          `Suunto 24/7 request failed for account ${account.providerAccountId}: ${error instanceof Error ? error.message : String(error)}`,
-        );
-        return [];
-      });
+      request
+        .then((entries) => {
+          // Suunto sometimes answers 200 with something other than a list
+          if (!Array.isArray(entries))
+            throw new Error('the answer is not a list');
+          return entries;
+        })
+        .catch((error: unknown) => {
+          failures.push(error);
+          this.logger.warn(
+            `Suunto 24/7 request failed for account ${account.providerAccountId}: ${error instanceof Error ? error.message : String(error)}`,
+          );
+          return [];
+        });
 
     const [statistics, samples, sleep, recovery] = await Promise.all([
       safely(this.fetchDailyActivityStatistics(account, start, end)),

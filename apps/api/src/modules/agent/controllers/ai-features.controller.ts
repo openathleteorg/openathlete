@@ -278,6 +278,7 @@ export class AIFeaturesController {
         athleteId,
         user.userId,
         dto.locale,
+        generatedEventWindow(dto.date, timeZone, null).startDate,
       );
 
     const { startDate, endDate } = generatedEventWindow(

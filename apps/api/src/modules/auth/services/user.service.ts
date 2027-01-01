@@ -442,10 +442,10 @@ export class UserService {
 
   public updateAccount = async (user: AuthUser, data: UpdateAccountDto) => {
     const before =
-      data.emailWeekly === false
+      data.emailWeekly === false || data.timeZone
         ? await this.prisma.user.findUnique({
             where: { userId: user.userId },
-            select: { emailWeekly: true },
+            select: { emailWeekly: true, timeZone: true },
           })
         : null;
     const updated = await this.prisma.user.update({
@@ -523,7 +523,28 @@ export class UserService {
         unitSystem: true,
       },
     });
-    if (before?.emailWeekly) {
+    if (data.timeZone && data.timeZone !== before?.timeZone) {
+      // The activities move to their day in the new zone: their load follows,
+      // as activityDayStart dates it
+      try {
+        await this.prisma.$executeRaw`
+          UPDATE training_load_entry t
+          SET date = (e.start_date AT TIME ZONE 'UTC' AT TIME ZONE ${data.timeZone})::date,
+              updated_at = now()
+          FROM event_activity a
+          JOIN event e ON e.event_id = a.event_id
+          JOIN athlete ON athlete.athlete_id = e.athlete_id
+          WHERE t.activity_id = a.event_activity_id
+            AND athlete.user_id = ${user.userId}
+            AND t.date <> (e.start_date AT TIME ZONE 'UTC' AT TIME ZONE ${data.timeZone})::date`;
+      } catch (error) {
+        // A zone PostgreSQL does not know: the account is saved all the same
+        this.logger.warn(
+          `Training load of user ${user.userId} not moved to ${data.timeZone}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+    if (data.emailWeekly === false && before?.emailWeekly) {
       await this.analytics?.capture(user.userId, 'weekly_email_unsubscribed', {
         from: 'settings',
       });

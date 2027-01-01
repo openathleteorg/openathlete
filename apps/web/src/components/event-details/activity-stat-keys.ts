@@ -15,6 +15,9 @@ export const ACTIVITY_STAT_KEYS = [
   'normalizedPower',
   'maxPower',
   'averageCadence',
+  'caloriesConsumed',
+  'sweatLost',
+  'fluidsIngested',
   'equipment',
 ] as const;
 
@@ -34,6 +37,9 @@ export type ActivityStatsInput = Pick<
   | 'weightedAverageWatts'
   | 'maxWatts'
   | 'averageCadence'
+  | 'caloriesConsumed'
+  | 'sweatLostMl'
+  | 'fluidsIngestedMl'
   | 'equipmentId'
   | 'equipmentAssignments'
 >;
@@ -84,6 +90,9 @@ export function getActivityStatKeys(
   if (config.showPower && isPositive(activity.maxWatts)) keys.push('maxPower');
   if (config.showCadence && isPositive(activity.averageCadence))
     keys.push('averageCadence');
+  if (isPositive(activity.caloriesConsumed)) keys.push('caloriesConsumed');
+  if (isPositive(activity.sweatLostMl)) keys.push('sweatLost');
+  if (isPositive(activity.fluidsIngestedMl)) keys.push('fluidsIngested');
   // Parts can be carried without a bike
   if (activity.equipmentId || activity.equipmentAssignments?.length)
     keys.push('equipment');

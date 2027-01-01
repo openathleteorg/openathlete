@@ -92,7 +92,7 @@ export function sportTrackOrder(sport: SPORT_TYPE): TrackKey[] {
 
 const EARTH_RADIUS_M = 6_371_000;
 const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
-function haversine([lat1, lng1]: number[], [lat2, lng2]: number[]) {
+export function haversine([lat1, lng1]: number[], [lat2, lng2]: number[]) {
   const dLat = toRadians(lat2 - lat1);
   const dLng = toRadians(lng2 - lng1);
   const a =

@@ -29,12 +29,12 @@ import { Throttle } from '@nestjs/throttler';
 import {
   type CreateCoachRouteFromRunDto,
   Feature,
-  type RenameCoachRouteDto,
   type RouteRunsQuery,
+  type UpdateCoachRouteDto,
   type UploadCoachRouteDto,
   createCoachRouteFromRunDtoSchema,
-  renameCoachRouteDtoSchema,
   routeRunsQuerySchema,
+  updateCoachRouteDtoSchema,
   uploadCoachRouteDtoSchema,
 } from '@openathlete/shared';
 
@@ -61,7 +61,7 @@ export class CoachRouteController {
   @ApiOperation({
     summary: 'The routes the user keeps to plan with',
     description:
-      'Theirs only, by name, without their points. Distances and elevation gains are in metres; `elevationGain` is null when the track has no altitude.',
+      'Theirs only, by name, without their points. Distances and elevation gains are in metres; `elevationGain` is null when the track has no altitude, `sport` for a route kept before it was asked.',
   })
   @ApiResponse({ status: 200, description: 'The routes' })
   list(@JwtUser() user: AuthUser) {
@@ -72,11 +72,11 @@ export class CoachRouteController {
   @UseGuards(FeatureAccessGuard)
   @RequireFeature(Feature.TRAINING_ROUTES)
   @ApiOperation({
-    summary: 'Runs a route can be taken from',
+    summary: 'Runs and rides a route can be taken from',
     description:
-      "The user's own, or with `athleteId` those of an athlete they can read, to plan a session that is not saved yet. Running and trail running activities with a GPS track, newest first, 20 at a time. `nextCursor` is the `cursor` of the next page, null on the last one.",
+      "The user's own, or with `athleteId` those of an athlete they can read, to plan a session that is not saved yet. Running and cycling activities with a GPS track, not virtual ones, newest first, 20 at a time. `nextCursor` is the `cursor` of the next page, null on the last one.",
   })
-  @ApiResponse({ status: 200, description: 'The runs' })
+  @ApiResponse({ status: 200, description: 'The activities' })
   @ApiResponse({ status: 400, description: 'A wrong filter' })
   listRuns(
     @JwtUser() user: AuthUser,
@@ -101,7 +101,7 @@ export class CoachRouteController {
   @ApiOperation({
     summary: 'Keep the route of a GPX file',
     description:
-      "Multipart `file` (one .gpx, up to 20 MB and 100,000 points) and an optional `name`, by default the file's own. The first track is kept, or else the first planned route; it needs no times. Only positions and altitudes are kept, simplified. Limited to 30 files a minute.",
+      "Multipart `file` (one .gpx, up to 20 MB and 100,000 points) an optional `name` and an optional `sport`, by default the file's own; `sport` stays null when the file names none with routes. The first track is kept, or else the first planned route; it needs no times. Only positions and altitudes are kept, simplified. Limited to 30 files a minute.",
   })
   @ApiResponse({ status: 201, description: 'Kept' })
   @ApiResponse({
@@ -116,7 +116,7 @@ export class CoachRouteController {
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(
     FileInterceptor('file', {
-      limits: { fileSize: MAX_MANUAL_FIT_BYTES, files: 1, fields: 1, parts: 3 },
+      limits: { fileSize: MAX_MANUAL_FIT_BYTES, files: 1, fields: 2, parts: 4 },
     }),
   )
   upload(
@@ -132,13 +132,13 @@ export class CoachRouteController {
   @UseGuards(FeatureAccessGuard)
   @RequireFeature(Feature.TRAINING_ROUTES)
   @ApiOperation({
-    summary: "Keep the route of one of the user's own runs",
+    summary: "Keep the route of one of the user's own runs or rides",
     description:
-      "Never an athlete's run, even for their coach. Without the day it was run.",
+      "Never an athlete's activity, even for their coach. With its sport, without its day.",
   })
   @ApiResponse({ status: 201, description: 'Kept' })
   @ApiResponse({ status: 400, description: 'No GPS track' })
-  @ApiResponse({ status: 404, description: 'No such run of theirs' })
+  @ApiResponse({ status: 404, description: 'No such activity of theirs' })
   @ApiResponse({
     status: 409,
     description: 'COACH_ROUTE_LIMIT: 500 routes already',
@@ -153,16 +153,18 @@ export class CoachRouteController {
 
   @Patch(':id')
   @HttpCode(204)
-  @ApiOperation({ summary: 'Rename one of these routes' })
-  @ApiResponse({ status: 204, description: 'Renamed' })
+  @ApiOperation({
+    summary: 'Change the name or the sport of one of these routes',
+  })
+  @ApiResponse({ status: 204, description: 'Changed' })
   @ApiResponse({ status: 404, description: 'No such route' })
-  rename(
+  update(
     @JwtUser() user: AuthUser,
     @Param('id', ParseIntPipe) id: number,
-    @Body(new ZodValidationPipe(renameCoachRouteDtoSchema))
-    dto: RenameCoachRouteDto,
+    @Body(new ZodValidationPipe(updateCoachRouteDtoSchema))
+    dto: UpdateCoachRouteDto,
   ): Promise<void> {
-    return this.routes.rename(user, id, dto);
+    return this.routes.update(user, id, dto);
   }
 
   @Delete(':id')

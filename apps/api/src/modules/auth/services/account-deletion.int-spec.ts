@@ -142,6 +142,11 @@ describe('AccountDeletionService (PostgreSQL)', () => {
       garmin_personal_item: 1,
       garmin_personal_metric_day: 1,
       athlete: 1,
+      // The coach's own tracking, no longer shared with the deleted user
+      menstrual_settings: 1,
+      menstrual_period: 1,
+      menstrual_day_log: 1,
+      menstrual_day_symptom: 1,
       ai_credential: 1,
       ai_model_preference: 1,
       ai_custom_instruction: 1,
@@ -237,13 +242,14 @@ describe('AccountDeletionService (PostgreSQL)', () => {
     ]);
   });
 
-  it("deletes the user's images from the bucket before the rows", async () => {
+  it("deletes the user's images and activity files from the bucket before the rows", async () => {
     const deleted: string[][] = [];
     const storage = {
       isEnabled: () => true,
       delete: async (keys: string[]) => {
         // The rows are still there when the objects go
         expect(await prisma.storedFile.count()).toBe(3);
+        expect(await prisma.activityFile.count()).toBe(1);
         deleted.push(keys);
       },
     } as unknown as StorageService;
@@ -258,6 +264,7 @@ describe('AccountDeletionService (PostgreSQL)', () => {
     await withStorage.deleteAccount(DELETED_USER_ID);
 
     expect(deleted.flat().sort()).toEqual([
+      'activity-files/run',
       'images/00000000-0000-4000-8000-000000000001',
       'images/00000000-0000-4000-8000-000000000002',
     ]);

@@ -62,7 +62,7 @@ export enum Feature {
   ACTIVITY_MAPS = 'activity-maps',
   /** The library of training plans: saving a plan and applying it */
   TRAINING_PLANS = 'training-plans',
-  /** Planning a run on a route: of an earlier run, or one kept in My routes */
+  /** Planning a run or a ride on a route: of an earlier one, or one kept in My routes */
   TRAINING_ROUTES = 'training-routes',
 }
 

@@ -27,6 +27,8 @@ import { ALL_SPORTS, describeSports, summarizeSports } from './sport-summary';
 interface MultiSportSelectorProps {
   value: SPORT_TYPE[];
   onChange: (sports: SPORT_TYPE[]) => void;
+  /** Sports listed first, e.g. those the athlete practises */
+  first?: SPORT_TYPE[];
   /** Offer "All sports" at the top of the list */
   selectAll?: boolean;
   /** The sports' icons next to their names */
@@ -41,6 +43,7 @@ interface MultiSportSelectorProps {
 export function MultiSportSelector({
   value,
   onChange,
+  first = [],
   selectAll = true,
   icons = false,
   placeholder,
@@ -117,10 +120,11 @@ export function MultiSportSelector({
                 </CommandGroup>
               )}
               <CommandGroup>
-                {ALL_SPORTS.map((sport) => (
+                {[...new Set([...first, ...ALL_SPORTS])].map((sport) => (
                   <CommandItem
                     key={sport}
                     value={sport}
+                    keywords={[sportTypeLabelMap[sport]]}
                     onSelect={() => handleToggleSport(sport)}
                   >
                     <Check

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { CYCLE_KIND } from '../../misc';
+import { allowedSportsSchema } from './create-cycle.dto';
 
 export const updateCycleDtoSchema = z.object({
   name: z.string().min(1).max(100).optional(),
@@ -13,6 +14,7 @@ export const updateCycleDtoSchema = z.object({
     .optional()
     .nullable(),
   kind: z.nativeEnum(CYCLE_KIND).optional(),
+  allowedSports: allowedSportsSchema.optional(),
 });
 
 export type UpdateCycleDto = z.infer<typeof updateCycleDtoSchema>;

@@ -142,6 +142,7 @@ export interface PlannedSession {
   type: EVENT_TYPE.TRAINING | EVENT_TYPE.COMPETITION;
   eventId: number;
   name: string;
+  objectives?: TrainingEvent['objectives'];
   goalDuration: number | null;
   goalDistance: number | null;
   workout?: Workout;
@@ -169,6 +170,8 @@ export type ActivityEvent = Omit<
     trainingLoad?: number | null;
     /** Only when the activity is read on its own */
     plannedSession?: PlannedSession;
+    /** The file it was imported from can be downloaded; for one event only */
+    originalFileFormat?: 'FIT' | 'GPX' | 'TCX';
   };
 
 export type Event =

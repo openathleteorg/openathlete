@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
 
-import { AiTask, type GenerateEventDto } from '@openathlete/shared';
+import {
+  AiTask,
+  type GenerateEventDto,
+  periodAllowsSport,
+} from '@openathlete/shared';
 
 import {
   LANGUAGE_NAMES,
@@ -114,11 +118,37 @@ ${profileContext ? `\nTRAINING PROFILE (told by the athlete):\n${profileContext}
     };
   }
 
+  /**
+   * The sports the calendar leaves possible then, when a period limits them.
+   * The kind and words of the period stay out: the choice needs neither. A
+   * full time off adds nothing either, as a session was asked for anyway and
+   * the form warns about it.
+   */
+  private async possibleSportsLine(athleteId: number, at: Date) {
+    const periods = await this.prismaService.cycle.findMany({
+      where: {
+        athleteId,
+        kind: { not: 'TRAINING' },
+        startDate: { lte: at },
+        endDate: { gte: at },
+      },
+      select: { kind: true, allowedSports: true },
+    });
+    const sports = (periods[0]?.allowedSports ?? []).filter((sport) =>
+      periods.every((period) => periodAllowsSport(period, sport)),
+    );
+    return sports.length
+      ? `\nPOSSIBLE SPORTS THAT DAY: ${sports.join(', ')}. Choose one of them, unless the request names another sport.\n`
+      : '';
+  }
+
   async generateTrainingEvent(
     prompt: string,
     athleteId: number,
     userId: number,
     locale?: GenerateEventDto['locale'],
+    /** When the session starts, to respect the periods of the calendar */
+    startDate?: Date,
   ): Promise<GeneratedTrainingSession> {
     const context = await this.athleteContext(athleteId, userId);
     const account = context.language
@@ -131,12 +161,16 @@ ${profileContext ? `\nTRAINING PROFILE (told by the athlete):\n${profileContext}
       context.language ??
       (account ? LANGUAGE_NAMES[account.language as Language] : undefined);
 
+    const possibleSports = startDate
+      ? await this.possibleSportsLine(athleteId, startDate)
+      : '';
+
     const fullPrompt = `
 
 Generate a training event based on this request: ${prompt}
 
 ${context.text}
-
+${possibleSports}
 CRITICAL REQUIREMENTS:
 ${defaultOutputLanguageInstruction(locale, language, context.isOwnAthlete)}- Return a complete training event with workout structure
 - For intervals (e.g., "10x 30s/30s"), create ONE REPEAT step with repeatBlock

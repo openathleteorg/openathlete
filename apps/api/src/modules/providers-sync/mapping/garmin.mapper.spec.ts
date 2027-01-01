@@ -2,10 +2,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { SportType } from '@openathlete/database';
-import { catalogExercise, catalogExercises } from '@openathlete/shared';
+import {
+  GARMIN_EXERCISES,
+  catalogExercise,
+  catalogExercises,
+} from '@openathlete/shared';
 import type { WorkoutDto } from '@openathlete/shared';
 
-import { GARMIN_EXERCISES } from './garmin-exercises';
 import { mapWorkoutDtoToGarmin } from './garmin.mapper';
 import type {
   GarminWorkoutRepeatStep,

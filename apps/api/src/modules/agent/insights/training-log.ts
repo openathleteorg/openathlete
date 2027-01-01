@@ -95,7 +95,8 @@ export function formatHours(seconds: number): string {
 }
 
 const km = (meters: number) => `${Math.round(meters / 100) / 10} km`;
-const sportName = (sport: string) => sport.toLowerCase().replace(/_/g, ' ');
+export const sportName = (sport: string) =>
+  sport.toLowerCase().replace(/_/g, ' ');
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 

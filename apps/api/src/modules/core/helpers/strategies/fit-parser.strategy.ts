@@ -214,7 +214,10 @@ export class FitParserStrategy implements ActivityParser {
       expandComponents: true,
       convertTypesToStrings: false,
       convertDateTimesToDates: true,
-      includeUnknownData: false,
+      // Keep Garmin-proprietary session fields (nutrition 177/178/179, ...)
+      // in the primary decode so a single pass feeds extractGarminFitNutrition
+      // from fit.sessions (no second pass, no sessionsExtended).
+      includeUnknownData: true,
       mergeHeartRates: true,
       decodeMemoGlobs: false,
       mesgListener: (mesgNum, mesg) => {
@@ -250,6 +253,9 @@ export class FitParserStrategy implements ActivityParser {
       fileType: (
         messages.fileIdMesgs as Array<Record<string, unknown>> | undefined
       )?.[0]?.type,
+      manufacturer: (
+        messages.fileIdMesgs as Array<Record<string, unknown>> | undefined
+      )?.[0]?.manufacturer as number | undefined,
       sessions: messages.sessionMesgs ?? [],
       decodeErrors: !!errors?.length,
       ...fitRecordingMetadata(

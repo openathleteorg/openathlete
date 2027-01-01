@@ -48,10 +48,22 @@ vi.mock('../supporter-perks/locks', async () => {
 });
 const downloadFile = vi.hoisted(() => vi.fn());
 vi.mock('@/utils/csv', () => ({ downloadFile }));
-vi.mock('../map/map', () => ({ Map: () => <div data-map /> }));
+vi.mock('../map/map', () => ({
+  Map: ({ pins }: { pins?: number[][] }) => (
+    <div data-map data-pins={JSON.stringify(pins)} />
+  ),
+}));
 // Every message renders as its key.
 vi.mock('@/paraglide/messages', () => ({
-  m: new Proxy({}, { get: (_target, key) => () => String(key) }),
+  m: new Proxy(
+    {},
+    {
+      get:
+        (_target, key) =>
+        ({ grade }: { grade?: string } = {}) =>
+          grade ? `${String(key)} ${grade}` : String(key),
+    },
+  ),
 }));
 vi.mock('@/paraglide/runtime', () => ({ getLocale: () => 'en' }));
 
@@ -102,7 +114,7 @@ describe('the route of a session', () => {
       root.render(
         <QueryClientProvider client={new QueryClient()}>
           <MemoryRouter>
-            <TrainingRouteCard eventId={7} />
+            <TrainingRouteCard eventId={7} sport={SPORT_TYPE.TRAIL_RUNNING} />
           </MemoryRouter>
         </QueryClientProvider>,
       ),
@@ -151,7 +163,11 @@ describe('the route of a session', () => {
     await settle(260);
     expect(candidates).toHaveBeenLastCalledWith(
       { eventId: 7 },
-      expect.objectContaining({ maxDistance: 8500, minDistance: undefined }),
+      expect.objectContaining({
+        group: 'RUNNING',
+        maxDistance: 8500,
+        minDistance: undefined,
+      }),
       undefined,
     );
 
@@ -170,6 +186,7 @@ describe('the route of a session', () => {
     const kept = {
       coachRouteId: 3,
       name: 'Heath loop',
+      sport: null,
       distance: 12_000,
       elevationGain: null,
       source: null,
@@ -211,6 +228,60 @@ describe('the route of a session', () => {
     });
     expect(container.textContent).toContain('12.00 kmHeath loop');
     expect(container.textContent).not.toContain('training_route_from');
+  });
+
+  it('shows where a point of the elevation profile is on the map', async () => {
+    vi.spyOn(TrainingRouteAPI, 'getRoute').mockResolvedValue({
+      ...route,
+      points: [
+        [51, 13, 110],
+        [51.01, 13, 155],
+        [51.04, 13, 120],
+      ],
+    });
+    // Everyone who sees the route sees how it climbs
+    access.current = 'locked';
+    await render();
+    const profile = container.querySelector('[data-route-profile]')!;
+    expect(profile.textContent).toContain('110 meters – 155 meters');
+    expect(
+      [...profile.querySelectorAll('dd')].map((value) => value.textContent),
+    ).toEqual(['45 meters', '35 meters', 'world_route_max_grade 2.2']);
+    const chart = profile.querySelector('svg[role="img"]')!;
+    chart.getBoundingClientRect = () => ({ left: 0, width: 400 }) as DOMRect;
+    const pins = () =>
+      container.querySelector('[data-map]')!.getAttribute('data-pins');
+    const pointer = (type: string, clientX = 0, pointerType = 'mouse') =>
+      act(async () => {
+        const event = new MouseEvent(type, { bubbles: true, clientX });
+        chart.dispatchEvent(Object.assign(event, { pointerType }));
+      });
+    await pointer('pointermove', 110);
+    expect(pins()).toBe('[[51.01,13]]');
+    expect(profile.textContent).toContain('2.05 km · 155 meters · -0.6');
+    // The same point, from the side the route climbs to it
+    await pointer('pointermove', 90);
+    expect(profile.textContent).toContain('2.05 km · 155 meters · +2.2');
+    // React takes leaving from the pointer going out; a lifted finger keeps
+    // the point it chose
+    await pointer('pointerout', 0, 'touch');
+    expect(pins()).not.toBeNull();
+    await pointer('pointerout');
+    expect(pins()).toBeNull();
+  });
+
+  it('says so when the route has no altitude', async () => {
+    vi.spyOn(TrainingRouteAPI, 'getRoute').mockResolvedValue({
+      ...route,
+      elevationGain: null,
+      points: [
+        [51, 13, null],
+        [51.1, 13.1, null],
+      ],
+    });
+    await render();
+    expect(container.querySelector('[data-route-profile]')).toBeNull();
+    expect(container.textContent).toContain('training_route_no_altitude');
   });
 
   it('downloads the route as GPX', async () => {
@@ -275,7 +346,7 @@ describe('the route of a session', () => {
             new QueryClient({ defaultOptions: { queries: { retry: false } } })
           }
         >
-          <TrainingRouteCard eventId={7} />
+          <TrainingRouteCard eventId={7} sport={SPORT_TYPE.TRAIL_RUNNING} />
         </QueryClientProvider>,
       ),
     );

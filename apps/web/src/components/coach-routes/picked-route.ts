@@ -4,7 +4,7 @@ import type {
   SetTrainingRouteDto,
 } from '@openathlete/shared';
 
-/** A run, or a route the user keeps */
+/** An earlier activity, or a route the user keeps */
 export type PickedRoute = RouteCandidateDto | CoachRouteDto;
 
 /** What the API plans it from */

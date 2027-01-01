@@ -72,6 +72,7 @@ import {
   copiedFrom,
   resolveTargetsOrRefuse,
 } from '../helpers/athlete-targets';
+import { periodBlocks } from '../helpers/period-blocks';
 import {
   PlanRange,
   currentPlanWeek,
@@ -1191,6 +1192,16 @@ export class TrainingPlanLibraryService {
       }),
     ]);
 
+    const landings = sessions.map(({ session, date }) => ({
+      sport: session.kind === 'NOTE' ? null : session.sport,
+      startDate: zonedInstant(
+        date,
+        session.startTime ?? DEFAULT_START_TIME,
+        timeZone,
+      ),
+    }));
+    const blocking = periods.filter((period) => periodBlocks(period, landings));
+
     return {
       athleteId: target.athleteId,
       athleteName,
@@ -1200,7 +1211,7 @@ export class TrainingPlanLibraryService {
       skipped,
       conflicts: conflicts.map(dated),
       races: races.map(dated),
-      periods: periods.map((period) => ({
+      periods: blocking.map((period) => ({
         cycleId: period.cycleId,
         name: period.name,
         kind: period.kind,

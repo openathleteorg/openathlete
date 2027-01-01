@@ -35,6 +35,7 @@ import { toast } from 'sonner';
 import { EventTemplate, EventTemplateFolder } from '@openathlete/shared';
 
 import { useCalendarContext } from '../calendar/hooks/use-calendar-context';
+import { noticePeriods } from '../calendar/utils/period-notice';
 import { CreateEventDialog, isDialogEvent } from '../create-event-dialog';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -62,7 +63,7 @@ type P = {
 };
 
 export function CreateEventFromTemplateDialog({ open, onClose, ...rest }: P) {
-  const { athleteId } = useCalendarContext();
+  const { athleteId, cycles } = useCalendarContext();
   const [search, setSearch] = useState('');
   const [editingTemplate, setEditingTemplate] = useState<EventTemplate | null>(
     null,
@@ -126,9 +127,10 @@ export function CreateEventFromTemplateDialog({ open, onClose, ...rest }: P) {
   }, [rest]);
 
   const useTemplateMutation = useUseEventTemplateMutation({
-    onSuccess: () => {
+    onSuccess: (created) => {
       onClose();
       toast.success(m.event_created_successfully());
+      noticePeriods([created], cycles);
     },
     onError: (error) => {
       if (!toastMissingTargets(error)) toast.error(m.failed_to_create_event());

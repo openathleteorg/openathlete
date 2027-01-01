@@ -5,6 +5,7 @@ export interface CycleDaySegment {
   isStart: boolean; // True if this day is the start of the cycle
   isEnd: boolean; // True if this day is the end of the cycle
   isContinuation: boolean; // True if this is a middle day
+  isRowEnd: boolean; // True on its last day in a calendar row, which ends on Sunday
   rowIndex: number; // Stable row index for consistent vertical positioning
 }
 
@@ -105,6 +106,7 @@ export function calculateCyclesForDay(
         isStart: dayTime === cycleStartTime,
         isEnd: dayTime === cycleEndTime,
         isContinuation: dayTime > cycleStartTime && dayTime < cycleEndTime,
+        isRowEnd: dayTime === cycleEndTime || dayNormalized.getDay() === 0,
         rowIndex: rowIndices.get(cycle.cycleId) || 0,
       });
     }

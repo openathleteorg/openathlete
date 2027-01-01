@@ -19,7 +19,6 @@ import {
   CalendarLoadSummary,
   CalendarWeekLoadSummary,
   CalendarWellnessMetric,
-  CompressedActivityStream,
   FTP_MODEL_SPORTS,
 } from '@openathlete/shared';
 
@@ -37,7 +36,7 @@ import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { accessibleBy } from 'src/modules/auth/services/casl-prisma';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
-import { uncompressActivityStream } from '../helpers/activity-stream';
+import { hasChannelSql, readStream } from '../helpers/stored-stream';
 import {
   HeartRateProfile,
   PLANNED_LOAD_METRICS,
@@ -115,6 +114,8 @@ export interface DailyTrainingLoad {
   load: number;
   activityCount: number;
 }
+
+const HAS_WATTS = hasChannelSql('ea', 'watts');
 
 @Injectable()
 export class TrainingLoadService {
@@ -435,7 +436,7 @@ export class TrainingLoadService {
         type: 'ACTIVITY',
       },
       include: {
-        activity: true,
+        activity: { include: { storedStream: true } },
       },
     });
 
@@ -478,11 +479,7 @@ export class TrainingLoadService {
         }
         const { hrMax, hrRest, gender } = profile;
 
-        const stream = activity.stream
-          ? uncompressActivityStream(
-              activity.stream as CompressedActivityStream,
-            )
-          : null;
+        const stream = await readStream(activity);
 
         let trimp;
         if (stream?.heartrate?.length && stream.time?.length) {
@@ -535,11 +532,7 @@ export class TrainingLoadService {
           );
         }
 
-        const stream = activity.stream
-          ? uncompressActivityStream(
-              activity.stream as CompressedActivityStream,
-            )
-          : null;
+        const stream = await readStream(activity);
 
         if (!stream?.watts?.length || !stream.time?.length) {
           throw new Error(
@@ -1442,7 +1435,7 @@ export class TrainingLoadService {
         AND ea.event_id = e.event_id
         AND c.athlete_id = ${athleteId}
         AND c.type = 'POWER_TSS'
-        AND (ea.stream IS NULL OR jsonb_typeof(ea.stream::jsonb) <> 'object' OR NOT jsonb_exists(ea.stream::jsonb, 'watts'))`;
+        AND NOT ${HAS_WATTS}`;
 
     // Only the activities the filter keeps are fetched — the watts channel is
     // filtered in SQL, and no stream data is selected: scoring re-reads the
@@ -1460,8 +1453,7 @@ export class TrainingLoadService {
       FROM event e
       JOIN event_activity ea ON ea.event_id = e.event_id
       WHERE e.athlete_id = ${athleteId} AND e.type = 'ACTIVITY'
-        AND jsonb_typeof(ea.stream::jsonb) = 'object'
-        AND jsonb_exists(ea.stream::jsonb, 'watts')
+        AND ${HAS_WATTS}
       ORDER BY e.start_date ASC`;
 
     const user = { userId: athlete.userId } as AuthUser;

@@ -189,6 +189,7 @@ model User {
   referredBy                User?                        @relation("Referrals", fields: [referredById], references: [userId], onDelete: SetNull)
   referrals                 User[]                       @relation("Referrals")
   trainingPlanTemplates     TrainingPlanTemplate[]
+  menstrualShares           MenstrualShare[]
 
   // timestamps
   createdAt DateTime @default(now()) @map("created_at")

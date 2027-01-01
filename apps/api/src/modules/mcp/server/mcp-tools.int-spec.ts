@@ -1329,8 +1329,14 @@ describe('MCP tools (PostgreSQL)', () => {
       },
       coherence: {
         verdict: 'estimate',
-        anchor: { distanceKm: 5, seconds: 1400 },
-        records: [{ distanceKm: 10, actual: '5:15' }],
+        anchor: { distanceKm: 1, seconds: 220 },
+        records: [
+          { distanceKm: 1.5 },
+          { distanceKm: 3 },
+          // The all-time 5 km, not the one of the last 12 months
+          { distanceKm: 5, actual: '4:40' },
+          { distanceKm: 10, actual: '5:15' },
+        ],
       },
     });
 
@@ -2870,6 +2876,57 @@ describe('MCP tools (PostgreSQL)', () => {
     });
   });
 
+  it('says which sports a period leaves possible', async () => {
+    const { call } = await connect(athlete);
+    for (const [name, sport] of [
+      ['Run', 'RUNNING'],
+      ['Ride', 'CYCLING'],
+    ] as const) {
+      await prisma.event.create({
+        data: {
+          athleteId: DELETED_ATHLETE_ID,
+          name,
+          type: 'TRAINING',
+          startDate: new Date('2026-10-14T10:00:00Z'),
+          endDate: new Date('2026-10-14T11:00:00Z'),
+          training: { create: { sport, description: '' } },
+        },
+      });
+    }
+    type Period = {
+      periodId: number;
+      allowedSports?: string[];
+      sessionsInside: { name: string; sport: string; possible: boolean }[];
+    };
+    const trip = data<Period>(
+      await call('create_period', {
+        kind: 'travel',
+        startDate: '2026-10-13',
+        endDate: '2026-10-15',
+        allowedSports: ['RUNNING'],
+      }),
+    );
+    expect(trip.allowedSports).toEqual(['RUNNING']);
+    expect(trip.sessionsInside).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'Run', possible: true }),
+        expect.objectContaining({ name: 'Ride', possible: false }),
+      ]),
+    );
+
+    // Another change leaves them; a training block has none
+    const update = async (change: Record<string, unknown>) =>
+      data<Period>(
+        await call('update_period', { periodId: trip.periodId, ...change }),
+      );
+    expect((await update({ name: 'Lisbon' })).allowedSports).toEqual([
+      'RUNNING',
+    ]);
+    const block = await update({ kind: 'training' });
+    expect(block.allowedSports).toBeUndefined();
+    expect(block.sessionsInside.every(({ possible }) => possible)).toBe(true);
+  });
+
   it('colours periods with the palette of the web app', async () => {
     const { call } = await connect(athlete);
     const block = data<{ periodId: number; color: string }>(
@@ -2952,15 +3009,19 @@ describe('MCP tools (PostgreSQL)', () => {
 
     await prisma.record.deleteMany();
     await prisma.record.create({ data: best(1017, `${year - 2}-06-01`) });
-    // No best this season: the all-time one, even outside `since`
+    // No best in the last 12 months: the all-time one, even outside `since`
     expect(
       await paces({ sport: 'RUNNING', since: `${year}-01-01` }),
     ).toMatchObject({ effort: { seconds: 1017 } });
 
-    await prisma.record.create({ data: best(1197, `${year}-01-01T12:00:00Z`) });
+    // A season's best still counts after 1 January
+    const recent = new Date(Date.now() - 300 * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+    await prisma.record.create({ data: best(1197, `${recent}T12:00:00Z`) });
     expect(await paces({ sport: 'RUNNING' })).toMatchObject({
       vdot: 50,
-      effort: { distanceKm: 5, seconds: 1197, date: `${year}-01-01` },
+      effort: { distanceKm: 5, seconds: 1197, date: recent },
     });
     expect(await paces({ sport: 'CYCLING' })).toBeUndefined();
   });

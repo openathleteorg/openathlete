@@ -874,7 +874,7 @@ describe('Manual GPX import', () => {
     const again = await service.importGpx(athlete, file, 'Other name');
     expect(db.eventActivity.findUnique).toHaveBeenLastCalledWith({
       where: { externalId },
-      include: { event: true },
+      include: { event: true, storedStream: true },
     });
     expect(db.event.create).toHaveBeenCalledTimes(1);
     expect(db.eventActivity.update).not.toHaveBeenCalled();

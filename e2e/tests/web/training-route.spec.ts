@@ -85,6 +85,15 @@ test('plans a run on the route of an earlier one', async ({
   ).toBeVisible();
 });
 
+/** Answers the sport of the files just chosen */
+async function saveSport(page: Page, field: string, sport: string) {
+  const dialog = page.getByRole('dialog', { name: 'Upload GPX' });
+  await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled();
+  await dialog.getByRole('combobox', { name: field }).click();
+  await page.getByRole('option', { name: sport, exact: true }).click();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+}
+
 /** The form of a new session */
 async function openComposer(page: Page, path = '/dashboard/calendar') {
   await page.goto(path);
@@ -108,17 +117,34 @@ test('an athlete plans a repeated run with a route they keep', async ({
     name: 'Heath loop.gpx',
     mimeType: 'application/gpx+xml',
     buffer: Buffer.from(
-      '<gpx version="1.1" creator="e2e" xmlns="http://www.topografix.com/GPX/1/1"><rte><rtept lat="51.10" lon="13.70"/><rtept lat="51.12" lon="13.74"/></rte></gpx>',
+      '<gpx version="1.1" creator="e2e" xmlns="http://www.topografix.com/GPX/1/1"><rte><rtept lat="51.10" lon="13.70"><ele>180</ele></rtept><rtept lat="51.11" lon="13.72"><ele>245</ele></rtept><rtept lat="51.12" lon="13.74"><ele>210</ele></rtept></rte></gpx>',
     ),
   });
+  await saveSport(page, 'Heath loop.gpx', 'Running');
   const kept = page.locator('[data-coach-route]');
-  await expect(kept).toHaveText([/Heath loop/]);
+  await expect(kept).toHaveText([/Heath loop.*Running/]);
+
+  // The file's own altitudes, and where they are on the map
+  await kept.getByRole('button', { name: /^Heath loop/ }).click();
+  const preview = page.getByRole('dialog', { name: 'Heath loop' });
+  const profile = preview.locator('[data-route-profile]');
+  await expect(profile).toContainText('180 m – 245 m');
+  await expect(profile.locator('[data-route-climb] dd')).toHaveText([
+    '65 m',
+    '35 m',
+    /^max \d\.\d%$/,
+  ]);
+  await profile.getByRole('img', { name: 'Elevation profile' }).hover();
+  await expect(profile).toContainText(/· 245 m · [+-]\d(\.\d)?%/);
+  // The route and the point
+  await expect(preview.locator('.leaflet-overlay-pane path')).toHaveCount(2);
+  await page.keyboard.press('Escape');
 
   const form = await openComposer(page);
   await form.locator('[data-session-name]').fill('Weekly loop');
   const field = form.locator('[data-route-field]');
-  // Only for runs
-  await form.locator('[data-sport-chip="CYCLING"]').click();
+  // Only where there is a way to follow
+  await form.locator('[data-sport-chip="SWIMMING"]').click();
   await expect(field).toHaveCount(0);
   await form.locator('[data-sport-chip="RUNNING"]').click();
   await field.getByRole('button', { name: 'Choose a route' }).click();
@@ -160,6 +186,35 @@ test('an athlete plans a repeated run with a route they keep', async ({
   for (const { eventId } of copies) {
     expect(await routeOf(eventId)).toBe('River loop');
   }
+});
+
+test('plans a ride with the routes of rides', async ({ page, request }) => {
+  const athlete = await createAthlete(request);
+  await importRecentRun(request, athlete, 'RUNNING', 7, 30, 'River loop');
+  await importRecentRun(request, athlete, 'CYCLING', 9, 60, 'Road');
+  await importRecentRun(request, athlete, 'GRAVEL_RIDE', 8, 60, 'Forest');
+  await signIn(page, athlete);
+  const form = await openComposer(page);
+  await form.locator('[data-session-name]').fill('Long ride');
+  await form.locator('[data-sport-chip="CYCLING"]').click();
+  await form.getByRole('button', { name: 'Choose a route' }).click();
+  const rides = page.locator('[data-route-candidate]');
+  await expect(rides).toHaveText([/Forest/, /Road/]);
+  const sport = page.locator('[data-route-sport-filter]');
+  await sport.click();
+  await page.getByRole('option', { name: 'All sports' }).click();
+  await expect(rides).toHaveCount(3);
+  await sport.click();
+  await page.getByRole('option', { name: 'Gravel Ride', exact: true }).click();
+  await expect(rides).toHaveText([/Forest/]);
+  await rides.click();
+  await page.getByRole('button', { name: 'Use this route' }).click();
+  await form.locator('[data-event-submit]').click();
+  await expect(form).toBeHidden();
+  await page.locator('.calendar-event', { hasText: 'Long ride' }).click();
+  await expect(page.locator('[data-training-route]')).toContainText(
+    'From “Forest”',
+  );
 });
 
 test('a coach chooses among the runs of the athlete in a new session', async ({
@@ -212,6 +267,7 @@ test('a coach plans a run on a route of their own', async ({
       ),
       file('empty.gpx', ''),
     ]);
+  await saveSport(page, 'Sport for all files', 'Trail Running');
   await expect(page.getByRole('alert')).toHaveText(
     'empty.gpx: There is no track or route in this file.',
   );

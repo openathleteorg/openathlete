@@ -4,11 +4,13 @@ import {
   BestRecordDto,
   METRIC_REGISTRY,
   SPORT_TYPE,
+  coherenceAnchors,
   criticalFit,
   missingDistances,
   predictionAnchor,
   racePredictions,
   recordCoherence,
+  speedRecords,
 } from '@openathlete/shared';
 
 import { zonedClock } from 'src/common/utils/time-zone';
@@ -107,7 +109,7 @@ export const performanceOutput = z.object({
     })
     .nullable()
     .describe(
-      'Whether the all-time running records agree: the pace of each against what the anchor implies; null without a longer record to compare',
+      'Whether the all-time running records agree: the pace of each against what the shortest one implies; null without a longer record to compare',
     ),
 });
 
@@ -145,16 +147,20 @@ export function summarizePerformance(
   const running = sport === SPORT_TYPE.RUNNING;
   const yearAnchor = running ? predictionAnchor(records.year) : null;
   const predicted = yearAnchor && racePredictions(records.year);
-  const anchor = running ? predictionAnchor(records.allTime) : null;
+  // The shortest distance, where the page's card starts too
+  const [anchorDistance] = running ? coherenceAnchors(records.allTime) : [];
+  const anchor = speedRecords(records.allTime).find(
+    ({ distance }) => distance === anchorDistance,
+  );
   const compared = anchor
-    ? recordCoherence(records.allTime, anchor.distance).flatMap((point) =>
-        point.distance > anchor.distance && point.actual !== null
+    ? recordCoherence(records.allTime, anchorDistance).flatMap((point) =>
+        point.distance > anchorDistance && point.actual !== null
           ? [{ ...point, actual: point.actual }]
           : [],
       )
     : [];
-  const describeAnchor = (record: BestRecordDto & { distance: number }) => ({
-    distanceKm: km(record.distance),
+  const describeAnchor = (distance: number, record: BestRecordDto) => ({
+    distanceKm: km(distance),
     seconds: round(record.value, 1),
     display: clock(record.value),
     date: zonedClock(new Date(record.date), timeZone).date,
@@ -176,7 +182,7 @@ export function summarizePerformance(
     predictions:
       yearAnchor && predicted
         ? {
-            anchor: describeAnchor(yearAnchor),
+            anchor: describeAnchor(yearAnchor.distance, yearAnchor),
             races: predicted.races.map(({ distance, fast, slow, ...race }) => ({
               distanceKm: km(distance),
               fast: round(fast),
@@ -190,7 +196,7 @@ export function summarizePerformance(
     coherence:
       anchor && compared.length > 0
         ? {
-            anchor: describeAnchor(anchor),
+            anchor: describeAnchor(anchorDistance, anchor),
             records: compared.map(
               ({ distance, fast, expected, slow, actual }) => ({
                 distanceKm: km(distance),

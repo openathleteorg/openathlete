@@ -15,7 +15,7 @@ import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { AthleteInvitationService } from 'src/modules/auth/services/athlete-invitation.service';
 import { CoachInvitationService } from 'src/modules/auth/services/coach-invitation.service';
-import { pruneCoachGroups } from 'src/modules/club/club-access';
+import { cleanUpEndedCoaching } from 'src/modules/club/club-access';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import { DemoAthleteService } from './demo-athlete.service';
@@ -326,7 +326,7 @@ export class AthleteService {
           `The club ${clubLink.club?.name} manages this link: leave the club, or ask its admins`,
         );
       }
-      await pruneCoachGroups(tx, [pair]);
+      await cleanUpEndedCoaching(tx, [pair]);
     });
   }
 

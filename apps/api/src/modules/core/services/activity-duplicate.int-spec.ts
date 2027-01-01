@@ -111,6 +111,88 @@ describe('removing duplicate activities (PostgreSQL)', () => {
     };
   };
 
+  const addFile = (
+    eventActivityId: number,
+    key: string,
+    format: 'FIT' | 'GPX' = 'FIT',
+  ) =>
+    prisma.activityFile.create({
+      data: { key, format, size: 1, sha256: key, eventActivityId },
+    });
+
+  const twoCopies = async () => ({
+    strava: await activity({
+      provider: ConnectorProvider.STRAVA,
+      start: '2026-03-01T07:00:00Z',
+      minutes: 60,
+    }),
+    suunto: await activity({
+      provider: ConnectorProvider.SUUNTO,
+      start: '2026-03-01T07:00:30Z',
+      minutes: 60,
+    }),
+  });
+
+  it('moves the original file of a deleted copy to the kept one without any', async () => {
+    const { strava, suunto } = await twoCopies();
+    await addFile(strava.eventActivityId, 'activity-files/strava');
+
+    await duplicates.removeDuplicates(DELETED_ATHLETE_ID);
+
+    expect(
+      await prisma.activityFile.findUnique({
+        where: { key: 'activity-files/strava' },
+        select: { eventActivityId: true },
+      }),
+    ).toEqual({ eventActivityId: suunto.eventActivityId });
+  });
+
+  it('moves the FIT rather than the GPX of another copy', async () => {
+    const { strava, suunto } = await twoCopies();
+    const polar = await activity({
+      provider: ConnectorProvider.POLAR,
+      start: '2026-03-01T07:00:20Z',
+      minutes: 60,
+    });
+    // Linked to the plan: Strava's copy is the one kept
+    await prisma.eventTraining.update({
+      where: { eventTrainingId: FIXTURE_TRAINING_ID },
+      data: { relatedActivityId: strava.eventActivityId },
+    });
+    await addFile(polar.eventActivityId, 'activity-files/polar', 'GPX');
+    await addFile(suunto.eventActivityId, 'activity-files/suunto');
+
+    await duplicates.removeDuplicates(DELETED_ATHLETE_ID);
+
+    expect(
+      await prisma.activityFile.findUnique({
+        where: { eventActivityId: strava.eventActivityId },
+        select: { key: true },
+      }),
+    ).toEqual({ key: 'activity-files/suunto' });
+  });
+
+  it('keeps the original file of the kept copy when both have one', async () => {
+    const { strava, suunto } = await twoCopies();
+    await addFile(strava.eventActivityId, 'activity-files/strava');
+    await addFile(suunto.eventActivityId, 'activity-files/suunto');
+
+    await duplicates.removeDuplicates(DELETED_ATHLETE_ID);
+
+    const left = await prisma.activityFile.findMany({
+      where: {
+        key: { in: ['activity-files/strava', 'activity-files/suunto'] },
+      },
+      select: { key: true, eventActivityId: true },
+    });
+    expect(left).toEqual([
+      {
+        key: 'activity-files/suunto',
+        eventActivityId: suunto.eventActivityId,
+      },
+    ]);
+  });
+
   const remainingEvents = async (eventIds: number[]) =>
     (
       await prisma.event.findMany({

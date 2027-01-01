@@ -5,8 +5,7 @@ import {
   OnApplicationShutdown,
 } from '@nestjs/common';
 
-import { Prisma } from '@openathlete/database';
-
+import { HAS_STREAM } from '../../core/helpers/stored-stream';
 import {
   INTENSITY_VERSION,
   IntensityProcessor,
@@ -67,7 +66,7 @@ export class IntensityBackfillService
       const batch = await this.prisma.eventActivity.findMany({
         where: {
           intensityVersion: { lt: INTENSITY_VERSION },
-          stream: { not: Prisma.DbNull },
+          ...HAS_STREAM,
         },
         select: { eventActivityId: true, eventId: true },
         // No ORDER BY: sorting on the id made PostgreSQL walk the primary key

@@ -1,0 +1,89 @@
+{
+  "id": 1,
+  "userProfilePK": 1,
+  "calendarDate": "2026-12-19",
+  "sleepTimeSeconds": 34140,
+  "napTimeSeconds": 0,
+  "sleepWindowConfirmed": true,
+  "sleepWindowConfirmationType": "enhanced_confirmed_final",
+  "sleepStartTimestampGMT": 1797652260000,
+  "sleepEndTimestampGMT": 1797687060000,
+  "sleepStartTimestampLocal": 1797634260000,
+  "sleepEndTimestampLocal": 1797669060000,
+  "autoSleepStartTimestampGMT": null,
+  "autoSleepEndTimestampGMT": null,
+  "sleepQualityTypePK": null,
+  "sleepResultTypePK": null,
+  "unmeasurableSleepSeconds": 0,
+  "deepSleepSeconds": 1860,
+  "lightSleepSeconds": 25140,
+  "remSleepSeconds": 7140,
+  "awakeSleepSeconds": 660,
+  "deviceRemCapable": true,
+  "retro": false,
+  "sleepFromDevice": true,
+  "averageSpO2Value": 96,
+  "lowestSpO2Value": 88,
+  "highestSpO2Value": 100,
+  "averageSpO2HRSleep": 65,
+  "averageRespirationValue": 12,
+  "lowestRespirationValue": 8,
+  "highestRespirationValue": 16,
+  "awakeCount": 1,
+  "avgSleepStress": 24,
+  "ageGroup": "ANONYMIZED",
+  "sleepScoreFeedback": "ANONYMIZED",
+  "sleepScoreInsight": "ANONYMIZED",
+  "sleepScorePersonalizedInsight": "ANONYMIZED",
+  "sleepScores": {
+    "totalDuration": {
+      "qualifierKey": "ANONYMIZED",
+      "optimalStart": 28800,
+      "optimalEnd": 28800
+    },
+    "stress": {
+      "qualifierKey": "ANONYMIZED",
+      "optimalStart": 0,
+      "optimalEnd": 15
+    },
+    "awakeCount": {
+      "qualifierKey": "ANONYMIZED",
+      "optimalStart": 0,
+      "optimalEnd": 1
+    },
+    "overall": {
+      "value": 76,
+      "qualifierKey": "ANONYMIZED"
+    },
+    "remPercentage": {
+      "value": 21,
+      "qualifierKey": "ANONYMIZED",
+      "optimalStart": 21,
+      "optimalEnd": 31,
+      "idealStartInSeconds": 7169.4,
+      "idealEndInSeconds": 10583.4
+    },
+    "restlessness": {
+      "qualifierKey": "ANONYMIZED",
+      "optimalStart": 0,
+      "optimalEnd": 5
+    },
+    "lightPercentage": {
+      "value": 74,
+      "qualifierKey": "ANONYMIZED",
+      "optimalStart": 30,
+      "optimalEnd": 64,
+      "idealStartInSeconds": 10242,
+      "idealEndInSeconds": 21849.6
+    },
+    "deepPercentage": {
+      "value": 5,
+      "qualifierKey": "ANONYMIZED",
+      "optimalStart": 16,
+      "optimalEnd": 33,
+      "idealStartInSeconds": 5462.4,
+      "idealEndInSeconds": 11266.2
+    }
+  },
+  "sleepVersion": 2
+}

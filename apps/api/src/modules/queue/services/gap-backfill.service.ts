@@ -1,7 +1,8 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 
-import { Prisma, SportType } from '@openathlete/database';
+import { SportType } from '@openathlete/database';
 
+import { HAS_STREAM } from '../../core/helpers/stored-stream';
 import {
   GAP_VERSION,
   GapProcessor,
@@ -43,7 +44,7 @@ export class GapBackfillService implements OnApplicationBootstrap {
         where: {
           gapVersion: { lt: GAP_VERSION },
           sport: { in: [SportType.RUNNING, SportType.TRAIL_RUNNING] },
-          stream: { not: Prisma.DbNull },
+          ...HAS_STREAM,
         },
         select: { eventActivityId: true, eventId: true },
         orderBy: { eventActivityId: 'asc' },

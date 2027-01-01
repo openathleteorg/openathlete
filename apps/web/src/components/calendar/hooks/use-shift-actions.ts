@@ -13,7 +13,9 @@ import { toast } from 'sonner';
 import { Event } from '@openathlete/shared';
 
 import { deleteWorkoutsSequentially } from '../utils/bulk-delete';
+import { noticePeriods } from '../utils/period-notice';
 import { undoable } from '../utils/undo';
+import { useCalendarContext } from './use-calendar-context';
 
 /**
  * Copies or moves planned events by whole days, each with an Undo in its
@@ -22,6 +24,7 @@ import { undoable } from '../utils/undo';
  */
 export function useShiftActions() {
   const queryClient = useQueryClient();
+  const { cycles } = useCalendarContext();
   const copyMutation = useCopyEventsMutation();
   const moveMutation = useMoveEventsMutation();
   const failed = (error: unknown) => {
@@ -37,6 +40,7 @@ export function useShiftActions() {
       undoable(m.calendar_week_moved({ count: moved.length }), () =>
         moveMutation.mutateAsync({ eventIds, offsetDays: -offsetDays }),
       );
+      noticePeriods(moved, cycles);
     } catch (error) {
       failed(error);
     }
@@ -54,6 +58,7 @@ export function useShiftActions() {
         invalidateTrainingLoadQueries(queryClient);
         if (notDeleted.length) throw new Error('Some copies remain');
       });
+      noticePeriods(copies, cycles);
     } catch (error) {
       failed(error);
     }

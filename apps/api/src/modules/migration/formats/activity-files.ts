@@ -51,8 +51,12 @@ export function bundleActivity(
 export function recordedFile(
   bytes: Buffer,
   format: ActivityFormat,
-): { bytes: Buffer; format: Exclude<ActivityFormat, 'POLAR'> } {
+): {
+  bytes: Buffer;
+  format: Exclude<ActivityFormat, 'POLAR'>;
+  converted: boolean;
+} {
   return format === 'POLAR'
-    ? { bytes: polarSessionToTcx(bytes), format: 'TCX' }
-    : { bytes, format };
+    ? { bytes: polarSessionToTcx(bytes), format: 'TCX', converted: true }
+    : { bytes, format, converted: false };
 }

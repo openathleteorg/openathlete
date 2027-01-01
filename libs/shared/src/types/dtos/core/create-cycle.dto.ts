@@ -1,6 +1,12 @@
 import { z } from 'zod';
 
-import { CYCLE_KIND } from '../../misc';
+import { CYCLE_KIND, SPORT_TYPE } from '../../misc';
+
+/** Sports still possible during a period without training; empty: none */
+export const allowedSportsSchema = z
+  .array(z.nativeEnum(SPORT_TYPE))
+  .max(Object.keys(SPORT_TYPE).length)
+  .transform((sports) => [...new Set(sports)]);
 
 export const createCycleDtoSchema = z.object({
   name: z.string().min(1).max(100),
@@ -13,6 +19,7 @@ export const createCycleDtoSchema = z.object({
     .optional()
     .nullable(),
   kind: z.nativeEnum(CYCLE_KIND).optional(),
+  allowedSports: allowedSportsSchema.optional(),
   athleteId: z.number().optional().nullable(),
 });
 

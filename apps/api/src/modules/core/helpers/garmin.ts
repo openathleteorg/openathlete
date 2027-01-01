@@ -267,3 +267,74 @@ export const extractGarminFitRpe = (
 
   return undefined;
 };
+
+export interface GarminFitNutrition {
+  /** FIT session field 177 — calories consumed during the activity (kcal). */
+  caloriesConsumed?: number;
+  /** FIT session field 178 — estimated sweat loss (ml). */
+  sweatLostMl?: number;
+  /** FIT session field 179 — fluids ingested (ml). */
+  fluidsIngestedMl?: number;
+}
+
+/**
+ * Garmin-proprietary session fields (unknown to the standard FIT profile),
+ * validated byte-for-byte against the Garmin Connect "Alimentation et
+ * hydratation" panel. Preserved by the primary decode
+ * (`includeUnknownData: true`). The decoder may expose them as numeric
+ * keys ('177') or prefixed ('unknown_177') — both shapes are accepted.
+ * Field 196 is intentionally NOT mapped: the SDK 21.221 profile names it
+ * `metabolicCalories` (not resting energy), so it never surfaces under the
+ * unknown-field aliases.
+ */
+const NUTRITION_SESSION_FIELDS: Array<[keyof GarminFitNutrition, ...string[]]> =
+  [
+    ['caloriesConsumed', '177', 'unknown_177'],
+    ['sweatLostMl', '178', 'unknown_178'],
+    ['fluidsIngestedMl', '179', 'unknown_179'],
+  ];
+
+/** FIT file_id manufacturer enum value for Garmin (mirrors activity-fit.ts). */
+const GARMIN_FIT_MANUFACTURER = 1;
+
+/**
+ * Extracts the Garmin nutrition/hydration summary from decoded FIT session
+ * messages (fields 177/178/179). Mirrors `extractGarminFitRpe`: reads
+ * `parsed.fit.sessions`; the primary decode keeps unknown fields
+ * (`includeUnknownData: true`). Fields 177-179 are Garmin-proprietary, so
+ * extraction is gated on the file manufacturer being Garmin — other brands
+ * may reuse those field numbers. Returns `undefined` when the file is not
+ * Garmin or none of the fields are present.
+ */
+export const extractGarminFitNutrition = (
+  sessions: Array<Record<string, unknown>> | undefined,
+  manufacturer?: number,
+): GarminFitNutrition | undefined => {
+  if (manufacturer !== GARMIN_FIT_MANUFACTURER) {
+    return undefined;
+  }
+  if (!sessions?.length) {
+    return undefined;
+  }
+
+  for (const session of sessions) {
+    if (!session || typeof session !== 'object') {
+      continue;
+    }
+    const nutrition: GarminFitNutrition = {};
+    for (const [field, ...aliases] of NUTRITION_SESSION_FIELDS) {
+      for (const alias of aliases) {
+        const value = session[alias];
+        if (typeof value === 'number' && Number.isFinite(value)) {
+          nutrition[field] = value;
+          break;
+        }
+      }
+    }
+    if (Object.keys(nutrition).length > 0) {
+      return nutrition;
+    }
+  }
+
+  return undefined;
+};

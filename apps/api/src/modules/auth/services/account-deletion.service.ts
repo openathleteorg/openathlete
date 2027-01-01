@@ -121,13 +121,20 @@ export class AccountDeletionService {
 
     const athleteId = user.athlete?.athleteId;
 
-    // Images before the rows that reference them: if the bucket fails, the
-    // account is kept and the deletion can be retried
+    // Images and activity files before the rows that reference them: if the
+    // bucket fails, the account is kept and the deletion can be retried
     if (this.storage?.isEnabled()) {
-      const files = await this.prisma.storedFile.findMany({
+      const images = await this.prisma.storedFile.findMany({
         where: { ownerUserId: userId },
         select: { key: true },
       });
+      const activityFiles = athleteId
+        ? await this.prisma.activityFile.findMany({
+            where: { activity: { event: { athleteId } } },
+            select: { key: true },
+          })
+        : [];
+      const files = [...images, ...activityFiles];
       if (files.length > 0) {
         await this.storage.delete(files.map((file) => file.key));
       }
@@ -261,7 +268,7 @@ export class AccountDeletionService {
       where: { normalization: inActivities },
     });
     await tx.eventActivityNormalization.deleteMany({ where: inActivities });
-    // Segments, training load entries and activity threads cascade
+    // Segments, training load entries, activity threads and files cascade
     await tx.eventActivity.deleteMany({ where: inEvents });
 
     // Workouts (steps, repeats, targets) cascade from their training
@@ -315,6 +322,12 @@ export class AccountDeletionService {
     await tx.cycle.deleteMany({ where: ofAthlete });
     // Cascades too; the coach was told this athlete lacked a target
     await tx.clubSessionTargetNotice.deleteMany({ where: ofAthlete });
+    // Cascade too; health data, so what goes is said here
+    await tx.menstrualShare.deleteMany({ where: ofAthlete });
+    // The symptoms go with their day
+    await tx.menstrualDayLog.deleteMany({ where: ofAthlete });
+    await tx.menstrualPeriod.deleteMany({ where: ofAthlete });
+    await tx.menstrualSettings.deleteMany({ where: ofAthlete });
     // Metrics, sleep nights, availability, training plans and load
     // calculations cascade
   }
@@ -335,6 +348,8 @@ export class AccountDeletionService {
       where: { OR: [{ athleteUserId: userId }, { coachUserId: userId }] },
     });
     await tx.coachAthlete.deleteMany({ where: { userId } });
+    // Cascades too; what athletes shared with the user as their coach
+    await tx.menstrualShare.deleteMany({ where: { coachUserId: userId } });
     // Cascades too; said here so the list of what goes stays complete
     await tx.lifecycleEmail.deleteMany({ where: { userId } });
     // Cascades too; the request sent to the hosted instance's team

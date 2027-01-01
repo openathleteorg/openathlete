@@ -252,7 +252,8 @@ model EventActivity {
   averageSpeed           Float              @map("average_speed")
   /// Maximum speed in meters per second
   maxSpeed               Float              @map("max_speed")
-  /// Average cadence in revolutions/steps per minute
+  /// Average cadence in revolutions per minute; on foot, the steps of one
+  /// foot per minute, as in FIT files
   averageCadence         Float?             @map("average_cadence")
   /// Average power in watts
   averageWatts           Float?             @map("average_watts")
@@ -268,11 +269,18 @@ model EventActivity {
   kilojoules             Float?
   /// Rate of Perceived Exertion (0.0-1.0 scale)
   rpe                    Float?
+  /// Energy intake in kcal — Garmin FIT session field 177
+  caloriesConsumed       Float?             @map("calories_consumed")
+  /// Sweat loss in ml — Garmin FIT session field 178
+  sweatLostMl            Float?             @map("sweat_lost_ml")
+  /// Fluid intake in ml — Garmin FIT session field 179
+  fluidsIngestedMl       Float?             @map("fluids_ingested_ml")
   /// External ID from the provider (for deduplication and webhook matching)
   externalId             String             @map("external_id")
   /// Sport type
   sport                  SportType
-  /// Time-series data stream (GPS, heart rate, power, etc.) stored as JSON
+  /// Time-series data stream (GPS, heart rate, power, etc.) as JSON: the
+  /// former place of storedStream. Not null, it is the current one
   stream                 Json?
   /// Version of the record computation its records come from: older ones
   /// are recomputed in the background
@@ -342,11 +350,14 @@ model EventActivity {
   trainingLoadEntries TrainingLoadEntry[]
   profileBins         ActivityProfileBin[]
   tiles               ActivityTiles?
+  storedStream        StoredStream?
   messageThread       MessageThread?              @relation("ActivityCommentThread") // comment thread for this activity
   segments            ActivitySegment[]
   feedbackQuestions   ActivityFeedbackQuestion[]
   extractedInjuries   AthleteInjury[] // injuries extracted from feedback
   feedbackEmbedding   ActivityFeedbackEmbedding? // vector embedding of feedback responses
+  /// The file it was imported from, when the instance keeps them
+  file                ActivityFile?
 
   @@unique([externalId]) // Index for fast lookup by external provider ID
   // The intensity backfill looks for the few activities left behind
@@ -487,6 +498,9 @@ model Cycle {
   phase       CyclePhase?
   /// Training block, or a period without training (travel, illness, injury)
   kind        CycleKind   @default(TRAINING)
+  /// Sports still possible during a period without training. Empty: none.
+  /// Always empty on a training block.
+  allowedSports SportType[] @default([]) @map("allowed_sports")
 
   // relationships
   athlete        Athlete?       @relation(fields: [athleteId], references: [athleteId])
@@ -542,4 +556,28 @@ model ActivityTiles {
 
   @@index([version])
   @@map("activity_tiles")
+}
+
+/// The recording of an activity (GPS, heart rate, power...), packed
+/// (core/helpers/stream-codec.ts). Read it with readStream(), which also
+/// knows the JSON column it replaces.
+model StoredStream {
+  eventActivityId Int      @id @map("event_activity_id")
+  /// Version of the packing
+  format          Int      @db.SmallInt
+  /// The packed recording, or null once it is in the bucket
+  data            Bytes?
+  /// Key of the packed recording in the bucket, or null while it is here
+  objectKey       String?  @map("object_key")
+  /// Of the packed bytes, in hexadecimal
+  sha256          String
+  /// Of the packed bytes
+  size            Int
+  /// The channels it holds, so that SQL can filter without unpacking
+  channels        String[]
+  writtenAt       DateTime @default(now()) @map("written_at")
+
+  eventActivity EventActivity @relation(fields: [eventActivityId], references: [eventActivityId], onDelete: Cascade)
+
+  @@map("activity_stream")
 }

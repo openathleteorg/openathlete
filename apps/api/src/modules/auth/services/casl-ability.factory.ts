@@ -11,6 +11,9 @@ import {
   AthleteMetric,
   Cycle,
   Event,
+  MenstrualDayLog,
+  MenstrualPeriod,
+  Prisma,
   User,
   Workout,
 } from '@openathlete/database';
@@ -27,6 +30,8 @@ export type Subjects = CASLSubjects<{
   AthleteMetric: AthleteMetric;
   Event: Event;
   Cycle: Cycle;
+  MenstrualPeriod: MenstrualPeriod;
+  MenstrualDayLog: MenstrualDayLog;
   Workout: Workout;
   AgentThread: AgentThread;
   AgentMessage: AgentMessage;
@@ -45,6 +50,18 @@ export const readableAthleteIds = (user: AuthUser): number[] => [
   ...(user.athlete ? [user.athlete.athleteId] : []),
   ...(user.coachAthletes ?? []).map(({ athleteId }) => athleteId),
 ];
+
+/**
+ * The athletes who let this coach read their menstrual cycle: they track it,
+ * shared it with them, and are still coached by them. Coaching alone gives
+ * nothing, unlike every other data of the athlete.
+ */
+export const sharesMenstrualDataWith = (coachUserId: number) =>
+  ({
+    menstrualSettings: { is: { enabledAt: { not: null } } },
+    menstrualShares: { some: { coachUserId } },
+    coachAthletes: { some: { userId: coachUserId } },
+  }) satisfies Prisma.AthleteWhereInput;
 
 @Injectable()
 export class CaslAbilityFactory {
@@ -87,6 +104,8 @@ export class CaslAbilityFactory {
       can('manage', 'Event', { athleteId: user.athlete.athleteId });
       can('manage', 'Cycle', { athleteId: user.athlete.athleteId });
       can('manage', 'AthleteMetric', { athleteId: user.athlete.athleteId });
+      can('manage', 'MenstrualPeriod', { athleteId: user.athlete.athleteId });
+      can('manage', 'MenstrualDayLog', { athleteId: user.athlete.athleteId });
       can('manage', 'Workout', {
         eventTraining: { event: { athleteId: user.athlete.athleteId } },
       });
@@ -105,6 +124,11 @@ export class CaslAbilityFactory {
         });
       });
     }
+
+    // Not in the loop above: being someone's coach is not enough
+    const sharedWithUser = { athlete: sharesMenstrualDataWith(user.userId) };
+    can('read', 'MenstrualPeriod', sharedWithUser);
+    can('read', 'MenstrualDayLog', sharedWithUser);
 
     // Agent permissions: users can manage their own threads, messages, and blocks
     can('manage', 'AgentThread', { userId: user.userId });

@@ -6,7 +6,8 @@ import { ActivityEvent } from '@openathlete/shared';
  */
 export function activityFileName(
   event: Pick<ActivityEvent, 'name' | 'startDate'>,
-  extension: 'gpx' | 'fit',
+  extension: string,
+  suffix = '',
 ): string {
   const name =
     event.name
@@ -21,5 +22,5 @@ export function activityFileName(
     String(start.getMonth() + 1).padStart(2, '0'),
     String(start.getDate()).padStart(2, '0'),
   ].join('-');
-  return `${day}-${name}.${extension}`;
+  return `${day}-${name}${suffix}.${extension}`;
 }

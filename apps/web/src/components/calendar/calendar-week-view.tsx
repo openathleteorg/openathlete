@@ -20,6 +20,7 @@ import { useCalendarContext } from './hooks/use-calendar-context';
 import { calculateCyclesForDay } from './utils/cycle-day-layout';
 import { formatDayTotal } from './utils/day-total';
 import { summarizeWeek } from './utils/week-summary';
+import { weekHasWeather } from './utils/week-weather';
 
 /** Reuses calendar day interactions and the existing planned/actual summary. */
 export function CalendarWeekView({
@@ -43,6 +44,7 @@ export function CalendarWeekView({
     display,
     dailyForm,
     acRatioShown,
+    weatherByDate,
   } = useCalendarContext();
   const isMobile = useIsMobile();
   // On phones, a sideways swipe on the days steps a week, as the arrows of
@@ -144,6 +146,7 @@ export function CalendarWeekView({
                   )}
                   events={shownOn(day)}
                   cycleSegments={calculateCyclesForDay(displayedCycles, day)}
+                  weatherReserved={weekHasWeather(days, weatherByDate)}
                 />
               ))}
             </div>

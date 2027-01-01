@@ -22,6 +22,7 @@ import { EventTemplateController } from './controllers/event-template.controller
 import { ExerciseController } from './controllers/exercise.controller';
 import { InjuryController } from './controllers/injury.controller';
 import { ManualFitImportController } from './controllers/manual-fit-import.controller';
+import { MenstrualCycleController } from './controllers/menstrual-cycle.controller';
 import { MetricController } from './controllers/metric.controller';
 import { MonitoringViewController } from './controllers/monitoring-view.controller';
 import { RecordController } from './controllers/record.controller';
@@ -69,6 +70,7 @@ import { InjuryService } from './services/injury.service';
 import { LabTeaserService } from './services/lab-teaser.service';
 import { ManualActivityService } from './services/manual-activity.service';
 import { ManualFitImportService } from './services/manual-fit-import.service';
+import { MenstrualCycleService } from './services/menstrual-cycle.service';
 import { MetricThresholdService } from './services/metric-threshold.service';
 import { MetricService } from './services/metric.service';
 import { MonitoringViewService } from './services/monitoring-view.service';
@@ -130,6 +132,7 @@ import { YearReviewService } from './services/year-review.service';
     EquipmentController,
     CoachNoteController,
     InjuryController,
+    MenstrualCycleController,
     MetricController,
     SleepNightController,
     TrainingZoneController,
@@ -169,6 +172,7 @@ import { YearReviewService } from './services/year-review.service';
     EquipmentService,
     CoachNoteService,
     InjuryService,
+    MenstrualCycleService,
     MetricService,
     SleepNightService,
     TrainingZoneService,

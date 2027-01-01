@@ -207,6 +207,8 @@ model CoachRoute {
 
   // fields
   name          String
+  /// Null for a route kept before its sport was asked
+  sport         SportType?
   /// Distance in meters
   distance      Float
   /// Elevation gain in meters; null when the track has no altitude

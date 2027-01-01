@@ -6,12 +6,10 @@ import { ActivityStream } from '@openathlete/shared';
 
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
-import {
-  compressActivityStream,
-  uncompressActivityStream,
-} from '../../../helpers/activity-stream';
+import { compressActivityStream } from '../../../helpers/activity-stream';
 import { gradeAdjustedSpeed } from '../../../helpers/grade-adjusted-speed';
 import { roundSpeed } from '../../../helpers/round-activity-values';
+import { hasStream, readStream } from '../../../helpers/stored-stream';
 import { ActivityPipelineContext, ActivityProcessor } from '../types';
 
 /**
@@ -30,9 +28,9 @@ export class GapProcessor implements ActivityProcessor {
   async run(ctx: ActivityPipelineContext) {
     const activity = await this.prisma.eventActivity.findUnique({
       where: { eventActivityId: ctx.eventActivityId },
-      include: { event: true },
+      include: { event: true, storedStream: true },
     });
-    if (!activity || !activity.stream) return;
+    if (!activity || !hasStream(activity)) return;
 
     if (
       activity.sport !== SportType.RUNNING &&
@@ -45,7 +43,7 @@ export class GapProcessor implements ActivityProcessor {
       `GAP processor running for activity ${ctx.eventActivityId}`,
     );
 
-    const stream = uncompressActivityStream(activity.stream as ActivityStream);
+    const stream = (await readStream(activity))!;
     const time = stream['time'] as number[] | undefined;
     const dist = stream['distance'] as number[] | undefined;
     const alt = stream['altitude'] as number[] | undefined;

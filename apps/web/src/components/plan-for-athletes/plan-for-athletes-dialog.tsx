@@ -3,6 +3,7 @@ import {
   usePlanForAthletesMutation,
   usePlanForAthletesPreviewMutation,
 } from '@/api/event';
+import { sportNames } from '@/components/calendar/utils/cycle-kind';
 import { undoable } from '@/components/calendar/utils/undo';
 import { AthletePicker } from '@/components/clubs/athlete-picker';
 import { useCoachedAthletes } from '@/components/clubs/use-coached-athletes';
@@ -72,6 +73,11 @@ function warningsOf(row: PlanForAthletesPreviewDto['athletes'][number]) {
           : kind === 'TRAVEL'
             ? m.plan_for_athletes_travelling()
             : m.plan_for_athletes_unavailable(),
+    );
+  }
+  if (row.possibleSports?.length) {
+    warnings.push(
+      m.cycle_possible_sports({ sports: sportNames(row.possibleSports) }),
     );
   }
   return warnings;

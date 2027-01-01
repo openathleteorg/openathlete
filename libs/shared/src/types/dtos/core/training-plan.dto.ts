@@ -248,7 +248,7 @@ export interface TrainingPlanApplyPreview {
   /** Sessions still to do already planned in the range */
   conflicts: TrainingPlanDatedItem[];
   races: TrainingPlanDatedItem[];
-  /** Travel, illness and injury periods in the range */
+  /** Travel, illness and injury periods in the range the plan does not fit */
   periods: {
     cycleId: number;
     name: string;

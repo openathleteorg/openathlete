@@ -5,9 +5,8 @@ import type {
   WorkoutDto,
   WorkoutStepDto,
 } from '@openathlete/shared';
-import { WORKOUT_STEP_TYPE } from '@openathlete/shared';
+import { GARMIN_EXERCISES, WORKOUT_STEP_TYPE } from '@openathlete/shared';
 
-import { GARMIN_EXERCISES } from './garmin-exercises';
 import {
   GarminMetrics,
   GarminZone,

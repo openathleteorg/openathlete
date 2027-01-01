@@ -60,7 +60,8 @@ public class AppleHealthPlugin: CAPPlugin, CAPBridgedPlugin {
 
   /// Workouts added to Health since `anchor` (all of them since `since` the
   /// first time), `limit` at a time, each written as a TCX file. The web app
-  /// keeps the returned anchor once it has sent them all.
+  /// keeps the returned anchor once it has sent them all. A read that fails
+  /// rejects the call, so the same workouts are read again next time.
   @objc func readWorkouts(_ call: CAPPluginCall) {
     let since = call.getString("since").flatMap(Self.parseDate) ?? Date().addingTimeInterval(-30 * 86400)
     let limit = max(1, min(call.getInt("limit") ?? 10, 50))
@@ -80,8 +81,13 @@ public class AppleHealthPlugin: CAPPlugin, CAPBridgedPlugin {
       let workouts = (samples as? [HKWorkout]) ?? []
       Task {
         var results: [[String: Any]] = []
-        for workout in workouts {
-          results.append(await self.describe(workout))
+        do {
+          for workout in workouts {
+            results.append(try await self.describe(workout))
+          }
+        } catch {
+          call.reject(error.localizedDescription, "READ_FAILED")
+          return
         }
         var encodedAnchor: Any = NSNull()
         if let newAnchor = newAnchor,
@@ -95,7 +101,7 @@ public class AppleHealthPlugin: CAPPlugin, CAPBridgedPlugin {
     store.execute(query)
   }
 
-  private func describe(_ workout: HKWorkout) async -> [String: Any] {
+  private func describe(_ workout: HKWorkout) async throws -> [String: Any] {
     let sport = Self.sport(of: workout)
     let distanceType: HKQuantityTypeIdentifier? = {
       switch workout.workoutActivityType {
@@ -111,7 +117,7 @@ public class AppleHealthPlugin: CAPPlugin, CAPBridgedPlugin {
     async let power = powerSamples(workout)
     async let cadence = cadenceSamples(workout)
     async let route = locations(of: workout)
-    let series = await Series(
+    let series = try await Series(
       heartRate: heartRate, distance: distance, power: power, cadence: cadence, route: route)
     return [
       "id": workout.uuid.uuidString.lowercased(),
@@ -123,24 +129,24 @@ public class AppleHealthPlugin: CAPPlugin, CAPBridgedPlugin {
     ]
   }
 
-  private func distanceSamples(_ id: HKQuantityTypeIdentifier?, _ workout: HKWorkout) async -> [Sample] {
+  private func distanceSamples(_ id: HKQuantityTypeIdentifier?, _ workout: HKWorkout) async throws -> [Sample] {
     guard let id = id else { return [] }
-    return await samples(id, unit: .meter(), in: workout)
+    return try await samples(id, unit: .meter(), in: workout)
   }
 
-  private func powerSamples(_ workout: HKWorkout) async -> [Sample] {
+  private func powerSamples(_ workout: HKWorkout) async throws -> [Sample] {
     if #available(iOS 17.0, *), workout.workoutActivityType == .cycling {
-      return await samples(.cyclingPower, unit: .watt(), in: workout)
+      return try await samples(.cyclingPower, unit: .watt(), in: workout)
     }
     if #available(iOS 16.0, *), workout.workoutActivityType == .running {
-      return await samples(.runningPower, unit: .watt(), in: workout)
+      return try await samples(.runningPower, unit: .watt(), in: workout)
     }
     return []
   }
 
-  private func cadenceSamples(_ workout: HKWorkout) async -> [Sample] {
+  private func cadenceSamples(_ workout: HKWorkout) async throws -> [Sample] {
     if #available(iOS 17.0, *), workout.workoutActivityType == .cycling {
-      return await samples(.cyclingCadence, unit: HKUnit.count().unitDivided(by: .minute()), in: workout)
+      return try await samples(.cyclingCadence, unit: HKUnit.count().unitDivided(by: .minute()), in: workout)
     }
     return []
   }
@@ -167,34 +173,26 @@ public class AppleHealthPlugin: CAPPlugin, CAPBridgedPlugin {
   /// Watch saves heart rate under its own source, not tied to the workout.
   private func samples(
     _ id: HKQuantityTypeIdentifier, unit: HKUnit, in workout: HKWorkout, anySource: Bool = false
-  ) async -> [Sample] {
-    let own = await query(id, unit: unit, HKQuery.predicateForObjects(from: workout))
+  ) async throws -> [Sample] {
+    let own = try await query(id, unit: unit, HKQuery.predicateForObjects(from: workout))
     if !own.isEmpty { return own }
     let during = HKQuery.predicateForSamples(withStart: workout.startDate, end: workout.endDate, options: [])
     if anySource {
-      let all = await query(id, unit: unit, during)
+      let all = try await query(id, unit: unit, during)
       let counts = Dictionary(grouping: all, by: \.source).mapValues(\.count)
       guard let source = counts.max(by: { $0.value < $1.value })?.key else { return [] }
       return all.filter { $0.source == source }
     }
-    return await query(
+    return try await query(
       id, unit: unit,
       NSCompoundPredicate(andPredicateWithSubpredicates: [
         during, HKQuery.predicateForObjects(from: [workout.sourceRevision.source]),
       ]))
   }
 
-  private func query(_ id: HKQuantityTypeIdentifier, unit: HKUnit, _ predicate: NSPredicate) async -> [Sample] {
+  private func query(_ id: HKQuantityTypeIdentifier, unit: HKUnit, _ predicate: NSPredicate) async throws -> [Sample] {
     guard let type = HKObjectType.quantityType(forIdentifier: id) else { return [] }
-    let found: [HKQuantitySample] = await withCheckedContinuation { continuation in
-      let query = HKSampleQuery(
-        sampleType: type, predicate: predicate, limit: HKObjectQueryNoLimit,
-        sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)]
-      ) { _, results, _ in
-        continuation.resume(returning: (results as? [HKQuantitySample]) ?? [])
-      }
-      store.execute(query)
-    }
+    let found = try await store.samples(type, as: HKQuantitySample.self, matching: predicate)
     var samples: [Sample] = []
     for sample in found {
       let whole = Sample(
@@ -204,7 +202,7 @@ public class AppleHealthPlugin: CAPPlugin, CAPBridgedPlugin {
         samples.append(whole)
         continue
       }
-      let parts = await quantities(of: sample, type: type, unit: unit)
+      let parts = try await quantities(of: sample, unit: unit)
       samples += parts.isEmpty ? [whole] : parts
     }
     return samples.sorted { $0.start < $1.start }
@@ -214,55 +212,19 @@ public class AppleHealthPlugin: CAPPlugin, CAPBridgedPlugin {
   /// distance, power, cadence) as series spanning minutes; read whole, each
   /// gave one value at its start, most track points went without heart rate
   /// and the instance dropped the channel as too sparse (#270).
-  private func quantities(of sample: HKQuantitySample, type: HKQuantityType, unit: HKUnit) async -> [Sample] {
+  private func quantities(of sample: HKQuantitySample, unit: HKUnit) async throws -> [Sample] {
     let source = sample.sourceRevision.source.bundleIdentifier
-    return await withCheckedContinuation { continuation in
-      var parts: [Sample] = []
-      var finished = false
-      let query = HKQuantitySeriesSampleQuery(
-        quantityType: type, predicate: HKQuery.predicateForObject(with: sample.uuid)
-      ) { _, quantity, interval, _, done, error in
-        guard !finished else { return }
-        if let quantity = quantity, let interval = interval {
-          parts.append(
-            Sample(
-              start: interval.start, end: interval.end, value: quantity.doubleValue(for: unit), source: source))
-        }
-        if done || error != nil {
-          finished = true
-          continuation.resume(returning: parts)
-        }
-      }
-      store.execute(query)
+    return try await store.seriesValues(of: sample).map { quantity, interval in
+      Sample(start: interval.start, end: interval.end, value: quantity.doubleValue(for: unit), source: source)
     }
   }
 
-  private func locations(of workout: HKWorkout) async -> [CLLocation] {
-    let routes: [HKWorkoutRoute] = await withCheckedContinuation { continuation in
-      let query = HKSampleQuery(
-        sampleType: HKSeriesType.workoutRoute(), predicate: HKQuery.predicateForObjects(from: workout),
-        limit: HKObjectQueryNoLimit, sortDescriptors: nil
-      ) { _, results, _ in
-        continuation.resume(returning: (results as? [HKWorkoutRoute]) ?? [])
-      }
-      store.execute(query)
-    }
+  private func locations(of workout: HKWorkout) async throws -> [CLLocation] {
+    let routes = try await store.samples(
+      HKSeriesType.workoutRoute(), as: HKWorkoutRoute.self,
+      matching: HKQuery.predicateForObjects(from: workout))
     var all: [CLLocation] = []
-    for route in routes {
-      all += await withCheckedContinuation { (continuation: CheckedContinuation<[CLLocation], Never>) in
-        var points: [CLLocation] = []
-        var finished = false
-        let query = HKWorkoutRouteQuery(route: route) { _, batch, done, error in
-          guard !finished else { return }
-          points += batch ?? []
-          if done || error != nil {
-            finished = true
-            continuation.resume(returning: points)
-          }
-        }
-        store.execute(query)
-      }
-    }
+    for route in routes { all += try await store.locations(of: route) }
     return all.sorted { $0.timestamp < $1.timestamp }
   }
 
@@ -414,7 +376,8 @@ public class AppleHealthPlugin: CAPPlugin, CAPBridgedPlugin {
   /// Daily values from `from` to `to` (YYYY-MM-DD, the phone's calendar), as
   /// OpenAthlete metric types in their units. Health merges what the iPhone
   /// and the Watch both count; sleep is the longest-sleeping source's night,
-  /// given to the day it ends.
+  /// given to the day it ends. One read that fails rejects them all: the web
+  /// app would take a missing value for a day without one.
   @objc func readDailyMetrics(_ call: CAPPluginCall) {
     let calendar = Calendar.current
     guard let from = call.getString("from").flatMap(Self.parseDay),
@@ -438,57 +401,46 @@ public class AppleHealthPlugin: CAPPlugin, CAPBridgedPlugin {
       (.oxygenSaturation, "PULSE_OX_AVG", .discreteAverage, percent, 100),
     ]
     Task {
-      var metrics: [[String: Any]] = []
-      for (id, type, options, unit, factor) in daily {
-        for (day, value) in await self.statistics(id, options: options, unit: unit, from: from, to: end) {
-          metrics.append(["type": type, "date": day, "value": value * factor])
+      do {
+        var metrics: [[String: Any]] = []
+        for (id, type, options, unit, factor) in daily {
+          for (day, value) in try await self.statistics(id, options: options, unit: unit, from: from, to: end) {
+            metrics.append(["type": type, "date": day, "value": value * factor])
+          }
         }
+        metrics += try await self.sleep(from: from, to: end)
+        call.resolve(["metrics": metrics])
+      } catch {
+        call.reject(error.localizedDescription, "READ_FAILED")
       }
-      metrics += await self.sleep(from: from, to: end)
-      call.resolve(["metrics": metrics])
     }
   }
 
   private func statistics(
     _ id: HKQuantityTypeIdentifier, options: HKStatisticsOptions, unit: HKUnit, from: Date, to: Date
-  ) async -> [(String, Double)] {
+  ) async throws -> [(String, Double)] {
     guard let type = HKObjectType.quantityType(forIdentifier: id) else { return [] }
-    return await withCheckedContinuation { continuation in
-      let query = HKStatisticsCollectionQuery(
-        quantityType: type,
-        quantitySamplePredicate: HKQuery.predicateForSamples(withStart: from, end: to, options: []),
-        options: options, anchorDate: from, intervalComponents: DateComponents(day: 1))
-      query.initialResultsHandler = { _, collection, _ in
-        var values: [(String, Double)] = []
-        collection?.enumerateStatistics(from: from, to: to) { statistics, _ in
-          let quantity: HKQuantity? =
-            options.contains(.cumulativeSum) ? statistics.sumQuantity()
-            : options.contains(.mostRecent) ? statistics.mostRecentQuantity()
-            : statistics.averageQuantity()
-          if let quantity = quantity {
-            values.append((Self.day(statistics.startDate), quantity.doubleValue(for: unit)))
-          }
-        }
-        continuation.resume(returning: values)
+    var values: [(String, Double)] = []
+    let days = try await store.dailyStatistics(type, options: options, from: from, to: to)
+    days?.enumerateStatistics(from: from, to: to) { statistics, _ in
+      let quantity: HKQuantity? =
+        options.contains(.cumulativeSum) ? statistics.sumQuantity()
+        : options.contains(.mostRecent) ? statistics.mostRecentQuantity()
+        : statistics.averageQuantity()
+      if let quantity = quantity {
+        values.append((Self.day(statistics.startDate), quantity.doubleValue(for: unit)))
       }
-      store.execute(query)
     }
+    return values
   }
 
-  private func sleep(from: Date, to: Date) async -> [[String: Any]] {
+  private func sleep(from: Date, to: Date) async throws -> [[String: Any]] {
     guard let type = HKObjectType.categoryType(forIdentifier: .sleepAnalysis) else { return [] }
     // A night ending on `from` starts the evening before
-    let samples: [HKCategorySample] = await withCheckedContinuation { continuation in
-      let query = HKSampleQuery(
-        sampleType: type,
-        predicate: HKQuery.predicateForSamples(
-          withStart: from.addingTimeInterval(-12 * 3600), end: to.addingTimeInterval(-6 * 3600), options: []),
-        limit: HKObjectQueryNoLimit, sortDescriptors: nil
-      ) { _, results, _ in
-        continuation.resume(returning: (results as? [HKCategorySample]) ?? [])
-      }
-      store.execute(query)
-    }
+    let samples = try await store.samples(
+      type, as: HKCategorySample.self,
+      matching: HKQuery.predicateForSamples(
+        withStart: from.addingTimeInterval(-12 * 3600), end: to.addingTimeInterval(-6 * 3600), options: []))
     // Night of day D: what ends between 18:00 the day before and 18:00 on D
     var nights: [String: [String: [Int: TimeInterval]]] = [:]
     for sample in samples {

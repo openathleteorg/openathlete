@@ -32,6 +32,7 @@ import {
   roundPower,
   roundSpeed,
 } from '../helpers/round-activity-values';
+import { STREAM_SELECT, hasStream, readStream } from '../helpers/stored-stream';
 import { EventService } from './event.service';
 
 /** The activity as recorded, kept beside originalStream */
@@ -54,7 +55,7 @@ interface OriginalSummary {
 
 const ACTIVITY_SELECT = {
   eventActivityId: true,
-  stream: true,
+  ...STREAM_SELECT,
   originalStream: true,
   originalSummary: true,
   corrections: true,
@@ -137,7 +138,7 @@ export class ActivityCorrectionsService {
         activity: { select: ACTIVITY_SELECT },
       },
     });
-    if (!event?.activity?.stream)
+    if (!event?.activity || !hasStream(event.activity))
       throw new NotFoundException('Activity not found');
     return event as CorrectedEvent;
   }
@@ -172,7 +173,9 @@ export class ActivityCorrectionsService {
     const { activity } = event;
     // The first change keeps the recording as it came
     const originalStream = (activity.originalStream ??
-      activity.stream) as unknown as CompressedActivityStream;
+      compressActivityStream(
+        (await readStream(activity))!,
+      )) as unknown as CompressedActivityStream;
     const original =
       (activity.originalSummary as unknown as OriginalSummary | null) ??
       this.snapshot(event);

@@ -130,6 +130,8 @@ services:
       S3_ENDPOINT: ${S3_ENDPOINT:-}
       S3_REGION: ${S3_REGION:-}
       S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-}
+      # Original files of imported activities, in the same bucket (optional)
+      KEEP_ACTIVITY_FILES: ${KEEP_ACTIVITY_FILES:-}
 
       # Email (Resend, Brevo or SMTP, optional)
       RESEND_API_KEY: ${RESEND_API_KEY:-}

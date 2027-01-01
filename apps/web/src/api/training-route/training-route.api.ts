@@ -9,7 +9,7 @@ import type {
 
 export type RouteFilters = Omit<RouteCandidatesQuery, 'cursor'>;
 
-/** Whose runs: a saved session's athlete, an athlete, or else the user */
+/** Whose activities: a saved session's athlete, an athlete, or else the user */
 export type RunOwner = { eventId?: number; athleteId?: number };
 
 export class TrainingRouteAPI {
@@ -26,7 +26,7 @@ export class TrainingRouteAPI {
     return res.data;
   }
 
-  /** The runs of the session's athlete, or of one before it is saved */
+  /** The activities of the session's athlete, or of one before it is saved */
   static async getCandidates(
     { eventId, athleteId }: RunOwner,
     filters: RouteFilters,

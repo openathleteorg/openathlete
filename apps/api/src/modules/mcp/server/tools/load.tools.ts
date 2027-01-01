@@ -632,7 +632,7 @@ export const registerLoadTools: ToolRegistrar = (server, ctx, deps) => {
           chosen === SportType.RUNNING
             ? summarizeTrainingPaces(
                 await Promise.all([
-                  bests(utcDay(`${scope.today.slice(0, 4)}-01-01`)),
+                  bests(utcDay(addDaysToDateKey(scope.today, -365))),
                   since ? bests() : records,
                 ]),
                 scope.timeZone,

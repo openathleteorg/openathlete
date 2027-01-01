@@ -3,7 +3,6 @@ import { OnEvent } from '@nestjs/event-emitter';
 
 import {
   AiTask,
-  CompressedActivityStream,
   EventWeatherSampleDto,
   SPORT_TYPE,
   TrainingZone,
@@ -25,12 +24,12 @@ import {
 import { AiModelResolverService, AiService } from 'src/modules/ai';
 import { isRetryableAiError } from 'src/modules/ai/ai.errors';
 import { CalendarWebSocketService } from 'src/modules/calendar/services/calendar-websocket.service';
-import { uncompressActivityStream } from 'src/modules/core/helpers/activity-stream';
 import {
   analyseStream,
   buildActivitySummaryPrompt,
   summariseWeather,
 } from 'src/modules/core/helpers/activity-summary-prompt';
+import { readStream } from 'src/modules/core/helpers/stored-stream';
 import { EVENT_INCLUDES } from 'src/modules/core/services/event-includes';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import {
@@ -83,6 +82,7 @@ export class ActivitySummaryListener {
               athlete: { include: { user: { select: { language: true } } } },
             },
           },
+          storedStream: true,
           normalization: { include: { factors: true } },
           weather: true,
           feedbackQuestions: true,
@@ -137,11 +137,7 @@ export class ActivitySummaryListener {
 
       const training = activity.relatedTraining;
       const competition = activity.relatedCompetition;
-      const stream = activity.stream
-        ? uncompressActivityStream(
-            activity.stream as unknown as CompressedActivityStream,
-          )
-        : null;
+      const stream = await readStream(activity);
 
       const prompt = buildActivitySummaryPrompt({
         language:
