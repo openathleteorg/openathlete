@@ -22,12 +22,16 @@ function numberFormat(options: Intl.NumberFormatOptions): Intl.NumberFormat {
   return format;
 }
 
+/** What rounds to zero is zero: no "-0" */
+const noMinusZero = (value: number, decimals: number) =>
+  Number(value.toFixed(decimals)) === 0 ? 0 : value;
+
 export function formatNumber(value: number, decimals = 0): string {
   return plainSpaces(
     numberFormat({
       minimumFractionDigits: decimals,
       maximumFractionDigits: decimals,
-    }).format(value),
+    }).format(noMinusZero(value, decimals)),
   );
 }
 
@@ -36,7 +40,7 @@ export function formatTick(value: number): string {
   return numberFormat({
     maximumFractionDigits: 1,
     useGrouping: false,
-  }).format(value);
+  }).format(noMinusZero(value, 1));
 }
 
 /**
@@ -53,6 +57,6 @@ export function formatPercent(
       minimumFractionDigits: decimals,
       maximumFractionDigits: decimals,
       signDisplay: signed ? 'exceptZero' : 'auto',
-    }).format(share),
+    }).format(noMinusZero(share, decimals + 2)),
   );
 }

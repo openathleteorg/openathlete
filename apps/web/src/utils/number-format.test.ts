@@ -39,6 +39,14 @@ describe('numbers in the language of the app', () => {
     expect(formatPercent(0, { signed: true })).toBe('0%');
   });
 
+  it('writes no minus before a zero', () => {
+    expect(formatNumber(-0.04, 1)).toBe('0.0');
+    expect(formatNumber(-0.06, 1)).toBe('-0.1');
+    expect(formatPercent(-0.004)).toBe('0%');
+    expect(formatPercent(-0.006)).toBe('-1%');
+    expect(formatTick(-0.04)).toBe('0');
+  });
+
   it('keeps ticks short', () => {
     speak('de');
     expect(formatTick(2)).toBe('2');

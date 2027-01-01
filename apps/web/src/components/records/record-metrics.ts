@@ -1,5 +1,6 @@
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
+import { formatNumber } from '@/utils/number-format';
 
 import {
   BestRecordDto,
@@ -112,10 +113,11 @@ export function formatRecordDistance(
 ): string {
   const imperial =
     unitSystem === 'IMPERIAL' ? roundImperialDistance(metres) : null;
-  if (imperial) return `${imperial.value} ${imperial.unit}`;
+  if (imperial)
+    return `${imperial.value.toLocaleString(getLocale(), { useGrouping: false })} ${imperial.unit}`;
   if (metres < 1000) return `${Math.round(metres)} m`;
   const km = metres / 1000;
-  return `${Number.isInteger(km) ? km : km.toFixed(1)} km`;
+  return `${formatNumber(km, Number.isInteger(km) ? 0 : 1)} km`;
 }
 
 /** "5 s", "1 min", "1 h" */
@@ -123,7 +125,7 @@ export function formatRecordDuration(seconds: number): string {
   if (seconds < 60) return `${seconds} s`;
   if (seconds < 3600) return `${Math.round(seconds / 60)} min`;
   const hours = seconds / 3600;
-  return `${Number.isInteger(hours) ? hours : hours.toFixed(1)} h`;
+  return `${formatNumber(hours, Number.isInteger(hours) ? 0 : 1)} h`;
 }
 
 export function formatRecordPosition(

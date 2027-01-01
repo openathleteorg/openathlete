@@ -9,7 +9,7 @@ import { SkeletonChart } from '@/components/ui/skeleton';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime';
 import { getDateFnsLocale } from '@/utils/locales';
-import { formatNumber } from '@/utils/number-format';
+import { formatNumber, formatTick } from '@/utils/number-format';
 import { TSB_DETRAINING, TSB_OVERREACHING } from '@/utils/training-form';
 import { format, parseISO } from 'date-fns';
 import { ReactNode, useMemo } from 'react';
@@ -250,7 +250,11 @@ export function TrainingLoadChart({
                     tick={{ fontSize: 11 }}
                     minTickGap={32}
                   />
-                  <YAxis width={40} tick={{ fontSize: 11 }} />
+                  <YAxis
+                    width={40}
+                    tick={{ fontSize: 11 }}
+                    tickFormatter={formatTick}
+                  />
                   {tooltip}
                   {data.races.map((race) => (
                     <ReferenceLine
@@ -446,7 +450,11 @@ export function TrainingLoadChart({
                       tick={{ fontSize: 11 }}
                       minTickGap={32}
                     />
-                    <YAxis width={40} tick={{ fontSize: 11 }} />
+                    <YAxis
+                      width={40}
+                      tick={{ fontSize: 11 }}
+                      tickFormatter={formatTick}
+                    />
                     <Bar
                       dataKey="sessionRpe"
                       fill={COLORS.load}
