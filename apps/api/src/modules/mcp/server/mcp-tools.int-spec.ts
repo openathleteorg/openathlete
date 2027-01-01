@@ -1160,6 +1160,29 @@ describe('MCP tools (PostgreSQL)', () => {
     expect(names).not.toContain('unlink_activity');
   });
 
+  it('tells an agent how to correct a wrong target', async () => {
+    const { call } = await connect(athlete);
+    const plan = (target: object) =>
+      call('plan_sessions', {
+        sessions: [
+          {
+            date: '2026-10-27',
+            name: 'Tempo',
+            sport: 'RUNNING',
+            workoutSteps: [
+              { kind: 'work', durationSeconds: 600, targets: [target] },
+            ],
+          },
+        ],
+      });
+    const error = errorOf(await plan({ type: 'pace', min: 4.35 }));
+    expect(error).toContain('min cannot be 4.35');
+    expect(error).toContain('m:ss per km');
+    expect(errorOf(await plan({ type: 'speed', min: 12 }))).toContain(
+      'Use one of zone, pace, heart_rate',
+    );
+  });
+
   it('plans sessions at local times, with their structured workouts', async () => {
     const { call } = await connect(athlete);
     const result = data<{ items: Record<string, unknown>[] }>(

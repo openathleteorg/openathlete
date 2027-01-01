@@ -167,4 +167,37 @@ describe('MCP tool definitions', () => {
       'list_exercises',
     );
   });
+
+  // Found wherever a step appears: in the workout and in its repeat blocks
+  const targetItems = (schema: unknown): object[] => {
+    if (typeof schema !== 'object' || schema === null) return [];
+    return Object.entries(schema).flatMap(([key, value]) =>
+      key === 'targets'
+        ? [(value as { items: object }).items]
+        : targetItems(value),
+    );
+  };
+
+  it.each(['plan_sessions', 'update_session'])(
+    'show the targets of %s as one object, and as a union to ChatGPT',
+    async (name) => {
+      const targets = async (healthFree: boolean) => {
+        const tools = await listTools(healthFree);
+        const tool = tools.find((candidate) => candidate.name === name);
+        return targetItems(tool?.inputSchema);
+      };
+      const flat = await targets(false);
+      expect(flat).toHaveLength(2);
+      for (const target of flat) {
+        expect(target).toMatchObject({ type: 'object', required: ['type'] });
+      }
+      // Its tool list is reviewed: a change there needs a new review
+      const reviewed = await targets(true);
+      expect(reviewed).toHaveLength(2);
+      for (const target of reviewed) {
+        expect(target).toEqual({ anyOf: expect.any(Array) });
+        expect((target as { anyOf: unknown[] }).anyOf).toHaveLength(8);
+      }
+    },
+  );
 });
