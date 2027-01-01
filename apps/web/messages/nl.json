@@ -1083,7 +1083,7 @@
   "metrics_min": "Minimum",
   "metrics_max": "Maximum",
   "metrics_history": "Geschiedenis",
-  "metrics_show_all_history": "Alle {count} waarden tonen",
+  "metrics_browse_history": "Geschiedenis bekijken ({count})",
   "metrics_show_less_history": "Minder tonen",
   "metrics_add_value": "Waarde toevoegen",
   "metrics_edit_value": "Waarde van {date} bewerken",

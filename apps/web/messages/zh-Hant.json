@@ -1063,7 +1063,7 @@
   "metrics_min": "最低",
   "metrics_max": "最高",
   "metrics_history": "紀錄",
-  "metrics_show_all_history": "顯示全部 {count} 個數值",
+  "metrics_browse_history": "瀏覽歷史記錄（{count} 筆）",
   "metrics_show_less_history": "顯示較少",
   "metrics_add_value": "新增數值",
   "metrics_edit_value": "編輯 {date} 的數值",
