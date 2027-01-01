@@ -1,6 +1,51 @@
+import { athleteKeys } from '@/api/athlete/athlete.keys';
+import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { addDays } from 'date-fns';
 
 import { EVENT_TYPE, Event } from '@openathlete/shared';
+
+import { eventKeys } from './event.keys';
+
+export function ownAthleteId(client: QueryClient) {
+  return client.getQueryData<{ athleteId: number }>([athleteKeys.getMyAthlete])
+    ?.athleteId;
+}
+
+/** A missing athlete id denotes the signed-in athlete or the coach's team. */
+export function eventListsFor(client: QueryClient, event: Event) {
+  const own = ownAthleteId(client);
+  const coached = client.getQueryData<{ athleteId: number }[]>([
+    athleteKeys.getCoachedAthletes,
+  ]);
+  return {
+    queryKey: [eventKeys.getMyEvents],
+    predicate: ({ queryKey }: { queryKey: QueryKey }) => {
+      const [, isCoach, athleteId, start, end] = queryKey;
+      if (event.athleteId == null) return false;
+      if (start instanceof Date && event.endDate < start) return false;
+      if (end instanceof Date && event.startDate > end) return false;
+      if (athleteId != null) return athleteId === event.athleteId;
+      return isCoach
+        ? coached?.some((a) => a.athleteId === event.athleteId) === true
+        : own === event.athleteId;
+    },
+  };
+}
+
+export function insertEventInLists(
+  client: QueryClient,
+  event: Event,
+  tempId?: number,
+) {
+  client.setQueriesData<Event[]>(eventListsFor(client, event), (old) => {
+    if (!old) return old;
+    const filtered = old.filter((item) => item.eventId !== tempId);
+    const index = filtered.findIndex((item) => item.eventId === event.eventId);
+    if (index === -1) return [...filtered, event];
+    filtered[index] = event;
+    return filtered;
+  });
+}
 
 const isPlanned = (event: Event) =>
   event.type === EVENT_TYPE.TRAINING || event.type === EVENT_TYPE.COMPETITION;

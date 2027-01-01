@@ -1,5 +1,6 @@
 import {
   MutationOptions,
+  QueryKey,
   QueryOptions,
   useMutation,
   useQuery,
@@ -10,6 +11,11 @@ import { Event, EventTemplate } from '@openathlete/shared';
 
 import { eventTemplateFolderKeys } from '../event-template-folder/event-template-folder.keys';
 import { eventKeys } from '../event/event.keys';
+import {
+  eventListsFor,
+  insertEventInLists,
+  ownAthleteId,
+} from '../event/events.cache';
 import { invalidateTrainingLoadQueries } from '../training-load/training-load.keys';
 import { EventTemplateAPI } from './event-template.api';
 import { eventTemplateKeys } from './event-template.keys';
@@ -102,7 +108,7 @@ export const useDeleteEventTemplateMutation = (
 };
 
 type UseEventTemplateContext = {
-  previousQueries: Map<unknown[], unknown>;
+  previousQueries: Map<QueryKey, unknown>;
   tempId: number;
 };
 
@@ -126,19 +132,7 @@ export const useUseEventTemplateMutation = (
       // eslint-disable-next-line react-hooks/rules-of-hooks
       EventTemplateAPI.useEventTemplate(rest),
     onMutate: async (variables) => {
-      // Cancel any outgoing refetches to avoid overwriting optimistic update
-      await queryClient.cancelQueries({
-        queryKey: [eventKeys.getMyEvents],
-      });
-
-      // Snapshot all previous query states for rollback
-      const previousQueries = new Map();
-      queryClient
-        .getQueriesData({ queryKey: [eventKeys.getMyEvents] })
-        .forEach(([queryKey, data]) => {
-          previousQueries.set(queryKey, data);
-        });
-
+      const previousQueries = new Map<QueryKey, unknown>();
       // Generate a temporary negative ID
       const tempId = -(Math.abs(Date.now()) % 1000000);
 
@@ -150,19 +144,18 @@ export const useUseEventTemplateMutation = (
           eventId: tempId,
           startDate: new Date(variables.body.startDate),
           endDate: new Date(variables.body.endDate),
-          athleteId: variables.body.athleteId ?? templateEvent.athleteId,
+          athleteId:
+            variables.body.athleteId ?? ownAthleteId(queryClient) ?? null,
           createdAt: new Date(),
           updatedAt: new Date(),
         };
 
-        // Optimistically add the event to all getMyEvents queries
-        queryClient.setQueriesData<Event[]>(
-          { queryKey: [eventKeys.getMyEvents] },
-          (old) => {
-            if (!old) return [optimisticEvent];
-            return [...old, optimisticEvent];
-          },
-        );
+        const lists = eventListsFor(queryClient, optimisticEvent);
+        await queryClient.cancelQueries(lists);
+        queryClient.getQueriesData(lists).forEach(([key, data]) => {
+          previousQueries.set(key, data);
+        });
+        insertEventInLists(queryClient, optimisticEvent);
       }
 
       return { previousQueries, tempId };
@@ -177,30 +170,7 @@ export const useUseEventTemplateMutation = (
       opt?.onError?.(error, variables, context, mutationContext);
     },
     onSuccess: (data, variables, context, _unused) => {
-      // context (3rd param) is what onMutate returns
-      const ctx = context as UseEventTemplateContext | undefined;
-
-      // First, update the cache with the real event
-      queryClient.setQueriesData<Event[]>(
-        { queryKey: [eventKeys.getMyEvents] },
-        (old) => {
-          if (!old) return [data];
-          // Remove the temporary event if it exists, then add the real one
-          const filtered = ctx?.tempId
-            ? old.filter((e) => e.eventId !== ctx.tempId)
-            : old;
-          // Check if real event already exists
-          const existingIndex = filtered.findIndex(
-            (e) => e.eventId === data.eventId,
-          );
-          if (existingIndex !== -1) {
-            const updated = [...filtered];
-            updated[existingIndex] = data;
-            return updated;
-          }
-          return [...filtered, data];
-        },
-      );
+      insertEventInLists(queryClient, data, context?.tempId);
 
       // Also set the individual event query
       queryClient.setQueryData<Event>([eventKeys.getEvent, data.eventId], data);
