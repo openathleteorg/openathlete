@@ -183,7 +183,10 @@ export function MetricHistory({
             >
               <ChevronLeft />
             </Button>
-            <span className="text-sm font-medium capitalize" aria-live="polite">
+            <span
+              className="inline-block text-sm font-medium first-letter:uppercase"
+              aria-live="polite"
+            >
               {current.toLocaleDateString(getDateLocale(getLocale()), {
                 month: 'long',
                 year: 'numeric',
@@ -209,7 +212,8 @@ export function MetricHistory({
             onChange={(event) => {
               const date = event.target.value;
               setDay(date);
-              if (date) setMonth(date.slice(0, 7));
+              // A year being typed goes through 0002, 0020…
+              if (date >= oldest && date <= newest) setMonth(date.slice(0, 7));
             }}
           />
         </div>
