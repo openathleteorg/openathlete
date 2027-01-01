@@ -75,7 +75,7 @@ function warningsOf(row: PlanForAthletesPreviewDto['athletes'][number]) {
             : m.plan_for_athletes_unavailable(),
     );
   }
-  if (row.possibleSports.length > 0) {
+  if (row.possibleSports?.length) {
     warnings.push(
       m.cycle_possible_sports({ sports: sportNames(row.possibleSports) }),
     );

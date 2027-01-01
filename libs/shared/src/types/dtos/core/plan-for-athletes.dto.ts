@@ -61,7 +61,8 @@ export const planForAthletesPreviewAthleteSchema = z.object({
    */
   unavailable: z.array(z.enum(['ILLNESS', 'INJURY', 'TRAVEL', 'UNAVAILABLE'])),
   /** Sports all of those periods leave possible */
-  possibleSports: z.array(z.nativeEnum(SPORT_TYPE)),
+  /** Missing from a server older than the app */
+  possibleSports: z.array(z.nativeEnum(SPORT_TYPE)).optional(),
 });
 export type PlanForAthletesPreviewAthleteDto = z.infer<
   typeof planForAthletesPreviewAthleteSchema
