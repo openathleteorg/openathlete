@@ -1,31 +1,64 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
+import type { ToolContext } from './context';
+
 /**
  * What every agent reads first (the initialize instructions). Without
- * health data, nothing on illness, injury or questionnaires.
+ * health data, nothing on illness, injury or questionnaires. Names only the
+ * tools the connection has: no write tool if it can only read, no athletes
+ * overview for a user who coaches nobody.
  */
-export const serverInstructions = (
-  healthFree: boolean,
-) => `OpenAthlete holds an endurance athlete's training: planned sessions, activities synced from their devices, metrics, training zones and training load. Coaches reach the athletes they coach.
+export const serverInstructions = ({
+  healthFree,
+  mentionsWriteTools,
+  offersCoachTools,
+}: Pick<
+  ToolContext,
+  'healthFree' | 'mentionsWriteTools' | 'offersCoachTools'
+>) => {
+  const reading = `get_calendar for the weeks concerned, get_training_load for load and form, get_training_volume and get_activities for history${healthFree ? '' : ', get_questionnaire_answers for what the athlete told their coach (fatigue, sleep, stress, how the week went)'}.`;
+  const changes = mentionsWriteTools
+    ? [
+        `- Read before you write: ${reading}`,
+        `- Plan whole blocks at once with plan_sessions (up to 60 sessions). Give key sessions a structured workout (workoutSteps) with targets from the athlete's zones, paces or percentages of VMA, FTP or HR max. Strength sets are in reps, seconds or meters, loads in kg; take their exerciseRef from list_exercises.`,
+        ...(healthFree
+          ? []
+          : [
+              `- Plans saved in the user's library (list_plans) go on the calendar whole with apply_plan, by start date or race day; shift_plan and remove_plan then act on the whole plan.`,
+            ]),
+        `- Every change shows in the athlete's calendar at once and reaches their watch: say what you are about to change before large edits, and prefer move_sessions and update_session over deleting and recreating.`,
+        `- ${healthFree ? 'Travel or time off' : 'Illness, injury or travel'}: record it with create_period, then adapt the sessions it returns${healthFree ? '' : '. An injury is also an entry in the injury log: log_injury for the body part and the pain, update_injury to close it with status RESOLVED'}.`,
+        `- Done sessions and recorded activities are the athlete's history${healthFree ? ': they cannot be changed here.' : '. Use update_activity to correct a recording and set_activity_equipment to change gear on several activities. delete_sessions removes the planned sessions, races and notes still to do; a recorded activity that is a duplicate or a broken recording goes through delete_activity, which previews it first and deletes it only with the confirm token it returns, once the user agreed. A session left missed although an activity was its outcome (another sport saved on the watch, another day, a race) is linked with link_activity once the user confirmed which activity it was; unlink_activity undoes a wrong link.'}`,
+      ]
+    : [
+        `- Read before you answer: ${reading}`,
+        "- list_plans shows the plans saved in the user's library.",
+        '- This connection can only read: say what to change for the user to do it in OpenAthlete, or suggest reconnecting with write access.',
+      ];
+
+  const notes = `get_coach_notes holds what you noted about an athlete before${mentionsWriteTools ? ', save_coach_note what to remember' : ''}`;
+  const messages = healthFree
+    ? ''
+    : '; get_messages reads your messages and session comments with an athlete';
+  const sending = mentionsWriteTools
+    ? ' send_message reaches a real person: send only a text the user approved.'
+    : '';
+  const people = offersCoachTools
+    ? `- Coaches: get_athletes_overview shows who needs attention; ${notes}${messages}.${sending}`
+    : `- Notes and messages: ${notes}; get_messages reads the user's messages and session comments with their coach.${sending}`;
+
+  return `OpenAthlete holds an endurance athlete's training: planned sessions, activities synced from their devices, metrics, training zones and training load. Coaches reach the athletes they coach.
 
 How to work:
 - Call get_athlete_context first. It gives today's date in the athlete's time zone, zones (with the ids workout targets use), metrics, form, coming races and periods.
 - Dates and times are local to the athlete: YYYY-MM-DD and HH:mm, never UTC.
-- Read before you write: get_calendar for the weeks concerned, get_training_load for load and form, get_training_volume and get_activities for history${healthFree ? '' : ', get_questionnaire_answers for what the athlete told their coach (fatigue, sleep, stress, how the week went)'}.
-- Plan whole blocks at once with plan_sessions (up to 60 sessions). Give key sessions a structured workout (workoutSteps) with targets from the athlete's zones, paces or percentages of VMA, FTP or HR max. Strength sets are in reps, seconds or meters, loads in kg; take their exerciseRef from list_exercises.${
-  healthFree
-    ? ''
-    : `
-- Plans saved in the user's library (list_plans) go on the calendar whole with apply_plan, by start date or race day; shift_plan and remove_plan then act on the whole plan.`
-}
-- Every change shows in the athlete's calendar at once and reaches their watch: say what you are about to change before large edits, and prefer move_sessions and update_session over deleting and recreating.
-- ${healthFree ? 'Travel or time off' : 'Illness, injury or travel'}: record it with create_period, then adapt the sessions it returns${healthFree ? '' : '. An injury is also an entry in the injury log: log_injury for the body part and the pain, update_injury to close it with status RESOLVED'}.
-- Done sessions and recorded activities are the athlete's history${healthFree ? ': they cannot be changed here.' : '. Use update_activity to correct a recording and set_activity_equipment to change gear on several activities. delete_sessions removes the planned sessions, races and notes still to do; a recorded activity that is a duplicate or a broken recording goes through delete_activity, which previews it first and deletes it only with the confirm token it returns, once the user agreed. A session left missed although an activity was its outcome (another sport saved on the watch, another day, a race) is linked with link_activity once the user confirmed which activity it was; unlink_activity undoes a wrong link.'}
-- Coaches: get_athletes_overview shows who needs attention; get_coach_notes holds what you noted about an athlete before, save_coach_note what to remember${healthFree ? '' : '; get_messages reads your messages and session comments with an athlete'}. send_message reaches a real person: send only a text the user approved.
+${changes.join('\n')}
+${people}
 - Garmin-sourced activities and metric values carry source and attribution fields.
 
 Units: distances in km, planned durations in minutes, workout steps in seconds or meters, paces as m:ss per km, effort (RPE) 1-10, load in TRIMP.`;
+};
 
 /** server.registerPrompt, typed by our schemas (see registerTool) */
 function registerPrompt<Shape extends z.ZodRawShape>(
@@ -50,9 +83,10 @@ const text = (value: string) => ({
 
 export function registerPrompts(
   server: McpServer,
-  canWrite: boolean,
-  healthFree = false,
+  ctx: Pick<ToolContext, 'can' | 'healthFree' | 'offersCoachTools'>,
 ) {
+  const canWrite = ctx.can('write');
+  const { healthFree } = ctx;
   const apply = canWrite
     ? 'Show me the plan week by week and ask before saving it. Once I agree, save it with create_period and plan_sessions, then check the projected form with get_training_load.'
     : 'This connection can only read: present the plan so I can enter it, or ask me to reconnect with write access.';
@@ -124,7 +158,11 @@ Situation: ${situation}${from ? `\nSince: ${from}` : ''}${until ? `\nUntil: ${un
 Method:
 1. get_athlete_context (injuries, races, periods), get_calendar for the next 3 weeks, get_training_load, the latest resting HR and HRV with get_metrics, and my recent questionnaire answers with get_questionnaire_answers.
 2. Illness: symptoms above the neck allow easy sessions; fever, chest symptoms or aches mean rest until 24-48 h without them. Injury: no sessions that load the painful area, cross-train if pain allows, and suggest seeing a professional. Travel: short sessions or rest. Fatigue or a missed week: never squeeze the missed sessions into the next days.
-3. Record the period with create_period (illness, injury or travel), and for an injury also log the entry with log_injury (body part, pain out of 10, status) so it shows in the injury log: the period blocks the sessions, the log keeps the injury itself. Then, for the sessions the period returns and those just after it, decide: rest, shorter and easier, or moved. Close the injury in the log with update_injury (status RESOLVED) once it is over.
+3. ${
+          canWrite
+            ? 'Record the period with create_period (illness, injury or travel), and for an injury also log the entry with log_injury (body part, pain out of 10, status) so it shows in the injury log: the period blocks the sessions, the log keeps the injury itself. Then, for the sessions the period returns and those just after it, decide: rest, shorter and easier, or moved. Close the injury in the log with update_injury (status RESOLVED) once it is over.'
+            : 'For the sessions in that time and those just after it, decide: rest, shorter and easier, or moved.'
+        }
 4. Come back progressively: about two easy days per day off, key sessions only once easy ones feel normal. Re-check the next A race: is the goal still realistic?
 
 ${
@@ -161,6 +199,7 @@ ${
 ${canWrite ? 'Suggest the changes and ask before applying them.' : ''} Answer in my language.`),
   );
 
+  if (!ctx.offersCoachTools) return;
   registerPrompt(
     server,
     'review_athletes',
