@@ -4984,5 +4984,19 @@
   "weather_place_no_result": "Nie znaleziono miejsca o tej nazwie.",
   "weather_place_search_failed": "Wyszukiwanie miejsca nie odpowiada. Spróbuj ponownie za chwilę.",
   "weather_show": "Pokazuj pogodę w kalendarzu",
-  "weather_show_description": "Prognoza na najbliższe siedem dni, odświeżana dwa razy dziennie."
+  "weather_show_description": "Prognoza na najbliższe siedem dni, odświeżana dwa razy dziennie.",
+  "power_estimation_suggestion": "Szacowane na podstawie Twoich {efforts} najlepszych wysiłków kolarskich z ostatnich {days} dni. Sprawdź wartości i potwierdź, aby zaktualizować miary mocy.",
+  "power_estimation_cp": "Moc krytyczna (W)",
+  "power_estimation_wprime": "W’ (kJ)",
+  "power_estimation_pmax": "Moc maksymalna (W)",
+  "power_estimation_confirm": "Zastosuj sugestię",
+  "power_estimation_saved": "Zapisano. Twoje miary mocy zostały zaktualizowane na podstawie ostatnich wysiłków.",
+  "power_estimation_failed": "Nie udało się zapisać tych wartości. Spróbuj ponownie.",
+  "power_estimation_current": "Aktualne wartości w OA: {values}",
+  "power_estimation_sources_title": "Wysiłki źródłowe",
+  "power_estimation_sources_fit": "CP i W’ pochodzą ze wspólnego dopasowania do tych wysiłków (5–30 min):",
+  "power_estimation_sources_pmax": "Pmax pochodzi z tych krótkich wysiłków (≤ 60 s):",
+  "power_estimation_source_item": "{duration} przy {power} W ({date})",
+  "power_estimation_duration_s": "{seconds} s",
+  "power_estimation_duration_min": "{minutes} min"
 }

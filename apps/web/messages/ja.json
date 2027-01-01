@@ -4984,5 +4984,19 @@
   "weather_place_no_result": "その名前の地点は見つかりませんでした。",
   "weather_place_search_failed": "地点の検索が応答しません。しばらくしてからもう一度お試しください。",
   "weather_show": "カレンダーに天気を表示",
-  "weather_show_description": "今後7日間の予報を1日2回更新します。"
+  "weather_show_description": "今後7日間の予報を1日2回更新します。",
+  "power_estimation_suggestion": "直近 {days} 日間のあなたのベストサイクリング努力 {efforts} 件から推定しています。値を確認して確定すると、パワーのメトリクスが更新されます。",
+  "power_estimation_cp": "臨界パワー (W)",
+  "power_estimation_wprime": "W’ (kJ)",
+  "power_estimation_pmax": "最大パワー (W)",
+  "power_estimation_confirm": "提案を適用",
+  "power_estimation_saved": "保存しました。最近の努力からパワーのメトリクスが更新されました。",
+  "power_estimation_failed": "これらの値を保存できませんでした。もう一度お試しください。",
+  "power_estimation_current": "OA の現在値: {values}",
+  "power_estimation_sources_title": "根拠となった努力",
+  "power_estimation_sources_fit": "CP と W’ は、これらの努力（5〜30 分）の共同フィットから推定されています：",
+  "power_estimation_sources_pmax": "Pmax は、これらの短期努力（60 秒以下）から推定されています：",
+  "power_estimation_source_item": "{duration}・{power} W（{date}）",
+  "power_estimation_duration_s": "{seconds} 秒",
+  "power_estimation_duration_min": "{minutes} 分"
 }

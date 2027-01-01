@@ -4992,5 +4992,11 @@
   "weather_place_no_result": "Aucun lieu trouvé pour ce nom.",
   "weather_place_search_failed": "La recherche de lieu ne répond pas. Réessayez dans un instant.",
   "weather_show": "Afficher la météo dans le calendrier",
-  "weather_show_description": "Les prévisions des sept prochains jours, actualisées deux fois par jour."
+  "weather_show_description": "Les prévisions des sept prochains jours, actualisées deux fois par jour.",
+  "power_estimation_sources_title": "Efforts sources",
+  "power_estimation_sources_fit": "CP & W’ proviennent d’un fit conjoint sur ces efforts (5–30 min) :",
+  "power_estimation_sources_pmax": "Pmax provient de ces efforts courts (≤ 60 s) :",
+  "power_estimation_source_item": "{duration} à {power} W ({date})",
+  "power_estimation_duration_s": "{seconds} s",
+  "power_estimation_duration_min": "{minutes} min"
 }

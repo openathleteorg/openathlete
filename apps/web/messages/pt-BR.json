@@ -4984,5 +4984,19 @@
   "weather_place_no_result": "Nenhum lugar encontrado com esse nome.",
   "weather_place_search_failed": "A busca de lugar não está respondendo. Tente de novo em instantes.",
   "weather_show": "Mostrar o clima no calendário",
-  "weather_show_description": "A previsão dos próximos sete dias, atualizada duas vezes por dia."
+  "weather_show_description": "A previsão dos próximos sete dias, atualizada duas vezes por dia.",
+  "power_estimation_suggestion": "Estimado a partir dos seus {efforts} melhores esforços de ciclismo dos últimos {days} dias. Revise os valores e confirme para atualizar suas métricas de potência.",
+  "power_estimation_cp": "Potência crítica (W)",
+  "power_estimation_wprime": "W’ (kJ)",
+  "power_estimation_pmax": "Potência máxima (W)",
+  "power_estimation_confirm": "Aplicar sugestão",
+  "power_estimation_saved": "Salvo. Suas métricas de potência foram atualizadas com os esforços recentes.",
+  "power_estimation_failed": "Não foi possível salvar esses valores. Tente novamente.",
+  "power_estimation_current": "Valores atuais no OA: {values}",
+  "power_estimation_sources_title": "Esforços de origem",
+  "power_estimation_sources_fit": "CP e W’ vêm de um ajuste conjunto sobre esses esforços (5–30 min):",
+  "power_estimation_sources_pmax": "Pmax vem desses esforços curtos (≤ 60 s):",
+  "power_estimation_source_item": "{duration} a {power} W ({date})",
+  "power_estimation_duration_s": "{seconds} s",
+  "power_estimation_duration_min": "{minutes} min"
 }

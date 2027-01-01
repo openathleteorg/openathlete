@@ -4984,5 +4984,19 @@
   "weather_place_no_result": "Geen plek met die naam gevonden.",
   "weather_place_search_failed": "De plaatszoeker antwoordt niet. Probeer het over een moment opnieuw.",
   "weather_show": "Weer in de kalender tonen",
-  "weather_show_description": "De verwachting voor de komende zeven dagen, twee keer per dag bijgewerkt."
+  "weather_show_description": "De verwachting voor de komende zeven dagen, twee keer per dag bijgewerkt.",
+  "power_estimation_suggestion": "Geschat op basis van je {efforts} beste wielerinspanningen van de laatste {days} dagen. Controleer de waarden en bevestig om je vermogensmetrieken bij te werken.",
+  "power_estimation_cp": "Kritiek vermogen (W)",
+  "power_estimation_wprime": "W’ (kJ)",
+  "power_estimation_pmax": "Maximaal vermogen (W)",
+  "power_estimation_confirm": "Suggestie toepassen",
+  "power_estimation_saved": "Opgeslagen. Je vermogensmetrieken zijn bijgewerkt op basis van recente inspanningen.",
+  "power_estimation_failed": "Deze waarden konden niet worden opgeslagen. Probeer het opnieuw.",
+  "power_estimation_current": "Huidige waarden in OA: {values}",
+  "power_estimation_sources_title": "Bron-inspanningen",
+  "power_estimation_sources_fit": "CP en W’ komen uit een gezamenlijke fit op deze inspanningen (5–30 min):",
+  "power_estimation_sources_pmax": "Pmax komt uit deze korte inspanningen (≤ 60 s):",
+  "power_estimation_source_item": "{duration} op {power} W ({date})",
+  "power_estimation_duration_s": "{seconds} s",
+  "power_estimation_duration_min": "{minutes} min"
 }
