@@ -259,9 +259,27 @@ export function calculateTss(
 }
 
 /**
+ * Least share of the recorded time that must carry power for a TSS: below it,
+ * a few minutes of power would stand for a whole ride. A starting point
+ * (#398), not an established threshold.
+ */
+const MIN_POWER_COVERAGE = 0.8;
+
+/** Too much of the activity lacks power to score it: expected, not a failure */
+export class InsufficientPowerCoverageError extends Error {
+  constructor(coverage: number) {
+    super(
+      `POWER_TSS requires power over at least ${MIN_POWER_COVERAGE * 100} % of the recorded time; this activity has ${Math.floor(coverage * 100)} %`,
+    );
+    this.name = 'InsufficientPowerCoverageError';
+  }
+}
+
+/**
  * TSS integrated over a second-by-second power stream. Mirrors
  * calculateTrimpFromStream: the power stream is the source of truth, recorded
- * averages are only a fallback.
+ * averages are only a fallback. Throws InsufficientPowerCoverageError when
+ * power is missing from too much of the recorded time.
  */
 export function calculateTssFromStream(
   stream: Pick<ActivityStream, 'watts' | 'time'>,
@@ -271,14 +289,18 @@ export function calculateTssFromStream(
   if (!watts || !time || watts.length === 0) {
     throw new Error('Power or time data not available');
   }
-  const normalizedPower = calculateNormalizedPower(watts, time);
   // A stop is not training time, whether the device leaves the samples of a
   // pause out or not
-  const duration = time.reduce(
-    (total, at, i) =>
-      i ? total + Math.min(Math.max(0, at - time[i - 1]), MAX_SAMPLE_HOLD) : 0,
-    0,
-  );
+  let duration = 0;
+  let powered = 0;
+  for (let i = 1; i < time.length; i++) {
+    const held = Math.min(Math.max(0, time[i] - time[i - 1]), MAX_SAMPLE_HOLD);
+    duration += held;
+    if (Number.isFinite(watts[i - 1])) powered += held;
+  }
+  if (powered < duration * MIN_POWER_COVERAGE)
+    throw new InsufficientPowerCoverageError(powered / duration);
+  const normalizedPower = calculateNormalizedPower(watts, time);
   const { value, intensityFactor } = calculateTss(
     normalizedPower,
     ftp,

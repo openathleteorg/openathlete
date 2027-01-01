@@ -651,6 +651,37 @@ describe('TrainingLoadService POWER_TSS', () => {
     });
   });
 
+  const halfPowered = () => {
+    const time = Array.from({ length: 3601 }, (_, i) => i);
+    return { time, watts: time.map((t) => (t < 1800 ? null : 200)) };
+  };
+
+  it('does not score a ride with power over half of it, and drops its old entry', async () => {
+    const { prisma, service } = setupPower({ stream: halfPowered() });
+    await expect(
+      service.calculateActivityLoad(athlete, 50, 'POWER_TSS'),
+    ).rejects.toThrow('at least 80 %');
+    expect(prisma.trainingLoadEntry.create).not.toHaveBeenCalled();
+    expect(prisma.trainingLoadEntry.deleteMany).toHaveBeenCalledWith({
+      where: { activityId: 101, calculationId: 7 },
+    });
+  });
+
+  it('counts such a ride as skipped, not failed, when the FTP changes', async () => {
+    const { prisma, service } = setupPower({ stream: halfPowered() });
+    prisma.$queryRaw.mockResolvedValue([
+      {
+        eventId: 50,
+        eventActivityId: 101,
+        startDate: new Date('2026-12-01T08:00:00Z'),
+        sport: 'CYCLING',
+      },
+    ]);
+    await expect(service.recalculateAthletePowerTss(12)).resolves.toMatchObject(
+      { processed: 0, errors: 0, skipped: 1 },
+    );
+  });
+
   it.each(['E_BIKE_RIDE', 'RUNNING', 'VIRTUAL_RUN'])(
     'does not score %s: cycling only',
     async (sport) => {
