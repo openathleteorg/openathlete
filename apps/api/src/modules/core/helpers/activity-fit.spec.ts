@@ -127,6 +127,10 @@ describe('activityToFit', () => {
       weightedAverageWatts: 223,
       kilojoules: 0.84,
       rpe: 0.7,
+      // Garmin's own fields, which another maker's file does not have
+      caloriesConsumed: null,
+      sweatLostMl: null,
+      fluidsIngestedMl: null,
     });
     // And again: a file exported from a re-imported activity is the same
     expect(await reimport({ ...totals, ...once })).toEqual(once);
@@ -150,9 +154,9 @@ describe('activityToFit', () => {
           averageCadence: null,
           maxWatts: 70000,
           rpe: 0,
-          kilojoules: Number.NaN,
+          kilojoules: 840,
         },
-        stream,
+        { ...stream, watts: undefined },
       )!,
     ).sessionMesgs[0];
     for (const field of [

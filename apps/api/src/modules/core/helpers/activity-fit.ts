@@ -86,15 +86,17 @@ const within = (
   finite(value) && value >= min && value <= max ? value : undefined;
 
 /** The session fields `prepareManualFit` reads, from the activity's figures */
-function sessionFigures(activity: {
-  averageSpeed?: number | null;
-  maxSpeed?: number | null;
-  averageCadence?: number | null;
-  maxWatts?: number | null;
-  weightedAverageWatts?: number | null;
-  kilojoules?: number | null;
-  rpe?: number | null;
-}) {
+function sessionFigures(
+  activity: {
+    averageSpeed?: number | null;
+    maxSpeed?: number | null;
+    averageCadence?: number | null;
+    maxWatts?: number | null;
+    weightedAverageWatts?: number | null;
+    rpe?: number | null;
+  },
+  work: number | undefined,
+) {
   // Rounded to what FIT stores first, so the range check is on what is written
   const round = (value: number | null | undefined, scale = 1) =>
     finite(value) ? Math.round(value * scale) / scale : undefined;
@@ -111,7 +113,7 @@ function sessionFigures(activity: {
     avgCadence: within(round(activity.averageCadence), 0, 254),
     maxPower: within(round(activity.maxWatts), 0, 65534),
     normalizedPower: within(round(activity.weightedAverageWatts), 0, 65534),
-    totalWork: within(round(times(activity.kilojoules, 1000)), 0, 4e9),
+    totalWork: within(round(work), 0, 4e9),
     // Borg CR10 times ten, as Garmin writes it; 0 would mean unset
     workoutRpe: within(round(times(activity.rpe, 100)), 1, 100),
   };
@@ -172,8 +174,14 @@ export function activityToFit(
   );
   const paused = (i: number) => stream.timerPaused?.[i] === 1;
   let timer = 0;
+  // From the power, not our kilojoules: most sources store calories there
+  let work: number | undefined;
   for (let i = 1; i < time.length; i++) {
-    if (!paused(i - 1)) timer += Math.max(0, time[i] - time[i - 1]);
+    if (paused(i - 1)) continue;
+    const seconds = Math.max(0, time[i] - time[i - 1]);
+    timer += seconds;
+    const power = within(stream.watts?.[i - 1], 0, 65000);
+    if (power !== undefined) work = (work ?? 0) + power * seconds;
   }
   const timerTime = within(activity.movingTime, 0, elapsed) ?? timer;
   const [sport, subSport] = toFitSport(activity.sport);
@@ -282,7 +290,7 @@ export function activityToFit(
   encoder.onMesg(LAP, { ...totals, messageIndex: 0 });
   encoder.onMesg(SESSION, {
     ...totals,
-    ...sessionFigures(activity),
+    ...sessionFigures(activity, work),
     messageIndex: 0,
     firstLapIndex: 0,
     numLaps: 1,

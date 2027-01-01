@@ -191,7 +191,7 @@ describe('an activity read on its own (PostgreSQL)', () => {
       await prisma.eventActivity.update({
         where: { eventId: RUN_EVENT_ID },
         data: {
-          stream: { time: [0, 1, 2], heartrate: [130, 131, 132] },
+          stream: { time: [0, 1, 2], watts: [300, 310, 320] },
           averageSpeed: 3.125,
           maxSpeed: 5.5,
           averageCadence: 86,
@@ -214,7 +214,7 @@ describe('an activity read on its own (PostgreSQL)', () => {
         avgCadence: 86,
         maxPower: 380,
         normalizedPower: 265,
-        totalWork: 812500,
+        totalWork: 610,
         workoutRpe: 60,
       });
     });
