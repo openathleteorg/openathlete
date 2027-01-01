@@ -44,6 +44,7 @@ test('reads an activity against its plan, step by step and part by part', async 
       type: 'TRAINING',
       name: 'Steady run',
       sport: 'RUNNING',
+      objectives: ['ENDURANCE', 'TECHNIQUE'],
       description: '',
       goalDuration: 10 * 60,
       startDate: '2024-05-02T06:00:00.000Z',
@@ -78,6 +79,9 @@ test('reads an activity against its plan, step by step and part by part', async 
   // The session it was planned as, graded like its calendar card
   const banner = page.locator('[data-plan-banner]');
   await expect(banner).toContainText('Planned as Steady run');
+  const objectives = banner.getByRole('group', { name: 'Session objectives' });
+  await expect(objectives).toContainText('Endurance');
+  await expect(objectives).toContainText('Technique');
   await expect(banner).toHaveAttribute('data-plan-banner', 'complete');
   await expect(banner).toContainText('1 of 1 work steps on target');
 

@@ -142,6 +142,7 @@ export interface PlannedSession {
   type: EVENT_TYPE.TRAINING | EVENT_TYPE.COMPETITION;
   eventId: number;
   name: string;
+  objectives?: TrainingEvent['objectives'];
   goalDuration: number | null;
   goalDistance: number | null;
   workout?: Workout;

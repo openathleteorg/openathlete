@@ -539,6 +539,7 @@ export class EventService {
       where: { relatedActivityId: eventActivityId },
       select: {
         eventId: true,
+        objectives: true,
         goalDuration: true,
         goalDistance: true,
         event: { select: { name: true } },
