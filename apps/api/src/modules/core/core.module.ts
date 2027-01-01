@@ -11,6 +11,7 @@ import { SubscriptionModule } from '../subscription/subscription.module';
 import { EventController } from './controllers';
 import { ActivityDuplicatesController } from './controllers/activity-duplicates.controller';
 import { ActivityFeedbackController } from './controllers/activity-feedback.controller';
+import { AppleHealthImportController } from './controllers/apple-health-import.controller';
 import { AthleteController } from './controllers/athlete.controller';
 import { CoachAiAccessController } from './controllers/coach-ai-access.controller';
 import { CoachNoteController } from './controllers/coach-note.controller';
@@ -143,6 +144,7 @@ import { YearReviewService } from './services/year-review.service';
     CycleController,
     TrainingPlanController,
     ManualFitImportController,
+    AppleHealthImportController,
     WeatherController,
   ],
   providers: [

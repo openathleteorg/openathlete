@@ -131,6 +131,10 @@ test('an app sends activity files with an OAuth token for the import API', async
     headers: apiHeaders(undefined, tokens.access_token),
   });
   expect(calendar.status()).toBe(401);
+  const workout = await request.post(`${IMPORT_URL}/apple-health`, {
+    headers: apiHeaders(undefined, tokens.access_token),
+  });
+  expect(workout.status()).toBe(401);
 });
 
 test('an AI agent token cannot import activities', async ({ request }) => {
