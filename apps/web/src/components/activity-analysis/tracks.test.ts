@@ -16,6 +16,13 @@ describe('sportTrackOrder', () => {
     ]);
     expect(sportTrackOrder(SPORT_TYPE.ROWING)).not.toContain('altitude');
   });
+
+  it('reads breathing next to heart rate on a ride', () => {
+    for (const sport of [SPORT_TYPE.CYCLING, SPORT_TYPE.VIRTUAL_RIDE]) {
+      const order = sportTrackOrder(sport);
+      expect(order[order.indexOf('heartrate') + 1]).toBe('respiration');
+    }
+  });
 });
 
 describe('buildChartRows', () => {
@@ -82,6 +89,16 @@ describe('buildChartRows', () => {
     expect(
       buildChartRows(run, SPORT_TYPE.CYCLING, 'time').rows[0].cadence,
     ).toBe(85);
+  });
+
+  it('shows the breathing rate of a ride that recorded one', () => {
+    const ride = { ...run, respiration: range(11, (i) => 25 + i) };
+    const { rows, tracks } = buildChartRows(ride, SPORT_TYPE.CYCLING, 'time');
+    expect(tracks).toContain('respiration');
+    expect(rows[3].respiration).toBe(28);
+    expect(
+      buildChartRows(run, SPORT_TYPE.CYCLING, 'time').tracks,
+    ).not.toContain('respiration');
   });
 
   it('leaves out tracks with nothing in them', () => {

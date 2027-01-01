@@ -58,6 +58,7 @@ export function sportTrackOrder(sport: SPORT_TYPE): TrackKey[] {
       'power',
       'wbal',
       'heartrate',
+      'respiration',
       'dfaAlpha1',
       'speed',
       'altitude',
