@@ -25,6 +25,7 @@ const groupValue = (group: RouteSportGroup) => `group:${group}`;
 const groupLabel: Record<RouteSportGroup, () => string> = {
   RUNNING: () => m.statistics_group_running(),
   CYCLING: () => m.statistics_group_cycling(),
+  SKIING: () => m.statistics_group_skiing(),
 };
 
 type Props = {
