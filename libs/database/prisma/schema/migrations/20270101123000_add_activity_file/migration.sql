@@ -1,3 +1,7 @@
+-- Fail rather than queue every query behind this one: the foreign key locks
+-- event_activity for a moment
+SET LOCAL lock_timeout = '5s';
+
 -- CreateEnum
 CREATE TYPE "activity_file_format" AS ENUM ('FIT', 'GPX', 'TCX');
 
