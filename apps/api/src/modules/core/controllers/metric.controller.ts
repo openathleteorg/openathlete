@@ -36,6 +36,7 @@ import {
 
 import { JwtUser, UserTypeGuard } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
+import { AppleHealthAuthGuard } from 'src/modules/mcp/auth/apple-health-auth.guard';
 
 import { MetricService } from '../services/metric.service';
 
@@ -141,7 +142,8 @@ export class MetricController {
     return this.metricService.createMetric(user, dto, athleteId);
   }
 
-  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  // The app's session, or the token of one of the user's devices
+  @UseGuards(AppleHealthAuthGuard)
   @ApiBearerAuth()
   @Post('apple-health')
   @ApiOperation({

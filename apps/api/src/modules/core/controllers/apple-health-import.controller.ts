@@ -8,7 +8,6 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import { AuthGuard } from '@nestjs/passport';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBearerAuth,
@@ -24,6 +23,7 @@ import {
 } from '@openathlete/shared';
 
 import { AuthUser, JwtUser } from '../../auth/decorators/user.decorator';
+import { AppleHealthAuthGuard } from '../../mcp/auth/apple-health-auth.guard';
 import { MAX_MANUAL_FIT_BYTES } from '../helpers/manual-fit-import';
 import {
   ManualFitFile,
@@ -36,7 +36,8 @@ import {
  */
 @ApiTags('Activities')
 @ApiBearerAuth()
-@UseGuards(AuthGuard('jwt'))
+// The app's session, or the token of one of the user's devices
+@UseGuards(AppleHealthAuthGuard)
 @Controller('activity-import')
 export class AppleHealthImportController {
   constructor(private readonly service: ManualFitImportService) {}
