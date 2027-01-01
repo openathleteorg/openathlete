@@ -5000,5 +5000,6 @@
   "power_estimation_duration_s": "{seconds} s",
   "power_estimation_duration_min": "{minutes} min",
   "power_estimation_needs_data_title": "Nog niet genoeg recente inspanningen",
-  "power_estimation_needs_data_message": "CP, W' en Pmax worden geschat op basis van je beste inspanningen van 5 tot 30 minuten. Doe een testinspanning (bijv. een beste inspanning van 20 min) om de suggesties te ontgrendelen."
+  "power_estimation_needs_data_message": "CP, W' en Pmax worden geschat op basis van je beste inspanningen van 5 tot 30 minuten. Doe een testinspanning (bijv. een beste inspanning van 20 min) om de suggesties te ontgrendelen.",
+  "metric_pmax_cycling": "Piekvermogen (fietsen)"
 }

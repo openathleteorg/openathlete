@@ -97,6 +97,7 @@ export const metricCalculationMap: Record<METRIC_TYPE, MetricCalculation> = {
   [METRIC_TYPE.CRITICAL_POWER_RUNNING]: { canAutoCalculate: false },
   [METRIC_TYPE.CRITICAL_POWER_CYCLING]: { canAutoCalculate: false },
   [METRIC_TYPE.W_PRIME_CYCLING]: { canAutoCalculate: false },
+  [METRIC_TYPE.PMAX_CYCLING]: { canAutoCalculate: false },
   [METRIC_TYPE.VO2MAX]: { canAutoCalculate: false },
   [METRIC_TYPE.VO2MAX_CYCLING]: { canAutoCalculate: false },
   [METRIC_TYPE.FTP_RUNNING]: { canAutoCalculate: false },

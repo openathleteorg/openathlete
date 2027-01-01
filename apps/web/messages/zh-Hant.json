@@ -5000,5 +5000,6 @@
   "power_estimation_duration_s": "{seconds} 秒",
   "power_estimation_duration_min": "{minutes} 分鐘",
   "power_estimation_needs_data_title": "最近的成績還不夠",
-  "power_estimation_needs_data_message": "CP、W' 和 Pmax 根據你 5 到 30 分鐘的最佳成績估算。完成一次測試成績（例如 20 分鐘最佳）即可解鎖建議。"
+  "power_estimation_needs_data_message": "CP、W' 和 Pmax 根據你 5 到 30 分鐘的最佳成績估算。完成一次測試成績（例如 20 分鐘最佳）即可解鎖建議。",
+  "metric_pmax_cycling": "最大功率（騎行）"
 }

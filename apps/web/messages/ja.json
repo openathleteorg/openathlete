@@ -5000,5 +5000,6 @@
   "power_estimation_duration_s": "{seconds} 秒",
   "power_estimation_duration_min": "{minutes} 分",
   "power_estimation_needs_data_title": "最近の努力がまだ足りません",
-  "power_estimation_needs_data_message": "CP・W'・Pmax は 5〜30 分のベスト努力から推定されます。テスト努力（例：20 分のベスト）を行うと提案が解放されます。"
+  "power_estimation_needs_data_message": "CP・W'・Pmax は 5〜30 分のベスト努力から推定されます。テスト努力（例：20 分のベスト）を行うと提案が解放されます。",
+  "metric_pmax_cycling": "最大パワー（サイクリング）"
 }

@@ -5000,5 +5000,6 @@
   "power_estimation_duration_s": "{seconds} s",
   "power_estimation_duration_min": "{minutes} min",
   "power_estimation_needs_data_title": "Za mało ostatnich wysiłków",
-  "power_estimation_needs_data_message": "CP, W' i Pmax są szacowane na podstawie Twoich najlepszych wysiłków trwających 5–30 minut. Wykonaj testowy wysiłek (np. najlepszy wysiłek na 20 min), aby odblokować sugestie."
+  "power_estimation_needs_data_message": "CP, W' i Pmax są szacowane na podstawie Twoich najlepszych wysiłków trwających 5–30 minut. Wykonaj testowy wysiłek (np. najlepszy wysiłek na 20 min), aby odblokować sugestie.",
+  "metric_pmax_cycling": "Moc Szczytowa (kolarstwo)"
 }

@@ -5000,5 +5000,6 @@
   "power_estimation_duration_s": "{seconds} s",
   "power_estimation_duration_min": "{minutes} min",
   "power_estimation_needs_data_title": "Pas encore assez d'efforts récents",
-  "power_estimation_needs_data_message": "CP, W' et Pmax sont estimés à partir de tes meilleurs efforts de 5 à 30 minutes. Fais un effort test (ex. un best de 20 min) pour débloquer les suggestions."
+  "power_estimation_needs_data_message": "CP, W' et Pmax sont estimés à partir de tes meilleurs efforts de 5 à 30 minutes. Fais un effort test (ex. un best de 20 min) pour débloquer les suggestions.",
+  "metric_pmax_cycling": "Puissance Max (Vélo)"
 }

@@ -5000,5 +5000,6 @@
   "power_estimation_duration_s": "{seconds} 秒",
   "power_estimation_duration_min": "{minutes} 分钟",
   "power_estimation_needs_data_title": "最近的成绩还不够",
-  "power_estimation_needs_data_message": "CP、W' 和 Pmax 根据你 5 到 30 分钟的最佳成绩估算。完成一次测试成绩（例如 20 分钟最佳）即可解锁建议。"
+  "power_estimation_needs_data_message": "CP、W' 和 Pmax 根据你 5 到 30 分钟的最佳成绩估算。完成一次测试成绩（例如 20 分钟最佳）即可解锁建议。",
+  "metric_pmax_cycling": "最大功率（骑行）"
 }
