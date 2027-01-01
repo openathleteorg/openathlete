@@ -1,4 +1,5 @@
 import { m } from '@/paraglide/messages';
+import { getLocale } from '@/paraglide/runtime';
 
 import {
   KG_TO_LB,
@@ -24,6 +25,8 @@ const KM_PER_MILE = 1 / KM_TO_MI;
 export function unitsFor(unitSystem: UnitSystem) {
   const imperial = unitSystem === 'IMPERIAL';
   const distanceUnit = localDistanceUnit(unitSystem);
+  const formatDist = (meters: number) =>
+    formatDistance(meters, distanceUnit, getLocale());
   return {
     unitSystem,
     distanceUnit,
@@ -43,8 +46,8 @@ export function unitsFor(unitSystem: UnitSystem) {
     /** Metres in this system's long distance unit, as a number */
     distanceValue: (meters: number) =>
       meters / (imperial ? METERS_PER_MILE : 1000),
-    /** "5.00": metres in this system's long distance unit */
-    formatDist: (meters: number) => formatDistance(meters, distanceUnit),
+    /** "5.00" or "5,00": metres in this system's long distance unit */
+    formatDist,
     /**
      * Swims in imperial units read in yards when swum in a yard pool, else
      * in metres beside their /100 m pace; other sports as any distance
@@ -56,7 +59,7 @@ export function unitsFor(unitSystem: UnitSystem) {
           ? `${yards.value} ${m.yards()}`
           : `${Math.round(meters)} ${m.meters()}`;
       }
-      return `${formatDistance(meters, distanceUnit)} ${imperial ? m.miles() : m.kilometers()}`;
+      return `${formatDist(meters)} ${imperial ? m.miles() : m.kilometers()}`;
     },
     /** "21.5 °C" or "70.7 °F" */
     formatTemp: (celsius: number) => {

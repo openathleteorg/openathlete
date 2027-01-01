@@ -1,5 +1,6 @@
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
+import { getLocale } from '@/paraglide/runtime';
 
 import { formatDistance } from '@openathlete/shared';
 
@@ -33,7 +34,7 @@ export function DistanceStat({ label, distance }: P) {
               <span className="text-muted-foreground text-sm">{m.yards()}</span>
             </div>
             <div>
-              {formatDistance(distance, 'km')}{' '}
+              {formatDistance(distance, 'km', getLocale())}{' '}
               <span className="text-muted-foreground text-sm">
                 {m.kilometers()}
               </span>
@@ -48,7 +49,7 @@ export function DistanceStat({ label, distance }: P) {
               </span>
             </div>
             <div>
-              {formatDistance(distance, 'mi')}{' '}
+              {formatDistance(distance, 'mi', getLocale())}{' '}
               <span className="text-muted-foreground text-sm">{m.miles()}</span>
             </div>
           </>

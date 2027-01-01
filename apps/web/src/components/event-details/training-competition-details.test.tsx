@@ -223,8 +223,8 @@ describe('linking an activity to a session', () => {
     ]);
     expect(container.textContent).toContain('related_activity_suggestions');
     expect(suggestions().map((button) => button.textContent)).toEqual([
-      'Rodaje tarde · 18:05 · 8.20 kmrelated_activity_link',
-      'Bici · 07:30 · 8.20 kmrelated_activity_link',
+      'Rodaje tarde · 18:05 · 8,20 kmrelated_activity_link',
+      'Bici · 07:30 · 8,20 kmrelated_activity_link',
     ]);
 
     await act(async () => suggestions()[0].click());
@@ -236,7 +236,7 @@ describe('linking an activity to a session', () => {
     await render(session(done), [done, activity(13, 'Otra', at(6, 20))]);
     expect(container.querySelector('[data-link-suggestions]')).toBeNull();
     // The linked activity is shown with its time and distance.
-    expect(container.textContent).toContain('Rodaje · 18:00 · 8.20 km');
+    expect(container.textContent).toContain('Rodaje · 18:00 · 8,20 km');
 
     await render(session(), [activity(12, 'Ayer', at(5, 8))]);
     expect(container.querySelector('[data-link-suggestions]')).toBeNull();
@@ -262,11 +262,11 @@ describe('linking an activity to a session', () => {
     expect(groups).toEqual([
       {
         heading: 'related_activity_same_day',
-        items: ['Rodaje tarde · 18:05 · 8.20 km', 'Bici · 07:30 · 8.20 km'],
+        items: ['Rodaje tarde · 18:05 · 8,20 km', 'Bici · 07:30 · 8,20 km'],
       },
       {
         heading: 'related_activity_nearby',
-        items: [expect.stringMatching(/^Ayer · .+ · 8\.20 km$/)],
+        items: [expect.stringMatching(/^Ayer · .+ · 8,20 km$/)],
       },
     ]);
   });

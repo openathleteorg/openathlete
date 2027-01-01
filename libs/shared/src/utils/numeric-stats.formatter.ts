@@ -91,24 +91,34 @@ export const paceDistanceMeters = (unit: SpeedUnit): number => {
   return 1000;
 };
 
+// "1234.56" or "1234,56": thousands are not grouped
+const formatHundredths = (value: number, locale: string): string =>
+  value.toLocaleString(locale, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+    useGrouping: false,
+  });
+
 /**
  * Formats a distance value to a human readable format.
  *
  * @param distance The distance value to format (in meters)
  * @param unit The unit to format the distance to (m, yd, km, mi)
+ * @param locale Whose decimal separator to use: "5.00" or "5,00"
  * @returns The formatted distance value
  */
 export const formatDistance = (
   distance: number,
   unit: DistanceUnit = 'km',
+  locale = 'en',
 ): string => {
   switch (unit) {
     case 'm':
       return `${distance.toFixed(0)}`;
     case 'km':
-      return `${(distance / 1000).toFixed(2)}`;
+      return formatHundredths(distance / 1000, locale);
     case 'mi':
-      return `${(distance / METERS_PER_MILE).toFixed(2)}`;
+      return formatHundredths(distance / METERS_PER_MILE, locale);
     case 'yd':
       return `${(distance * M_TO_YD).toFixed(0)}`;
     default:
