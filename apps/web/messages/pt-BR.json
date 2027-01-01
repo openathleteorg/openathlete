@@ -193,7 +193,7 @@
   "metric_drift_what": "A queda de produção, ou a alta do coração, do primeiro ao último terço dos treinos de uma hora ou mais.",
   "metric_drift_limits": "Não existe definição padrão: esta é a nossa. Calor e desidratação a aumentam, e nenhum limite tem base sólida.",
   "metric_ground_contact_drift_what": "A mudança no tempo médio de contato com o solo entre o primeiro e o último terço das corridas de pelo menos uma hora.",
-  "metric_ground_contact_drift_limits": "É uma estimativa, não um diagnóstico de fadiga. Os dispositivos diferem; amostras ausentes são ignoradas, mas lacunas curtas podem ser preenchidas. Não há um limite estabelecido.",
+  "metric_ground_contact_drift_limits": "É uma estimativa, não um diagnóstico de fadiga. Os dispositivos diferem; amostras ausentes são ignoradas, mas lacunas curtas podem ser preenchidas. Não há um limite estabelecido. O estudo citado mediu uma corrida de 5 km em uma plataforma de força; um relógio em uma corrida longa é outro contexto.",
   "metric_coherence_what": "Cada recorde diante do ritmo que outro indica, com os expoentes distância-tempo usuais. Um ponto acima da faixa: essa distância tem margem.",
   "metric_coherence_limits": "Os expoentes variam entre corredores, e recordes de treino nem sempre são máximos. Uma verificação, não uma previsão.",
   "statistics_profile_climb": "Subida",

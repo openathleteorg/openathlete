@@ -326,18 +326,28 @@ describe('StatisticsService (PostgreSQL)', () => {
     });
   }
 
-  it('returns ground contact drift in the durability response', async () => {
+  it('returns ground contact drift only to the clients that ask for it', async () => {
     const run = await activity('contact', '2026-03-10T08:00:00Z');
+    await profile(run.eventId, 'DRIFT_PACE', 0, 3600, 5);
     await profile(run.eventId, 'DRIFT_GROUND_CONTACT', 0, 3600, 10);
-    const result = await service.getDurability(athlete, {
-      ...period,
-      sport: SPORT_TYPE.RUNNING,
+    const query = { ...period, sport: SPORT_TYPE.RUNNING };
+    const pace = { kind: 'DRIFT_PACE', hours: 1, percent: 5 };
+    const contact = { kind: 'DRIFT_GROUND_CONTACT', hours: 1, percent: 10 };
+
+    // Apps released before this kind crash on it
+    const before = await service.getDurability(athlete, query);
+    expect(before.outings).toEqual([pace]);
+    expect(before.series.map(({ kind }) => kind)).not.toContain(
+      'DRIFT_GROUND_CONTACT',
+    );
+
+    const asked = await service.getDurability(athlete, {
+      ...query,
+      groundContact: true,
     });
-    expect(statisticsDurabilitySchema.parse(result).outings).toContainEqual({
-      kind: 'DRIFT_GROUND_CONTACT',
-      hours: 1,
-      percent: 10,
-    });
+    const { outings } = statisticsDurabilitySchema.parse(asked);
+    expect(outings).toHaveLength(2);
+    expect(outings).toEqual(expect.arrayContaining([pace, contact]));
   });
 
   it('lists the efficiency of each run, oldest first', async () => {

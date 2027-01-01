@@ -153,12 +153,12 @@ describe('intensity backfill (PostgreSQL)', () => {
     ).toBe(3);
   });
 
-  it('backfills ground contact drift on an already processed run', async () => {
+  it('backfills ground contact drift on a run of an older version', async () => {
     await prisma.eventActivity.update({
       where: { eventActivityId: ACTIVITY_ID },
       data: {
         sport: 'RUNNING',
-        intensityVersion: 7,
+        intensityVersion: 6,
         stream: compressActivityStream({
           time: [0, 300, 1200, 2400, 2700, 3600],
           stanceTime: [200, null, 200, 220, null, 220],

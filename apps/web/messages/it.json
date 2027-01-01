@@ -193,7 +193,7 @@
   "metric_drift_what": "Il calo di produzione, o l'aumento del cuore, dal primo all'ultimo terzo delle uscite di un'ora o più.",
   "metric_drift_limits": "Non esiste una definizione standard: questa è la nostra. Caldo e disidratazione la aumentano, e nessuna soglia ha basi solide.",
   "metric_ground_contact_drift_what": "La variazione del tempo medio di contatto con il suolo dal primo all’ultimo terzo delle corse di almeno un’ora.",
-  "metric_ground_contact_drift_limits": "Una stima, non una diagnosi di fatica. I dispositivi differiscono; i campioni mancanti sono ignorati, ma brevi lacune possono essere colmate. Non esiste una soglia stabilita.",
+  "metric_ground_contact_drift_limits": "Una stima, non una diagnosi di fatica. I dispositivi differiscono; i campioni mancanti sono ignorati, ma brevi lacune possono essere colmate. Non esiste una soglia stabilita. Lo studio citato ha misurato una corsa di 5 km su una pedana di forza; un orologio in una corsa lunga è un contesto diverso.",
   "metric_coherence_what": "Ogni record rispetto al passo implicato da un altro, con i consueti esponenti distanza-tempo. Un punto sopra la fascia: quella distanza ha margine.",
   "metric_coherence_limits": "Gli esponenti variano tra i corridori e i record di allenamento non sono sempre massimali. Un controllo, non una previsione.",
   "statistics_profile_climb": "Salita",

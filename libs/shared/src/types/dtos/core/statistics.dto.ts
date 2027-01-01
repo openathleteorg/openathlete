@@ -101,6 +101,23 @@ export type GetStatisticsTrendsQueryDto = z.infer<
   typeof getStatisticsTrendsQuerySchema
 >;
 
+export const getStatisticsDurabilityQuerySchema = statisticsPeriodSchema
+  .required({ sport: true })
+  .extend({
+    /**
+     * 1 from the apps that know DRIFT_GROUND_CONTACT: those released before
+     * it crash on a kind they have no label for
+     */
+    groundContact: z
+      .string()
+      .transform((value) => value === '1')
+      .optional(),
+  })
+  .refine(orderedPeriod, orderedPeriodError);
+export type GetStatisticsDurabilityQueryDto = z.infer<
+  typeof getStatisticsDurabilityQuerySchema
+>;
+
 export const getStatisticsFiltersQuerySchema = z.object({
   athleteId: z.coerce.number().int().positive(),
 });

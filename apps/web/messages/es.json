@@ -193,7 +193,7 @@
   "metric_drift_what": "La caída de producción, o la subida del pulso, del primer al último tercio de las salidas de una hora o más.",
   "metric_drift_limits": "No existe una definición estándar: esta es la nuestra. El calor y la deshidratación la aumentan, y ningún umbral tiene base sólida.",
   "metric_ground_contact_drift_what": "El cambio del tiempo medio de contacto con el suelo entre el primer y el último tercio de las carreras de al menos una hora.",
-  "metric_ground_contact_drift_limits": "Es una estimación, no un diagnóstico de fatiga. Los dispositivos difieren; se omiten las muestras ausentes, aunque pueden rellenarse huecos breves. No hay un umbral establecido.",
+  "metric_ground_contact_drift_limits": "Es una estimación, no un diagnóstico de fatiga. Los dispositivos difieren; se omiten las muestras ausentes, aunque pueden rellenarse huecos breves. No hay un umbral establecido. El estudio citado midió una carrera de 5 km sobre una plataforma de fuerza; un reloj en una tirada larga es otro contexto.",
   "metric_coherence_what": "Cada récord frente al ritmo que implica otro, con los exponentes distancia-tiempo habituales. Un punto sobre la banda: esa distancia tiene margen.",
   "metric_coherence_limits": "Los exponentes varían según el corredor, y los récords de entrenamiento no siempre son máximos. Una comprobación, no una predicción.",
   "statistics_profile_climb": "Subida",

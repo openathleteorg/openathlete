@@ -193,7 +193,7 @@
   "metric_drift_what": "Hoeveel de output daalde, of de hartslag steeg, van het eerste tot het laatste derde van trainingen van een uur of langer.",
   "metric_drift_limits": "Er bestaat geen standaarddefinitie: dit is de onze. Hitte en uitdroging verhogen het, en geen enkele drempel heeft een stevige basis.",
   "metric_ground_contact_drift_what": "De verandering in de gemiddelde grondcontacttijd tussen het eerste en laatste derde van lopen van minstens een uur.",
-  "metric_ground_contact_drift_limits": "Een schatting, geen diagnose van vermoeidheid. Apparaten verschillen; ontbrekende metingen worden overgeslagen, maar korte hiaten kunnen zijn opgevuld. Er is geen vastgestelde drempel.",
+  "metric_ground_contact_drift_limits": "Een schatting, geen diagnose van vermoeidheid. Apparaten verschillen; ontbrekende metingen worden overgeslagen, maar korte hiaten kunnen zijn opgevuld. Er is geen vastgestelde drempel. De aangehaalde studie mat een loop van 5 km op een krachtplatform; een horloge tijdens een lange duurloop is een andere situatie.",
   "metric_coherence_what": "Elk record tegenover het tempo dat een ander record impliceert, met de gebruikelijke afstand-tijd-exponenten. Een punt boven de band: op die afstand zit nog ruimte voor verbetering.",
   "metric_coherence_limits": "Exponenten verschillen per loper, en beste prestaties uit trainingen zijn niet altijd maximaal. Een controle, geen voorspelling.",
   "statistics_profile_climb": "Klimmen",

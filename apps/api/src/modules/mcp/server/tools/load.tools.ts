@@ -512,7 +512,7 @@ export const registerLoadTools: ToolRegistrar = (server, ctx, deps) => {
     {
       title: 'What the athlete can do',
       description:
-        'Over a period and for one sport, the same figures as the statistics page: median vertical speed by percent of slope, median heart rate by speed or power, how output and heart rate drift by length of outing, and the performance the records point to: critical speed or power, likely race times for the longer distances, and whether the running records agree. Bins need three activities. Use them to set climbing paces, to judge long efforts and to answer what race time is realistic, always as the range given; they describe the athlete and rank nobody.',
+        'Over a period and for one sport, the same figures as the statistics page: median vertical speed by percent of slope, median heart rate by speed or power, how output and heart rate drift by length of outing, and the performance the records point to: critical speed or power, likely race times for the longer distances, and whether the running records agree. Bins need three activities. In drift, DRIFT_GROUND_CONTACT (runs only) is the change in ground contact time: positive means a longer contact late in the run, which is not an improvement, nor proof of fatigue on its own. Use them to set climbing paces, to judge long efforts and to answer what race time is realistic, always as the range given; they describe the athlete and rank nobody.',
       inputSchema: {
         athleteId: athleteIdInput,
         sport: z.nativeEnum(SportType),
@@ -544,7 +544,10 @@ export const registerLoadTools: ToolRegistrar = (server, ctx, deps) => {
           await Promise.all([
             deps.statistics.getTerrain(ctx.user, query),
             deps.statistics.getCardiacCost(ctx.user, query),
-            deps.statistics.getDurability(ctx.user, query),
+            deps.statistics.getDurability(ctx.user, {
+              ...query,
+              groundContact: true,
+            }),
             bests({
               from: startOfZonedDay(first, scope.timeZone),
               // Excluded, unlike the last day asked
