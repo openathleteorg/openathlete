@@ -49,6 +49,8 @@ export function useTrackFormat(sport: SPORT_TYPE) {
           return m.respiration();
         case 'stanceTime':
           return m.ground_contact_time();
+        case 'leftRightBalance':
+          return m.left_right_balance();
         case 'dfaAlpha1':
           return m.dfa_alpha1();
       }
@@ -81,6 +83,11 @@ export function useTrackFormat(sport: SPORT_TYPE) {
           return `${value.toFixed(0)} /min`;
         case 'stanceTime':
           return `${Math.round(value)} ms`;
+        case 'leftRightBalance': {
+          // Stored as the right share, written left first like the label
+          const right = Math.round(value);
+          return `${100 - right} / ${right} %`;
+        }
         case 'dfaAlpha1':
           return value.toFixed(2);
       }

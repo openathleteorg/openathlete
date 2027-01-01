@@ -46,6 +46,7 @@ const TRACK_COLORS: Record<TrackKey, string> = {
   stepLength: '#a855f7',
   respiration: '#0ea5e9',
   stanceTime: '#84cc16',
+  leftRightBalance: '#d946ef',
   dfaAlpha1: '#06b6d4',
 };
 

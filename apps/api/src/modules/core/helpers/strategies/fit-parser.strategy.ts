@@ -35,6 +35,21 @@ const TIMER_EVENT = 0;
 const TIMER_START = 0;
 const TIMER_STOP_TYPES = new Set([1, 4, 8, 9]);
 
+// FIT left_right_balance: the top bit says the share is the right leg's, the
+// seven below hold it in %.
+const BALANCE_RIGHT = 0x80;
+const BALANCE_SHARE = 0x7f;
+
+/**
+ * The right leg's share of the power in %. Null without the right flag: the
+ * profile then leaves the side unknown, and a guess could swap the legs.
+ */
+function rightShare(value: unknown): number | null {
+  if (typeof value !== 'number' || !(value & BALANCE_RIGHT)) return null;
+  const share = value & BALANCE_SHARE;
+  return share <= 100 ? share : null;
+}
+
 function fitTimerPauses(
   time: number[],
   events: Record<string, unknown>[],
@@ -296,6 +311,7 @@ export class FitParserStrategy implements ActivityParser {
     const verticalRatio: (number | null)[] = [];
     const respiration: (number | null)[] = [];
     const stanceTime: (number | null)[] = [];
+    const leftRightBalance: (number | null)[] = [];
     // Absolute timestamps (ms) of the records kept in the stream, for the
     // native DFA alpha-1 channel (aligned 1:1 with `time` below).
     const includedTimestamps: Array<number | null> = [];
@@ -415,6 +431,8 @@ export class FitParserStrategy implements ActivityParser {
           : null,
       );
 
+      leftRightBalance.push(rightShare(record.leftRightBalance));
+
       const num = (v: unknown) =>
         typeof v === 'number' && Number.isFinite(v) ? v : null;
 
@@ -476,6 +494,12 @@ export class FitParserStrategy implements ActivityParser {
     const stanceTimeSeries = bridgeShortGaps(stanceTime, time);
     if (stanceTimeSeries) {
       result.stanceTime = stanceTimeSeries;
+    }
+
+    // Never bridged: most gaps are coasting, where there is no balance to
+    // estimate
+    if (leftRightBalance.some((value) => value !== null)) {
+      result.leftRightBalance = leftRightBalance;
     }
 
     if (hasDistance) {

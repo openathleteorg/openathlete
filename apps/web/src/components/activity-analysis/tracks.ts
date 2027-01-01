@@ -22,6 +22,7 @@ export type TrackKey =
   | 'stepLength'
   | 'respiration'
   | 'stanceTime'
+  | 'leftRightBalance'
   | 'dfaAlpha1';
 
 export type ChartRow = { index: number; x: number; time: number } & Partial<
@@ -62,6 +63,7 @@ export function sportTrackOrder(sport: SPORT_TYPE): TrackKey[] {
       'speed',
       'altitude',
       'cadence',
+      'leftRightBalance',
       'temperature',
     ];
   if (sport === SPORT_TYPE.ROWING || sport === SPORT_TYPE.VIRTUAL_ROW)
@@ -196,6 +198,7 @@ export function buildChartRows(
     stepLength: stream.stepLength,
     respiration: stream.respiration,
     stanceTime: stream.stanceTime,
+    leftRightBalance: stream.leftRightBalance,
     dfaAlpha1: stream.dfaAlpha1,
   };
 
