@@ -1,4 +1,4 @@
-import { CalendarWeekLoadSummary } from '@openathlete/shared';
+import { CalendarWeekLoadSummary, painOutOf10 } from '@openathlete/shared';
 
 import { addDaysToDateKey, zonedClock } from 'src/common/utils/time-zone';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
@@ -110,7 +110,7 @@ export async function periodContext(
       ? `INJURIES DECLARED:\n${injuries
           .map(
             (injury) =>
-              `- ${cut(injury.location, 60)}: ${injury.status.toLowerCase()}, pain ${Math.round(injury.painScore)}/10, "${cut(injury.context, 160)}"`,
+              `- ${cut(injury.location, 60)}: ${injury.status.toLowerCase()}, pain ${painOutOf10(injury.painScore)}/10, "${cut(injury.context, 160)}"`,
           )
           .join('\n')}`
       : '',

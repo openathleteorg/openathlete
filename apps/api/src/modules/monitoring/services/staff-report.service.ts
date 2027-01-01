@@ -11,6 +11,7 @@ import {
   computeBaseline,
   isoWeekOf,
   isoWeekStart,
+  painOutOf10,
 } from '@openathlete/shared';
 
 import { REAL_ATHLETE_LINK } from 'src/common/utils/demo-athlete';
@@ -380,7 +381,7 @@ export class StaffReportService {
       push(pain.athleteId, {
         kind: 'pain',
         location: pain.location,
-        painScore: pain.painScore,
+        painScore: painOutOf10(pain.painScore),
       });
     }
     for (const athleteId of athleteIds) {

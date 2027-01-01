@@ -112,7 +112,7 @@ describe('staff weekly report (PostgreSQL)', () => {
       data: {
         athleteId: lea.athleteId,
         location: 'knee',
-        painScore: 6,
+        painScore: 0.6,
         context: 'running',
         status: 'WORSENING',
         updatedAt: new Date('2026-11-18T09:00:00Z'),

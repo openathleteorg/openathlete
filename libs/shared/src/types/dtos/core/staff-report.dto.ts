@@ -27,6 +27,7 @@ export const staffReportMoveSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('pain'),
     location: z.string(),
+    /** Out of 10 */
     painScore: z.number(),
   }),
   z.object({
