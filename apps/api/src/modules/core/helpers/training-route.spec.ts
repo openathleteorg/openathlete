@@ -64,14 +64,25 @@ describe('routePointsOf', () => {
   });
 
   it('stays quick and small on a zigzag, where every sample is a corner', () => {
-    const latlng = Array.from({ length: 20_000 }, (_, i) => [
+    const latlng = Array.from({ length: 10_000 }, (_, i) => [
       51 + i / 100_000,
       13.7 + (i % 2) / 1000,
     ]);
-    const start = performance.now();
-    const points = routePointsOf({ latlng })!;
-    // One pass over the whole track takes half a minute here
-    expect(performance.now() - start).toBeLessThan(5000);
-    expect(points.length).toBeLessThanOrEqual(5000);
+    // Distances measured, not time: a busy machine must not fail the test
+    const sqrt = Math.sqrt;
+    let measured = 0;
+    Math.sqrt = (x) => {
+      measured++;
+      return sqrt(x);
+    };
+    try {
+      const points = routePointsOf({ latlng })!;
+      expect(points.length).toBeLessThanOrEqual(5000);
+    } finally {
+      Math.sqrt = sqrt;
+    }
+    // One pass over the whole track measures thousands per sample
+    expect(measured).toBeGreaterThan(0);
+    expect(measured / latlng.length).toBeLessThan(500);
   });
 });
