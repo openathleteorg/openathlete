@@ -449,6 +449,8 @@
   "cycle_only_sports_help": "保存后，你可以选择如何处理其他运动项目已计划的课程。",
   "cycle_only_sports_required": "请至少选择一项运动。",
   "cycle_possible_sports": "仍可进行：{sports}",
+  "period_sport_not_possible": "“{name}”期间无法进行：{sport}",
+  "period_sessions_not_possible": "所在时间段无法进行该运动的课程：{count} 节",
   "unavailable_review_title": "此时间段已计划的课程",
   "unavailable_review_description": "从 {start} 到 {end} 已计划的课程：{count} 节。应如何处理？",
   "unavailable_review_move": "将其移到该时间段之后",

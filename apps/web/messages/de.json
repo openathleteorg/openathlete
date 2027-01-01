@@ -450,6 +450,8 @@
   "cycle_only_sports_help": "Nach dem Speichern entscheidest du, was mit den geplanten Einheiten in anderen Sportarten passiert.",
   "cycle_only_sports_required": "Wähle mindestens eine Sportart.",
   "cycle_possible_sports": "Weiterhin möglich: {sports}",
+  "period_sport_not_possible": "Während „{name}“ nicht möglich: {sport}",
+  "period_sessions_not_possible": "Einheiten in einem Zeitraum, in dem ihre Sportart nicht möglich ist: {count}",
   "unavailable_review_title": "In diesem Zeitraum geplante Einheiten",
   "unavailable_review_description": "Vom {start} bis {end} geplante Einheiten: {count}. Was soll mit ihnen passieren?",
   "unavailable_review_move": "Hinter den Zeitraum verschieben",

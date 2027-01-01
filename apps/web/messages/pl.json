@@ -450,6 +450,8 @@
   "cycle_only_sports_help": "Po zapisaniu wybierzesz, co stanie się z treningami zaplanowanymi w innych sportach.",
   "cycle_only_sports_required": "Wybierz co najmniej jeden sport.",
   "cycle_possible_sports": "Nadal możliwe: {sports}",
+  "period_sport_not_possible": "Niemożliwe w okresie „{name}”: {sport}",
+  "period_sessions_not_possible": "Treningi w okresie, w którym ich dyscyplina nie jest możliwa: {count}",
   "unavailable_review_title": "Treningi zaplanowane w tym okresie",
   "unavailable_review_description": "Treningi zaplanowane od {start} do {end}: {count}. Co ma się z nimi stać?",
   "unavailable_review_move": "Przenieś je po okresie",

@@ -450,6 +450,8 @@
   "cycle_only_sports_help": "Após salvar, você escolhe o que acontece com as sessões planejadas em outros esportes.",
   "cycle_only_sports_required": "Escolha pelo menos um esporte.",
   "cycle_possible_sports": "Ainda possível: {sports}",
+  "period_sport_not_possible": "Não é possível durante “{name}”: {sport}",
+  "period_sessions_not_possible": "Sessões em um período em que o esporte delas não é possível: {count}",
   "unavailable_review_title": "Sessões planejadas durante este período",
   "unavailable_review_description": "Sessões planejadas de {start} a {end}: {count}. O que deve acontecer com elas?",
   "unavailable_review_move": "Movê-las para depois do período",

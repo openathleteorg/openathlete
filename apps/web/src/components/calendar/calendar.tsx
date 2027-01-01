@@ -106,6 +106,7 @@ import { UnavailableSessionsDialog } from './unavailable-sessions-dialog';
 import { isPlannedEvent } from './utils/compliance';
 import { isUnavailableKind } from './utils/cycle-kind';
 import { parseLinkDropId } from './utils/link-drop';
+import { noticePeriods } from './utils/period-notice';
 import { periodOn } from './utils/period-on';
 import { createRefreshBatcher } from './utils/refresh-batcher';
 import {
@@ -494,12 +495,14 @@ export function Calendar({
       posthog?.capture(AnalyticsEvent.event_duplicated, {
         event_type: duplicated.type,
       });
+      noticePeriods([duplicated], cycles);
     },
   });
   const updateCycleMutation = useUpdateCycleMutation();
   const useTemplateMutation = useUseEventTemplateMutation({
-    onSuccess: () => {
+    onSuccess: (created) => {
       toast.success(m.event_created_successfully());
+      noticePeriods([created], cycles);
     },
     onError: (error) => {
       if (!toastMissingTargets(error)) toast.error(m.failed_to_create_event());
@@ -735,6 +738,7 @@ export function Calendar({
         updateEventMutation.mutate(
           { eventId: event.eventId, body: { startDate, endDate } },
           {
+            onSuccess: (moved) => noticePeriods([moved], cycles),
             onError: (error) => {
               if (!toastMissingTargets(error)) {
                 toast.error(m.failed_to_update_event());
@@ -758,6 +762,7 @@ export function Calendar({
     [
       athleteId,
       events,
+      cycles,
       linkActivity,
       useTemplateMutation,
       updateEventMutation,

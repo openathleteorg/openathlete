@@ -449,6 +449,8 @@
   "cycle_only_sports_help": "保存後、ほかの競技で予定されているセッションをどうするか選べます。",
   "cycle_only_sports_required": "競技を1つ以上選んでください。",
   "cycle_possible_sports": "引き続き可能: {sports}",
+  "period_sport_not_possible": "「{name}」の期間中はできません: {sport}",
+  "period_sessions_not_possible": "その種目ができない期間にあるセッション: {count}",
   "unavailable_review_title": "この期間に予定されているセッション",
   "unavailable_review_description": "{start}から{end}までに予定されているセッション: {count}。どうしますか？",
   "unavailable_review_move": "期間の後ろへ移動",

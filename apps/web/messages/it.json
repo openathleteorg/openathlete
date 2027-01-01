@@ -450,6 +450,8 @@
   "cycle_only_sports_help": "Dopo il salvataggio, scegli cosa fare delle sedute previste in altri sport.",
   "cycle_only_sports_required": "Scegli almeno uno sport.",
   "cycle_possible_sports": "Ancora possibile: {sports}",
+  "period_sport_not_possible": "Non possibile durante «{name}»: {sport}",
+  "period_sessions_not_possible": "Sedute in un periodo in cui il loro sport non è possibile: {count}",
   "unavailable_review_title": "Sedute previste in questo periodo",
   "unavailable_review_description": "Sedute previste dal {start} al {end}: {count}. Cosa vuoi farne?",
   "unavailable_review_move": "Spostarle dopo il periodo",

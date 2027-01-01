@@ -309,6 +309,38 @@ describe('training plan library (PostgreSQL)', () => {
     expect(plan.endDate).toEqual(new Date(`${Y}-03-16T22:59:59.999Z`));
   });
 
+  it('reports the periods that do not leave every sport possible', async () => {
+    const template = await newTemplate();
+    // Over the Tuesday run, ending before Sunday's trail run
+    const trip = await prisma.cycle.create({
+      data: {
+        athleteId: DELETED_ATHLETE_ID,
+        name: 'Trip',
+        kind: 'TRAVEL',
+        startDate: new Date(`${Y}-03-03T23:00:00Z`),
+        endDate: new Date(`${Y}-03-07T22:59:59.999Z`),
+      },
+    });
+    const periodsWith = async (allowedSports: ('RUNNING' | 'SWIMMING')[]) => {
+      await prisma.cycle.update({
+        where: { cycleId: trip.cycleId },
+        data: { allowedSports },
+      });
+      const [preview] = await library.previewApply(
+        athlete,
+        template.trainingPlanTemplateId,
+        applyTrainingPlanSchema.parse({
+          targets: [{ athleteId: DELETED_ATHLETE_ID, date: `${Y}-03-04` }],
+        }),
+      );
+      return preview.periods.map(({ name }) => name);
+    };
+
+    expect(await periodsWith([])).toEqual(['Trip']);
+    expect(await periodsWith(['SWIMMING'])).toEqual(['Trip']);
+    expect(await periodsWith(['RUNNING'])).toEqual([]);
+  });
+
   it('replaces the trainings still to do, never the done ones', async () => {
     const template = await newTemplate();
     const planned = await prisma.event.create({

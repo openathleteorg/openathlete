@@ -160,3 +160,67 @@ test('a trip that leaves running possible asks about the other sports only', asy
   ).toHaveAttribute('aria-label', 'Still possible: Running');
   expect(problems).toEqual([]);
 });
+
+test('planning a sport the period leaves out says so', async ({
+  page,
+  request,
+}) => {
+  const athlete = await createAthlete(request);
+  const monday = nextMonday();
+  const wednesday = new Date(monday.getTime() + 2 * DAY);
+  // From noon: still Wednesday in the browser's time zone
+  const start = new Date(wednesday);
+  start.setHours(12, 0, 0, 0);
+  const end = new Date(wednesday);
+  end.setHours(23, 59, 59, 999);
+  const created = await request.post(`${API_URL}/cycle`, {
+    headers: apiHeaders(undefined, athlete.accessToken),
+    data: {
+      name: 'Hotel week',
+      description: '',
+      kind: 'TRAVEL',
+      allowedSports: ['RUNNING'],
+      startDate: start.toISOString(),
+      endDate: end.toISOString(),
+    },
+  });
+  expect(created.ok()).toBeTruthy();
+  await plan(request, athlete, 'Long ride', monday, 'CYCLING');
+
+  await signIn(page, athlete);
+  const problems = trackPageProblems(page);
+  await page.goto('/dashboard/calendar?view=week');
+  await page.getByRole('button', { name: 'Next week' }).click();
+  const ride = page.locator('.calendar-event', { hasText: 'Long ride' });
+  await expect(ride).toBeVisible();
+  await page.waitForLoadState('networkidle');
+
+  // In the form, as the sport changes; saving stays possible
+  const day = page.locator(`[data-calendar-day="${dayKey(wednesday)}"]`);
+  await day.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Plan a session' }).click();
+  const form = page.getByRole('dialog');
+  const notice = form.locator('[data-period-notice]');
+  await form.locator('[data-sport-chip="CYCLING"]').click();
+  await expect(notice).toContainText('Hotel week');
+  await expect(notice).toContainText('Still possible: Running');
+  await form.locator('[data-sport-chip="RUNNING"]').click();
+  await expect(notice).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(form).toHaveCount(0);
+
+  // After a drag, which has no form
+  const from = (await ride.boundingBox())!;
+  const to = (await day.boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {
+    steps: 12,
+  });
+  await page.mouse.up();
+  await expect(
+    page.getByText('Not possible during “Hotel week”: Cycling'),
+  ).toBeVisible();
+  await expect(day.getByText('Long ride')).toBeVisible();
+  expect(problems).toEqual([]);
+});

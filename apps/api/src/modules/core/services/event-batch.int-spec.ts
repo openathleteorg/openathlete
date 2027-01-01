@@ -248,6 +248,33 @@ describe('planning for several athletes (PostgreSQL)', () => {
     ]);
   });
 
+  it('warns only when a period does not leave the sport possible', async () => {
+    const { user, ben, template } = await setUp();
+    const previewWith = async (
+      allowedSports: ('RUNNING' | 'STRENGTH' | 'SWIMMING')[],
+    ) => {
+      await prisma.cycle.updateMany({
+        where: { athleteId: ben.athleteId },
+        data: { allowedSports },
+      });
+      const { athletes } = await batches.preview(
+        user,
+        dto(template.eventTemplateId, [ben.athleteId]),
+      );
+      return athletes[0];
+    };
+
+    // The template is a run
+    expect(await previewWith(['RUNNING', 'STRENGTH'])).toMatchObject({
+      unavailable: [],
+      possibleSports: [],
+    });
+    expect(await previewWith(['SWIMMING'])).toMatchObject({
+      unavailable: ['ILLNESS'],
+      possibleSports: ['SWIMMING'],
+    });
+  });
+
   it('plans at the same local time for each athlete, with their own zones', async () => {
     const { user, ana, ben, template } = await setUp();
     await equip(ben.athleteId);
