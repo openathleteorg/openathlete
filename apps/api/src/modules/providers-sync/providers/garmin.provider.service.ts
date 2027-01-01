@@ -31,6 +31,7 @@ import { ActivityFileParserService } from '../../core/helpers/activity-file-pars
 import { compressActivityStream } from '../../core/helpers/activity-stream';
 import { buildFitActivityDetails } from '../../core/helpers/fit-activity-details';
 import {
+  extractGarminFitNutrition,
   extractGarminFitRpe,
   mapGarminActivityType,
 } from '../../core/helpers/garmin';
@@ -1403,6 +1404,10 @@ export class GarminProviderService
     );
     const details = buildFitActivityDetails(parsed);
     const fitRpe = extractGarminFitRpe(parsed.fit?.sessions);
+    const fitNutrition = extractGarminFitNutrition(
+      parsed.fit?.sessions,
+      parsed.fit?.manufacturer,
+    );
     const { eventActivityId } = activity;
 
     await this.prisma.$transaction(async (tx) => {
@@ -1415,6 +1420,9 @@ export class GarminProviderService
           ...(activity.rpe == null && fitRpe !== undefined
             ? { rpe: fitRpe }
             : {}),
+          // Nutrition/hydration come from the Garmin FIT decode; the helper
+          // returns only the fields present, so absent ones stay null.
+          ...(fitNutrition ?? {}),
         },
       });
       if (details.segments.length > 0) {

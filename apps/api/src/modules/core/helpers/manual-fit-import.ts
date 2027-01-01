@@ -10,7 +10,7 @@ import { ActivityParseResult } from './activity-parser.interface';
 import { calculateSegmentMetrics } from './activity-segment';
 import { buildFitActivityDetails } from './fit-activity-details';
 import { fitRecordingFields } from './fit-recording-fields';
-import { extractGarminFitRpe } from './garmin';
+import { extractGarminFitNutrition, extractGarminFitRpe } from './garmin';
 
 export const MAX_MANUAL_FIT_BYTES = MAX_ACTIVITY_FILE_BYTES;
 
@@ -262,6 +262,10 @@ export function prepareManualFit(parsed: ActivityParseResult) {
       metrics.distance === undefined) ||
     (positiveOrZero(session.totalAscent) === undefined &&
       metrics.elevation_gain === undefined);
+  const nutrition = extractGarminFitNutrition(
+    metadata.sessions,
+    metadata.manufacturer,
+  );
   return {
     startDate,
     endDate: new Date(startDate.getTime() + elapsed * 1000),
@@ -307,6 +311,9 @@ export function prepareManualFit(parsed: ActivityParseResult) {
           ? Number(session.totalWork) / 1000
           : null,
       rpe: extractGarminFitRpe(metadata.sessions) ?? null,
+      caloriesConsumed: nutrition?.caloriesConsumed ?? null,
+      sweatLostMl: nutrition?.sweatLostMl ?? null,
+      fluidsIngestedMl: nutrition?.fluidsIngestedMl ?? null,
     },
   };
 }
