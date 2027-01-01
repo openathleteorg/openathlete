@@ -95,6 +95,9 @@ async function bootstrap() {
   SwaggerModule.setup('docs', app, document);
 
   const port = configService.get('PORT') ?? '3000';
+  // Node cuts a request still arriving after 5 minutes: too short for a
+  // 512 MB export on a home connection
+  app.getHttpServer().requestTimeout = 30 * 60 * 1000;
   await app.listen(Number.parseInt(port, 10));
 }
 bootstrap();

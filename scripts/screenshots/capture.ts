@@ -279,6 +279,70 @@ const phones = (...paths: ((ids: Ids) => string)[]) => async (page: Page, ids: I
   for (const frame of page.frames()) await frame.addStyleTag({ content: HIDE });
 };
 
+/** A call to the API as the signed-in user, to add what the seed does not hold */
+const call = (page: Page, method: string, path: string, body?: unknown) =>
+  page.evaluate(
+    async ([url, verb, json]) => {
+      const res = await fetch(url, {
+        method: verb,
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${localStorage.getItem('access_token')}` },
+        body: json || undefined,
+      });
+      if (!res.ok) throw new Error(`${verb} ${url}: ${res.status} ${await res.text()}`);
+      const text = await res.text();
+      return text ? JSON.parse(text) : null;
+    },
+    [`${API}${path}`, method, body ? JSON.stringify(body) : ''],
+  );
+
+const daysFromNow = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+
+const WEBSITE_PLANS = ['marathon-3h30', 'half-marathon-1h45', '10k-45min'].map((name) =>
+  JSON.parse(readFileSync(join(__dirname, `../../apps/website/src/lib/training-plans/plans/running/${name}.en.json`), 'utf8')),
+);
+
+/** Three plans of the website in the coach's library */
+const fillLibrary = async (page: Page) => {
+  await hideEarlyAccess(page);
+  const saved = (await call(page, 'GET', '/training-plans')) as unknown[];
+  if (!saved.length) {
+    for (const file of WEBSITE_PLANS) await call(page, 'POST', '/training-plans/import', { file });
+  }
+  await page.reload();
+  await page.addStyleTag({ content: HIDE });
+  await hideEarlyAccess(page);
+  await settle(page);
+};
+
+/** The next planned long run, on the route of an earlier one */
+const openRoute = async (page: Page, ids: Ids) => {
+  await hideEarlyAccess(page);
+  const events = (await call(page, 'GET', `/event?startDate=${daysFromNow(1)}&endDate=${daysFromNow(30)}`)) as (EventRow & { sport?: string })[];
+  const run = events.find((e) => e.type === 'TRAINING' && /long run/i.test(e.name));
+  if (!run) throw new Error('No planned long run');
+  await call(page, 'PUT', `/event/${run.eventId}/route`, { activityEventId: ids.activity.longRun });
+  await page.goto(`${WEB}/dashboard/calendar?event=${run.eventId}`);
+  await page.addStyleTag({ content: HIDE });
+  await hideEarlyAccess(page);
+  await settle(page);
+  await scrollToSelector('[data-training-route]', 24)(page);
+  await settle(page);
+};
+
+/** Her last hard ride, with the critical power and W' its W'bal needs */
+const openRide = async (page: Page) => {
+  for (const [type, value] of [['CRITICAL_POWER_CYCLING', 215], ['W_PRIME_CYCLING', 16]] as const) {
+    await call(page, 'POST', '/metric', { type, value, date: daysFromNow(-320) });
+  }
+  const events = (await call(page, 'GET', `/event?startDate=${daysFromNow(-320)}&endDate=${daysFromNow(0)}`)) as (EventRow & { maxWatts?: number | null })[];
+  const ride = events.filter((e) => e.type === 'ACTIVITY' && e.name.endsWith(' Ride') && (e.maxWatts ?? 0) > 280).at(-1);
+  if (!ride) throw new Error('No hard ride');
+  await page.goto(`${WEB}/dashboard/activity/${ride.eventId}`);
+  await page.addStyleTag({ content: HIDE });
+  await settle(page);
+  await scrollToSelector('[data-activity-streams-chart]', 24)(page);
+};
+
 /** Opens What's new from the user menu, or from its row of the Me tab */
 const openWhatsNew = async (page: Page) => {
   const row = page.locator('[data-whats-new-open]');
@@ -950,6 +1014,16 @@ export const SHOTS: Shot[] = [
       (ids) => `/dashboard/activity/${ids.activity.longTrail}`,
     ),
   },
+  {
+    name: 'whats-new-activity-maps',
+    who: 'athlete',
+    path: '/dashboard/statistics',
+    prepare: steps(hideEarlyAccess, scrollToSelector('#tile-explorer', 24), settle, scrollToSelector('[data-tile-explorer] .grid', 12), settle),
+    clip: WHATS_NEW_CLIP,
+  },
+  { name: 'whats-new-training-routes', who: 'athlete', path: '/dashboard/calendar', prepare: openRoute, clip: { x: 288, y: 180, width: 864, height: 540 } },
+  { name: 'whats-new-wbal', who: 'athlete', path: '/dashboard/calendar', prepare: openRide, clip: WHATS_NEW_CLIP },
+  { name: 'whats-new-training-plans', who: 'coach', path: '/dashboard/plans', prepare: fillLibrary, clip: WHATS_NEW_CLIP },
   { name: 'whats-new-ai-athlete', who: 'athlete', path: '/dashboard/calendar?view=week', prepare: hideEarlyAccess, clip: WHATS_NEW_CLIP },
   {
     name: 'whats-new-ai-coach',
