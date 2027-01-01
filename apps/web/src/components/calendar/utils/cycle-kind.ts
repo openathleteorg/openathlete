@@ -1,4 +1,5 @@
 import { m } from '@/paraglide/messages';
+import { sportTypeLabelMap } from '@/utils/label-map/core';
 import {
   Bandage,
   CalendarOff,
@@ -8,7 +9,7 @@ import {
   Thermometer,
 } from 'lucide-react';
 
-import { CYCLE_KIND } from '@openathlete/shared';
+import { CYCLE_KIND, Cycle, SPORT_TYPE } from '@openathlete/shared';
 
 export const cycleKindLabel: Record<CYCLE_KIND, () => string> = {
   [CYCLE_KIND.TRAINING]: m.cycle_kind_training,
@@ -26,7 +27,7 @@ export const cycleKindIcon: Record<CYCLE_KIND, LucideIcon> = {
   [CYCLE_KIND.UNAVAILABLE]: CalendarOff,
 };
 
-/** A period the athlete cannot train */
+/** A period the athlete cannot train, or in some sports only */
 export const isUnavailableKind = (kind: `${CYCLE_KIND}` | null | undefined) =>
   !!kind && kind !== CYCLE_KIND.TRAINING;
 
@@ -38,3 +39,13 @@ export const cycleBackground = (cycle: {
   isUnavailableKind(cycle.kind)
     ? 'repeating-linear-gradient(135deg, #6b7280 0 6px, #8b93a1 6px 12px)'
     : cycle.color || '#3b82f6';
+
+export const sportNames = (sports: readonly `${SPORT_TYPE}`[]) =>
+  sports.map((sport) => sportTypeLabelMap[sport as SPORT_TYPE]).join(', ');
+
+/** "Still possible: Running, Strength", for a period that leaves some */
+export const possibleSportsText = (cycle: Pick<Cycle, 'allowedSports'>) =>
+  // A period cached before the field existed has none
+  cycle.allowedSports?.length
+    ? m.cycle_possible_sports({ sports: sportNames(cycle.allowedSports) })
+    : null;

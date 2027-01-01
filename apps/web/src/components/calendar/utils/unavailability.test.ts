@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   ActivityEvent,
+  CYCLE_KIND,
   Cycle,
   EVENT_TYPE,
   Event,
@@ -15,6 +16,7 @@ import { daysAfter, sessionsDuring } from './unavailability';
 // Local dates: a trip from Thursday 15 to Saturday 17 October 2026
 const trip = {
   cycleId: 1,
+  kind: CYCLE_KIND.TRAVEL,
   startDate: new Date(2026, 9, 15),
   endDate: new Date(2026, 9, 17, 23, 59, 59, 999),
 } as Cycle;
@@ -52,6 +54,16 @@ describe('sessions during a period without training', () => {
     expect(sessionsDuring(events, trip).map((event) => event.eventId)).toEqual([
       2, 4,
     ]);
+  });
+
+  it('leaves out the sports still possible', () => {
+    const ride = { ...session(2, 16), sport: SPORT_TYPE.CYCLING } as Event;
+    expect(
+      sessionsDuring([session(1, 16), ride], {
+        ...trip,
+        allowedSports: [SPORT_TYPE.RUNNING],
+      }),
+    ).toEqual([ride]);
   });
 
   it('moves them by the length of the period, so they land after it', () => {

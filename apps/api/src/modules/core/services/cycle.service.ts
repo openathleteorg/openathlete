@@ -6,13 +6,22 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 
-import { Cycle } from '@openathlete/database';
-import { CreateCycleDto } from '@openathlete/shared';
+import { Cycle, SportType } from '@openathlete/database';
+import { CYCLE_KIND, CreateCycleDto } from '@openathlete/shared';
 
 import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { accessibleBy } from 'src/modules/auth/services/casl-prisma';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+
+/** A training block limits no sport: turning a period into one clears them */
+const sportsFor = (
+  kind: Cycle['kind'] | undefined,
+  allowedSports: CreateCycleDto['allowedSports'],
+) =>
+  (kind ?? CYCLE_KIND.TRAINING) === CYCLE_KIND.TRAINING
+    ? []
+    : (allowedSports as SportType[] | undefined);
 
 @Injectable()
 export class CycleService {
@@ -94,11 +103,12 @@ export class CycleService {
       throw new ForbiddenException('You are not allowed to create this cycle');
     }
 
-    const { athleteId, ...rest } = data;
+    const { athleteId, allowedSports, ...rest } = data;
     const cycle = await this.prisma.cycle.create({
       data: {
         athleteId: finalAthleteId,
         ...rest,
+        allowedSports: sportsFor(data.kind, allowedSports),
       },
       include: {
         athlete: true,
@@ -125,9 +135,13 @@ export class CycleService {
       throw new NotFoundException('Cycle not found');
     }
 
+    const { allowedSports, ...rest } = data;
     const updatedCycle = await this.prisma.cycle.update({
       where: { cycleId: cycleId },
-      data: data,
+      data: {
+        ...rest,
+        allowedSports: sportsFor(rest.kind ?? cycle.kind, allowedSports),
+      },
       include: {
         athlete: true,
       },

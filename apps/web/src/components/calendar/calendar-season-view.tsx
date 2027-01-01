@@ -23,6 +23,7 @@ import {
   cycleBackground,
   cycleKindIcon,
   isUnavailableKind,
+  possibleSportsText,
 } from './utils/cycle-kind';
 import {
   SEASON_LENGTHS,
@@ -357,7 +358,9 @@ export function CalendarSeasonView() {
                         isEnd ? 'mb-1 rounded-b-md' : '-mb-px',
                       )}
                       style={{ background: cycleBackground(cycle) }}
-                      title={cycle.name}
+                      title={[cycle.name, possibleSportsText(cycle)]
+                        .filter(Boolean)
+                        .join('\n')}
                       onClick={() => viewCycle(cycle.cycleId)}
                     >
                       {/* Its name, also when it began before the season shown */}
