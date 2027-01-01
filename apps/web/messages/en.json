@@ -2740,7 +2740,7 @@
   "sso_back_to_login": "Back to sign-in",
   "training_paces_title": "Training paces",
   "training_paces_source": "VDOT {vdot}, based on {distance} in {time}",
-  "training_paces_help": "Theoretical paces from Jack Daniels' method, calculated from the strongest effort between 1500 m and the marathon, this season if there is one. Hilly or indoor efforts can skew them.",
+  "training_paces_help": "Theoretical paces from Jack Daniels' method, calculated from the strongest effort between 1500 m and the marathon, over the last 12 months if there is one. Hilly or indoor efforts can skew them.",
   "training_pace_easy": "Easy",
   "training_pace_marathon": "Marathon",
   "training_pace_threshold": "Threshold",

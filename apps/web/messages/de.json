@@ -2760,7 +2760,7 @@
   "sso_back_to_login": "Zurück zur Anmeldung",
   "training_paces_title": "Trainingspaces",
   "training_paces_source": "VDOT {vdot}, basierend auf {distance} in {time}",
-  "training_paces_help": "Theoretische Paces nach der Methode von Jack Daniels, berechnet aus der stärksten Leistung zwischen 1500 m und Marathon, aus dieser Saison, falls vorhanden. Hügelige oder Indoor-Leistungen können sie verfälschen.",
+  "training_paces_help": "Theoretische Paces nach der Methode von Jack Daniels, berechnet aus der stärksten Leistung zwischen 1500 m und Marathon, aus den letzten 12 Monaten, falls vorhanden. Hügelige oder Indoor-Leistungen können sie verfälschen.",
   "training_pace_easy": "Locker",
   "training_pace_marathon": "Marathon",
   "training_pace_threshold": "Schwelle",

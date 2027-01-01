@@ -2679,7 +2679,7 @@
   "sso_back_to_login": "Wróć do logowania",
   "training_paces_title": "Tempa treningowe",
   "training_paces_source": "VDOT {vdot}, na podstawie {distance} w czasie {time}",
-  "training_paces_help": "Teoretyczne tempa według metody Jacka Danielsa, obliczone z najmocniejszego wysiłku na dystansie od 1500 m do maratonu, z tego sezonu, jeśli taki jest. Wysiłki na pagórkowatym terenie lub w hali mogą je zniekształcić.",
+  "training_paces_help": "Teoretyczne tempa według metody Jacka Danielsa, obliczone z najmocniejszego wysiłku na dystansie od 1500 m do maratonu, z ostatnich 12 miesięcy, jeśli taki jest. Wysiłki na pagórkowatym terenie lub w hali mogą je zniekształcić.",
   "training_pace_easy": "Spokojne",
   "training_pace_marathon": "Maratońskie",
   "training_pace_threshold": "Progowe",

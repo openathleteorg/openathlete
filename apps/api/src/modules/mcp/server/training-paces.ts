@@ -41,7 +41,8 @@ export const trainingPacesOutput = z.object({
 
 /**
  * The training paces of the records page. The first set holding a usable
- * effort is taken: this season says more of the current level than an old best.
+ * effort is taken: the last 12 months say more of the current level than an old
+ * best.
  */
 export function summarizeTrainingPaces(
   recordSets: BestRecordDto[][],
@@ -73,7 +74,7 @@ export function summarizeTrainingPaces(
         repetition: pace(paces.repetition),
       },
       explanation:
-        "Theoretical paces from Jack Daniels' method (VDOT), calculated from the strongest effort between 1500 m and the marathon, this season if there is one, else of all time. Hilly or indoor efforts can skew them.",
+        "Theoretical paces from Jack Daniels' method (VDOT), calculated from the strongest effort between 1500 m and the marathon, over the last 12 months if there is one, else of all time. Hilly or indoor efforts can skew them.",
     };
   }
   return null;

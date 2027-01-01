@@ -108,7 +108,11 @@ export function RecordsView({ athleteId }: P) {
   const [metricType, setMetricType] = useState(RECORD_TYPE.SPEED);
   const [toggledYears, setToggledYears] = useState<number[] | null>(null);
   const [toggledRecent, setToggledRecent] = useState<number[] | null>(null);
-  const [since] = useState(() => ({ 7: daysAgo(7), 30: daysAgo(30) }));
+  const [since] = useState(() => ({
+    7: daysAgo(7),
+    30: daysAgo(30),
+    365: daysAgo(365),
+  }));
   const [selected, setSelected] = useState<{
     metric: RecordMetric;
     position: number;
@@ -159,6 +163,11 @@ export function RecordsView({ athleteId }: P) {
   const { data: last30 = [] } = useGetRecordsQuery(
     { sport: sport ?? undefined, athleteId, from: since[30] },
     { enabled: sport !== null && recent.includes(30) },
+  );
+  const isRunning = sport === SPORT_TYPE.RUNNING;
+  const { data: last365 } = useGetRecordsQuery(
+    { sport: sport ?? undefined, athleteId, from: since[365] },
+    { enabled: isRunning },
   );
   const positions = records
     .filter((record) => record.type === metric?.type)
@@ -422,9 +431,10 @@ export function RecordsView({ athleteId }: P) {
               </p>
             </Card>
             <div className="grid min-w-0 grid-cols-1 md:grid-cols-2 xl:grid-cols-1 gap-4">
-              {sport === SPORT_TYPE.RUNNING && (
-                // This season says more of the current level than an old best
-                <TrainingPacesCard recordSets={[seasonRecords, records]} />
+              {isRunning && last365 && (
+                // The last 12 months say more of the current level than an old
+                // best, and don't empty on 1 January as a season does
+                <TrainingPacesCard recordSets={[last365, records]} />
               )}
               <LatestRecordsCard
                 records={latestRecords(records, currentYear, suspects)}

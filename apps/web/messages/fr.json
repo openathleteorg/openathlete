@@ -2760,7 +2760,7 @@
   "sso_back_to_login": "Retour à la connexion",
   "training_paces_title": "Allures d'entraînement",
   "training_paces_source": "VDOT {vdot}, d'après {distance} en {time}",
-  "training_paces_help": "Allures théoriques selon la méthode de Jack Daniels, calculées à partir du meilleur effort entre 1500 m et le marathon, sur cette saison s'il y en a un. Un parcours vallonné ou un tapis peut les fausser.",
+  "training_paces_help": "Allures théoriques selon la méthode de Jack Daniels, calculées à partir du meilleur effort entre 1500 m et le marathon, sur les 12 derniers mois s'il y en a un. Un parcours vallonné ou un tapis peut les fausser.",
   "training_pace_easy": "Endurance",
   "training_pace_marathon": "Marathon",
   "training_pace_threshold": "Seuil",

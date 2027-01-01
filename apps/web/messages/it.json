@@ -2760,7 +2760,7 @@
   "sso_back_to_login": "Torna all'accesso",
   "training_paces_title": "Ritmi di allenamento",
   "training_paces_source": "VDOT {vdot}, in base a {distance} in {time}",
-  "training_paces_help": "Ritmi teorici secondo il metodo di Jack Daniels, calcolati dalla migliore prestazione tra 1500 m e la maratona, di questa stagione se presente. Percorsi collinari o tapis roulant possono falsarli.",
+  "training_paces_help": "Ritmi teorici secondo il metodo di Jack Daniels, calcolati dalla migliore prestazione tra 1500 m e la maratona, degli ultimi 12 mesi se presente. Percorsi collinari o tapis roulant possono falsarli.",
   "training_pace_easy": "Facile",
   "training_pace_marathon": "Maratona",
   "training_pace_threshold": "Soglia",

@@ -2952,15 +2952,19 @@ describe('MCP tools (PostgreSQL)', () => {
 
     await prisma.record.deleteMany();
     await prisma.record.create({ data: best(1017, `${year - 2}-06-01`) });
-    // No best this season: the all-time one, even outside `since`
+    // No best in the last 12 months: the all-time one, even outside `since`
     expect(
       await paces({ sport: 'RUNNING', since: `${year}-01-01` }),
     ).toMatchObject({ effort: { seconds: 1017 } });
 
-    await prisma.record.create({ data: best(1197, `${year}-01-01T12:00:00Z`) });
+    // A season's best still counts after 1 January
+    const recent = new Date(Date.now() - 300 * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+    await prisma.record.create({ data: best(1197, `${recent}T12:00:00Z`) });
     expect(await paces({ sport: 'RUNNING' })).toMatchObject({
       vdot: 50,
-      effort: { distanceKm: 5, seconds: 1197, date: `${year}-01-01` },
+      effort: { distanceKm: 5, seconds: 1197, date: recent },
     });
     expect(await paces({ sport: 'CYCLING' })).toBeUndefined();
   });

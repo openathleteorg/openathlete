@@ -2679,7 +2679,7 @@
   "sso_back_to_login": "Terug naar inloggen",
   "training_paces_title": "Trainingstempo's",
   "training_paces_source": "VDOT {vdot}, op basis van {distance} in {time}",
-  "training_paces_help": "Theoretische tempo's volgens de methode van Jack Daniels, berekend uit de sterkste inspanning tussen 1500 m en de marathon, van dit seizoen als die er is. Heuvelachtige of indoorinspanningen kunnen ze vertekenen.",
+  "training_paces_help": "Theoretische tempo's volgens de methode van Jack Daniels, berekend uit de sterkste inspanning tussen 1500 m en de marathon, van de laatste 12 maanden als die er is. Heuvelachtige of indoorinspanningen kunnen ze vertekenen.",
   "training_pace_easy": "Rustig",
   "training_pace_marathon": "Marathon",
   "training_pace_threshold": "Drempel",

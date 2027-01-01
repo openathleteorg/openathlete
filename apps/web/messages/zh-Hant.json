@@ -2740,7 +2740,7 @@
   "sso_back_to_login": "返回登入",
   "training_paces_title": "訓練配速",
   "training_paces_source": "VDOT {vdot}，依據 {distance} 用時 {time}",
-  "training_paces_help": "根據 Jack Daniels 方法計算的理論配速，以 1500 米至馬拉松之間的最強表現計算，若本賽季有表現則優先採用。起伏或室內表現可能令配速失準。",
+  "training_paces_help": "根據 Jack Daniels 方法計算的理論配速，以 1500 米至馬拉松之間的最強表現計算，若過去 12 個月有表現則優先採用。起伏或室內表現可能令配速失準。",
   "training_pace_easy": "輕鬆",
   "training_pace_marathon": "馬拉松",
   "training_pace_threshold": "閾值",

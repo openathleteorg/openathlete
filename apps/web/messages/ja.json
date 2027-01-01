@@ -2659,7 +2659,7 @@
   "sso_back_to_login": "サインインに戻る",
   "training_paces_title": "トレーニングペース",
   "training_paces_source": "VDOT {vdot}（{distance} を {time} で走った記録に基づく）",
-  "training_paces_help": "ジャック・ダニエルズの方式による理論上のペースで、1500 m からマラソンまでの最も強い記録から算出されます。今シーズンの記録があれば、それが使われます。起伏のあるコースやインドアでの記録は、結果に影響することがあります。",
+  "training_paces_help": "ジャック・ダニエルズの方式による理論上のペースで、1500 m からマラソンまでの最も強い記録から算出されます。過去12か月の記録があれば、それが使われます。起伏のあるコースやインドアでの記録は、結果に影響することがあります。",
   "training_pace_easy": "イージー",
   "training_pace_marathon": "マラソン",
   "training_pace_threshold": "閾値",
