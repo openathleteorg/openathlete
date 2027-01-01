@@ -90,6 +90,8 @@ export interface RangeStats {
   averagePower?: number;
   maxPower?: number;
   averageCadence?: number;
+  /** Nm, over the samples with a cadence */
+  averageTorque?: number;
   elevationGainM?: number;
   elevationLossM?: number;
 }
@@ -100,10 +102,11 @@ const ELEVATION_NOISE_M = 1;
 /**
  * Time-weighted mean of a stream over [start, end]: each sample counts for
  * the time until the next one, so irregular sampling doesn't skew it.
- * `keep` drops samples, such as a cadence of 0 while stopped.
+ * Missing samples weigh nothing, and `keep` drops others, such as a cadence
+ * of 0 while stopped.
  */
 function timeWeightedMean(
-  values: number[] | undefined,
+  values: (number | null)[] | undefined,
   time: number[],
   start: number,
   end: number,
@@ -115,7 +118,8 @@ function timeWeightedMean(
   for (let i = start; i < end; i++) {
     const value = values[i];
     const dt = time[i + 1] - time[i];
-    if (value === undefined || !keep(value) || !(dt > 0)) continue;
+    if (value === undefined || value === null || !keep(value) || !(dt > 0))
+      continue;
     sum += value * dt;
     weight += dt;
   }
@@ -180,6 +184,7 @@ export function computeRangeStats(
     end,
     (value) => value > 0,
   );
+  stats.averageTorque = timeWeightedMean(stream.torque, time, start, end);
   if (stream.altitude?.length) {
     const { gain, loss } = elevationChange(stream.altitude, start, end);
     stats.elevationGainM = gain;

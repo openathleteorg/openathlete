@@ -216,7 +216,7 @@ describe('ActivityStreamsChart', () => {
       // Stride length starts hidden: it is what vertical ratio is read
       // against, not a line of its own (see useHiddenTracks)
       hiddenActivityTracks: {
-        RUNNING: ['temperature', 'stepLength', 'altitude'],
+        RUNNING: ['temperature', 'stepLength', 'torque', 'altitude'],
       },
     });
   });

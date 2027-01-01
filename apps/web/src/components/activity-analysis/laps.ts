@@ -84,6 +84,7 @@ export function lapAverages(rows: LapRow[], unit: SpeedUnit) {
     averageHeartrate: mean((row) => row.stats.averageHeartrate),
     averagePower: mean((row) => row.stats.averagePower),
     averageCadence: mean((row) => row.stats.averageCadence),
+    averageTorque: mean((row) => row.stats.averageTorque),
     elevationGainM: mean((row) => row.stats.elevationGainM),
     grade: mean((row) => row.climb?.grade),
   };

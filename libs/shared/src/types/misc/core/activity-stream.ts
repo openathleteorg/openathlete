@@ -28,6 +28,8 @@ export interface ActivityStream {
   dfaAlpha1?: (number | null)[];
   /** W'bal (J), computed on the fly from `watts` + the athlete's CP/W'. Never stored. */
   wbal?: number[];
+  /** Torque (Nm), computed on the fly from `watts` and `cadence`. Null without either, or at cadence 0. Never stored. */
+  torque?: (number | null)[];
 }
 
 export type CompressedActivityStreamUnit =

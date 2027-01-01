@@ -31,4 +31,5 @@ export const ACTIVITY_STREAM_KEYS = [
   'stanceTime',
   'dfaAlpha1',
   'wbal',
+  'torque',
 ];

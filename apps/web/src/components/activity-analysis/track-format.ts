@@ -31,6 +31,8 @@ export function useTrackFormat(sport: SPORT_TYPE) {
           return m.power();
         case 'wbal':
           return m.wbal();
+        case 'torque':
+          return m.torque();
         case 'heartrate':
           return m.heart_rate();
         case 'altitude':
@@ -63,6 +65,8 @@ export function useTrackFormat(sport: SPORT_TYPE) {
           return `${Math.round(value)} ${m.watts()}`;
         case 'wbal':
           return `${(value / 1000).toFixed(1)} kJ`;
+        case 'torque':
+          return `${Math.round(value)} Nm`;
         case 'heartrate':
           return `${Math.round(value)} ${m.bpm()}`;
         case 'altitude':
