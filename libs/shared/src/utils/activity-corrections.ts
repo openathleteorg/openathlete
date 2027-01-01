@@ -25,18 +25,24 @@ function median(values: number[]): number {
 
 /**
  * The samples of a sensor that can't be real. A missing heart rate (0)
- * isn't a spike: it stays missing rather than being made up.
+ * or power (null) isn't a spike: it stays missing rather than being made up.
  */
-export function findSpikes(values: number[], channel: Channel): number[] {
+export function findSpikes(
+  values: (number | null)[],
+  channel: Channel,
+): number[] {
   const spikes: number[] = [];
   const half = channel === 'heartrate' ? 10 : 3;
   for (let i = 0; i < values.length; i++) {
     const value = values[i];
+    if (value === null) continue;
     if (channel === 'heartrate' && !(value > 0)) continue;
     const around = values
       .slice(Math.max(0, i - half), i)
       .concat(values.slice(i + 1, i + 1 + half))
-      .filter((v) => channel !== 'heartrate' || v > 0);
+      .filter(
+        (v): v is number => v !== null && (channel !== 'heartrate' || v > 0),
+      );
     const local = median(around);
     if (channel === 'heartrate') {
       if (
@@ -56,7 +62,10 @@ export function findSpikes(values: number[], channel: Channel): number[] {
 }
 
 /** The values with the spikes replaced along the line between neighbours */
-function despike(values: number[], channel: Channel): number[] {
+function despike(
+  values: (number | null)[],
+  channel: Channel,
+): (number | null)[] {
   const spikes = new Set(findSpikes(values, channel));
   if (!spikes.size) return values;
   const result = values.slice();
@@ -65,8 +74,8 @@ function despike(values: number[], channel: Channel): number[] {
     while (before >= 0 && spikes.has(before)) before--;
     let after = i + 1;
     while (after < values.length && spikes.has(after)) after++;
-    const left = before >= 0 ? values[before] : undefined;
-    const right = after < values.length ? values[after] : undefined;
+    const left = values[before] ?? undefined;
+    const right = values[after] ?? undefined;
     if (left === undefined && right === undefined) result[i] = 0;
     else if (left === undefined) result[i] = right!;
     else if (right === undefined) result[i] = left;
@@ -172,8 +181,9 @@ const NP_WINDOW_SEC = 30;
 // Top speed over 5 seconds, not a single GPS jump
 const MAX_SPEED_WINDOW_SEC = 5;
 
+/** Mean over time of the samples kept; missing ones weigh nothing */
 function weightedMean(
-  values: number[] | undefined,
+  values: (number | null)[] | undefined,
   time: number[],
   keep: (value: number) => boolean,
 ) {
@@ -182,23 +192,36 @@ function weightedMean(
   let weight = 0;
   for (let i = 0; i < time.length - 1; i++) {
     const dt = time[i + 1] - time[i];
-    if (dt > 0 && keep(values[i])) {
-      sum += values[i] * dt;
+    const value = values[i];
+    if (dt > 0 && value !== null && keep(value)) {
+      sum += value * dt;
       weight += dt;
     }
   }
   return weight > 0 ? sum / weight : undefined;
 }
 
-/** Mean of `values` over the `seconds` before each sample */
-function trailing(values: number[], time: number[], seconds: number) {
-  const result: number[] = [];
+/**
+ * Mean of `values` over the `seconds` before each sample, missing ones left
+ * out: null where the whole window is missing
+ */
+function trailing<T extends number | null>(
+  values: T[],
+  time: number[],
+  seconds: number,
+): (T | number)[] {
+  const result: (T | number)[] = [];
   let lo = 0;
   let sum = 0;
+  let known = 0;
   for (let i = 0; i < values.length; i++) {
-    sum += values[i];
-    while (time[i] - time[lo] > seconds) sum -= values[lo++];
-    result.push(sum / (i - lo + 1));
+    sum += values[i] ?? 0;
+    if (values[i] !== null) known++;
+    while (time[i] - time[lo] > seconds) {
+      sum -= values[lo] ?? 0;
+      if (values[lo++] !== null) known--;
+    }
+    result.push(known > 0 ? sum / known : values[i]);
   }
   return result;
 }
@@ -252,20 +275,20 @@ export function summarizeStream(stream: ActivityStream): StreamSummary | null {
   }
 
   const watts = stream.watts;
-  if (watts?.length === n && watts.some((v) => v > 0)) {
+  if (watts?.length === n && watts.some((v) => v !== null && v > 0)) {
     summary.averageWatts = weightedMean(watts, time, () => true);
-    summary.maxWatts = Math.max(...watts);
+    summary.maxWatts = Math.max(...watts.map((v) => v ?? 0));
     const rolled = trailing(watts, time, NP_WINDOW_SEC);
     summary.normalizedWatts =
       (weightedMean(
-        rolled.map((v) => v ** 4),
+        rolled.map((v) => (v === null ? null : v ** 4)),
         time,
         () => true,
       ) ?? 0) ** 0.25;
   }
 
   const cadence = stream.cadence;
-  if (cadence?.length === n && cadence.some((v) => v > 0))
+  if (cadence?.length === n && cadence.some((v) => v !== null && v > 0))
     summary.averageCadence = weightedMean(cadence, time, (v) => v > 0);
 
   return summary;

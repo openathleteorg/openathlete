@@ -151,8 +151,22 @@ describe('calculateNormalizedPower', () => {
     expect(calculateNormalizedPower(watts, time)).toBeCloseTo(expected, 6);
   });
 
-  it('returns 0 for an empty stream', () => {
+  it('leaves a dropout out instead of counting it as 0 W', () => {
+    const time = Array.from({ length: 3600 }, (_, i) => i);
+    const dropout = time.map((t) => (t >= 600 && t < 900 ? null : 200));
+    expect(calculateNormalizedPower(dropout, time)).toBeCloseTo(200, 5);
+    expect(calculateNormalizedPower(dropout)).toBeCloseTo(200, 5);
+  });
+
+  it('still counts a real 0 W sample', () => {
+    const time = Array.from({ length: 3600 }, (_, i) => i);
+    const coasting = time.map((t) => (t >= 600 && t < 900 ? 0 : 200));
+    expect(calculateNormalizedPower(coasting, time)).toBeLessThan(199);
+  });
+
+  it('returns 0 without any power sample', () => {
     expect(calculateNormalizedPower([])).toBe(0);
+    expect(calculateNormalizedPower([null, null], [0, 1])).toBe(0);
   });
 });
 

@@ -31,7 +31,7 @@ export function threeZoneSplit(count: number): [number, number, number] | null {
 function output(
   stream: ActivityStream,
   sport: string,
-): { values: number[]; perMinute: boolean } | null {
+): { values: (number | null)[]; perMinute: boolean } | null {
   if (supportsCyclingAnalysis(sport, 'intensity') && stream.watts?.length) {
     return { values: stream.watts, perMinute: false };
   }
@@ -59,7 +59,7 @@ export function activityIntensity(
 
   const usePower =
     supportsCyclingAnalysis(sport, 'intensity') &&
-    !!stream.watts?.some((watts) => watts > 0) &&
+    !!stream.watts?.some((watts) => watts !== null && watts > 0) &&
     !!threeZoneSplit(powerZones.length);
   const signal = usePower ? stream.watts : heartrate;
   if (!signal?.length) return none;

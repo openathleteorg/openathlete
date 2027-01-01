@@ -131,6 +131,11 @@ describe('wbalStream', () => {
     expect(out[60]).toBeLessThanOrEqual(WP);
   });
 
+  it('holds the reserve over missing samples', () => {
+    const out = wbalStream([CP + 100, null, null, CP + 100], CP, WP);
+    expect(out).toEqual([WP - 100, WP - 100, WP - 100, WP - 200]);
+  });
+
   it("throws a TypeError on invalid CP or W'", () => {
     expect(() => wbalStream([200], Number.NaN, WP)).toThrow(TypeError);
     expect(() => wbalStream([200], CP, 0)).toThrow(TypeError);

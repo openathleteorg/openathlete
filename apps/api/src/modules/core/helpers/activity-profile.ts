@@ -97,7 +97,7 @@ function flatStretches(stream: ActivityStream): boolean[] | null {
 function outputBins(
   stream: ActivityStream,
   kind: 'SPEED' | 'POWER' | 'FLAT_SPEED' | 'FLAT_POWER',
-  output: number[],
+  output: (number | null)[],
   band: (value: number) => number,
   /** Samples to keep; all of them when null */
   keep: boolean[] | null = null,
@@ -108,16 +108,17 @@ function outputBins(
   const n = Math.min(time.length, heartrate.length, output.length);
   for (let i = 0; i < n - 1; i++) {
     const seconds = time[i + 1] - time[i];
+    const produced = output[i] ?? 0;
     if (
       time[i] - time[0] < HEART_RATE_WARMUP_S ||
       !(seconds > 0) ||
       !(heartrate[i] > 0) ||
-      !(output[i] > 0) ||
+      !(produced > 0) ||
       (keep && !keep[i])
     ) {
       continue;
     }
-    const key = band(output[i]);
+    const key = band(produced);
     const bin = bins.get(key) ?? { seconds: 0, beats: 0 };
     bin.seconds += seconds;
     bin.beats += heartrate[i] * seconds;
@@ -133,7 +134,7 @@ function outputBins(
 
 /** Time-weighted mean of a series between two moments */
 function meanBetween(
-  values: number[],
+  values: (number | null)[],
   time: number[],
   from: number,
   to: number,
@@ -141,10 +142,11 @@ function meanBetween(
   let sum = 0;
   let weight = 0;
   for (let i = 0; i < Math.min(values.length, time.length) - 1; i++) {
-    if (time[i] < from || time[i] >= to || !(values[i] > 0)) continue;
+    const value = values[i] ?? 0;
+    if (time[i] < from || time[i] >= to || !(value > 0)) continue;
     const seconds = time[i + 1] - time[i];
     if (!(seconds > 0)) continue;
-    sum += values[i] * seconds;
+    sum += value * seconds;
     weight += seconds;
   }
   return weight > 0 ? sum / weight : null;
@@ -153,7 +155,7 @@ function meanBetween(
 /** How much a series moved from the first third of an outing to the last */
 function drift(
   kind: ActivityProfileKind,
-  values: number[] | undefined,
+  values: (number | null)[] | undefined,
   time: number[],
   /** -1 when a drop is what degrades, as for speed */
   sign: 1 | -1,
@@ -179,12 +181,14 @@ export function activityProfile(
   const running = RUNNING.has(sport);
   const cycling = supportsCyclingAnalysis(sport, 'profile');
   if (!running && !cycling && !CLIMBING.has(sport)) return [];
-  const riding = cycling && !!watts?.some((value) => value > 0);
+  const riding =
+    cycling && !!watts?.some((value) => value !== null && value > 0);
   // Heart rate against output only holds on about flat ground: on a slope
   // it follows the climb before, the descent, the walking. The training
   // check compares runs on these stretches alone.
   const flat = running ? flatStretches(stream) : null;
-  const powered = running && !!watts?.some((value) => value > 0);
+  const powered =
+    running && !!watts?.some((value) => value !== null && value > 0);
   return [
     ...gradeBins(stream),
     ...(running && gap

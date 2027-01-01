@@ -125,3 +125,19 @@ describe('computeRangeStats', () => {
     expect(computeRangeStats({ heartrate: [1, 2] }, [0, 1])).toBeNull();
   });
 });
+
+describe('computeRangeStats over a dropout', () => {
+  it('leaves missing power and cadence out of the averages', () => {
+    const stats = computeRangeStats(
+      {
+        time: [0, 1, 2, 3, 4],
+        watts: [200, null, null, 100, 100],
+        cadence: [90, null, null, 80, 80],
+      },
+      [0, 4],
+    );
+    expect(stats?.averagePower).toBe(150);
+    expect(stats?.maxPower).toBe(200);
+    expect(stats?.averageCadence).toBe(85);
+  });
+});
