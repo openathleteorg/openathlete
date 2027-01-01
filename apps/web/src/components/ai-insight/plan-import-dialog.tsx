@@ -294,11 +294,6 @@ export function PlanImportDialog({ open, onClose, date, athleteId }: P) {
                   className="min-h-[140px]"
                   maxLength={PLAN_IMPORT_MAX_TEXT}
                 />
-                {methods.formState.errors.text?.message && (
-                  <p role="alert" className="text-destructive text-sm">
-                    {String(methods.formState.errors.text.message)}
-                  </p>
-                )}
                 <div className="space-y-2">
                   <input
                     ref={fileInput}
