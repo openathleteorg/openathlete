@@ -252,7 +252,8 @@ model EventActivity {
   averageSpeed           Float              @map("average_speed")
   /// Maximum speed in meters per second
   maxSpeed               Float              @map("max_speed")
-  /// Average cadence in revolutions/steps per minute
+  /// Average cadence in revolutions per minute; on foot, the steps of one
+  /// foot per minute, as in FIT files
   averageCadence         Float?             @map("average_cadence")
   /// Average power in watts
   averageWatts           Float?             @map("average_watts")

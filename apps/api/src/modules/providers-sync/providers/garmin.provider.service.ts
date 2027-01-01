@@ -286,9 +286,12 @@ export function toImportedGarminActivity(
 }
 
 function activityMetrics(summary: GarminActivitySummary) {
+  // Garmin counts the steps of both feet; averageCadence counts one foot, as
+  // FIT files and streams do
+  const runCadence = summary.averageRunCadenceInStepsPerMinute;
   const cadence =
     summary.averageBikeCadenceInRoundsPerMinute ??
-    summary.averageRunCadenceInStepsPerMinute ??
+    (runCadence == null ? undefined : runCadence / 2) ??
     summary.averageSwimCadenceInStrokesPerMinute;
   return {
     distance: roundDistance(summary.distanceInMeters || 0),
