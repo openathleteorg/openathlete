@@ -195,6 +195,74 @@ describe('planned FIT workouts', () => {
       { customTargetSpeedLow: 2.778, customTargetSpeedHigh: 3.333 },
     ]);
   });
+  // FIT reserves zero plus the absolute-value offset for a percentage target.
+  it.each([
+    { type: 'HEARTRATE', sport: 'RUNNING', max: 131, low: 101, high: 231 },
+    { type: 'POWER', sport: 'CYCLING', max: 140, low: 1001, high: 1140 },
+  ])(
+    'exports a $type zone starting at zero as an absolute range',
+    async ({ type, sport, max, low, high }) => {
+      const { steps } = await decode(
+        session(sport, [
+          step('TIME', 600, {
+            stepType: 'WARMUP',
+            targets: [{ targetType: 'ZONE', targetValue: 1 }],
+          }),
+        ]),
+        {
+          zones: [
+            { trainingZoneId: 1, type, values: [{ min: 0, max, sports: [] }] },
+          ],
+        },
+      );
+      expect(steps[0]).toMatchObject({
+        targetValue: 0,
+        customTargetValueLow: low,
+        customTargetValueHigh: high,
+      });
+    },
+  );
+  it.each([
+    { type: 'HEARTRATE', min: -1, max: 131 },
+    { type: 'POWER', min: 0, max: 0 },
+    { type: 'HEARTRATE', min: 100, max: 90 },
+    { type: 'PACE', min: 0, max: 6 },
+  ])('rejects invalid $type zone bounds', async ({ type, min, max }) => {
+    await expect(
+      workoutFit(
+        session('RUNNING', [
+          step('TIME', 60, {
+            targets: [{ targetType: 'ZONE', targetValue: 1 }],
+          }),
+        ]),
+        {
+          zones: [
+            {
+              trainingZoneId: 1,
+              type,
+              index: 1,
+              name: 'Zone 1',
+              values: [{ min, max, sports: [] }],
+            },
+          ],
+        },
+      ),
+    ).rejects.toThrow();
+  });
+  it.each(['HEARTRATE', 'POWER'])(
+    'rejects an absolute $type target of zero',
+    async (type) => {
+      await expect(
+        workoutFit(
+          session('RUNNING', [
+            step('TIME', 60, {
+              targets: [{ targetType: type, targetValue: 0 }],
+            }),
+          ]),
+        ),
+      ).rejects.toThrow();
+    },
+  );
   it('keeps FTP-relative watts distinct from absolute watts', async () => {
     const { steps } = await decode(
       session('CYCLING', [

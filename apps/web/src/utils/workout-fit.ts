@@ -162,10 +162,20 @@ function customTarget(
     metric = null;
     low = value.min;
     high = value.max;
+    check(
+      Number.isFinite(low) &&
+        Number.isFinite(high) &&
+        low >= 0 &&
+        high >= low &&
+        high > 0,
+    );
     // Zone bounds use min/km, unlike absolute pace prescriptions (m/s).
     if (type === 'PACE') {
       check(low > 0 && high > 0);
       [low, high] = [1000 / (60 * high), 1000 / (60 * low)];
+    } else if ((type === 'HEARTRATE' || type === 'POWER') && low === 0) {
+      // FIT encodes zero as a percentage, so use the lowest absolute value.
+      low = 1;
     }
   } else {
     [low, high] = bounds(target);
