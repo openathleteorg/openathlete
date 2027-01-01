@@ -49,21 +49,40 @@ describe('summarizePerformance', () => {
     expect(predictions?.verdict).toBe('estimate');
   });
 
-  it('compares the all-time records with what their anchor implies', () => {
+  it('compares the all-time records with what the shortest implies', () => {
     const { coherence } = summarizePerformance(SPORT_TYPE.RUNNING, 'UTC', {
       ...none,
       allTime: [speed(1000, 230), speed(5000, 1546), speed(10000, 3150)],
     });
+    expect(coherence?.anchor).toMatchObject({ distanceKm: 1, seconds: 230 });
     expect(coherence?.records).toEqual([
       {
+        distanceKm: 5,
+        fast: '4:05',
+        expected: '4:13',
+        slow: '4:22',
+        actual: '5:09',
+      },
+      {
         distanceKm: 10,
-        fast: '5:18',
-        expected: '5:22',
-        slow: '5:27',
+        fast: '4:12',
+        expected: '4:24',
+        slow: '4:37',
         actual: '5:15',
       },
     ]);
     expect(coherence?.missingDistancesKm).toContain(42.195);
+  });
+
+  it('compares short records alone, as the statistics page does', () => {
+    const { coherence } = summarizePerformance(SPORT_TYPE.RUNNING, 'UTC', {
+      ...none,
+      allTime: [speed(3000, 750), speed(1000, 230)],
+    });
+    expect(coherence?.anchor.distanceKm).toBe(1);
+    expect(coherence?.records).toMatchObject([
+      { distanceKm: 3, actual: '4:10' },
+    ]);
   });
 
   it('gives nothing the records do not support', () => {

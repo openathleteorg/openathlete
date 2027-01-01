@@ -13,13 +13,13 @@ import {
   RECORD_TYPE,
   SPORT_CONFIG,
   SPORT_TYPE,
+  coherenceAnchors,
   formatDuration,
   formatSpeed,
   formatSpeedUnit,
   missingDistances,
   racePredictions,
   recordCoherence,
-  speedRecords,
 } from '@openathlete/shared';
 
 import {
@@ -98,10 +98,7 @@ function CriticalCard({ fit, sport }: { fit: CriticalFit; sport: SPORT_TYPE }) {
 /** Whether the records agree: which distance sits behind the others */
 function CoherenceCard({ records }: { records: BestRecordDto[] }) {
   const units = useUnits();
-  const anchors = speedRecords(records)
-    .map(({ distance }) => distance!)
-    .filter((distance) => distance < 21097.5)
-    .sort((a, b) => a - b);
+  const anchors = coherenceAnchors(records);
   const [chosen, setChosen] = useState<number>();
   const anchor = chosen && anchors.includes(chosen) ? chosen : anchors[0];
   const points = anchor ? recordCoherence(records, anchor) : [];

@@ -30,6 +30,16 @@ export function speedRecords(records: BestRecordDto[]) {
   );
 }
 
+/** Distances the coherence can start from, shortest first: below the half */
+export function coherenceAnchors(records: BestRecordDto[]): number[] {
+  const speeds = speedRecords(records);
+  return DISTANCES.filter(
+    (distance) =>
+      distance < HALF_MARATHON &&
+      speeds.some((record) => record.distance === distance),
+  );
+}
+
 /**
  * Each record against what `anchor` implies. Runners fade more than the usual
  * exponents say beyond the half, so the slow edge opens up to the marathon.
