@@ -1,8 +1,4 @@
-import {
-  type RouteFilters,
-  type RunOwner,
-  useRouteCandidatesQuery,
-} from '@/api/training-route';
+import { type RunOwner, useRouteCandidatesQuery } from '@/api/training-route';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { subMonths } from 'date-fns';
@@ -11,11 +7,10 @@ import { useEffect, useState } from 'react';
 import {
   METERS_PER_FOOT,
   type RouteCandidateDto,
-  SPORT_TYPE,
+  type SPORT_TYPE,
 } from '@openathlete/shared';
 
 import { Button } from '../ui/button';
-import { ChoiceChip } from '../ui/choice-chip';
 import { Input } from '../ui/input';
 import {
   Select,
@@ -26,6 +21,8 @@ import {
 } from '../ui/select';
 import { Skeleton } from '../ui/skeleton';
 import { RouteRow } from './route-row';
+import { filterForSession } from './sport-filter';
+import { SportFilterSelect } from './sport-filter-select';
 
 const DEBOUNCE_MS = 200;
 const ALL_TIME = 'all';
@@ -52,17 +49,19 @@ function toMetres(typed: string, metresPerUnit: number): number | undefined {
 }
 
 type Props = {
-  /** Whose runs; the user's own by default */
+  /** Whose activities; the user's own by default */
   owner?: RunOwner;
+  /** The session's: its group is shown first */
+  sport?: SPORT_TYPE;
   onSelect: (run: RouteCandidateDto) => void;
 };
 
-/** Earlier runs with GPS, to filter and pick one from */
-export function RunList({ owner = {}, onSelect }: Props) {
+/** Earlier activities with GPS, to filter and pick one from */
+export function RunList({ owner = {}, sport: planned, onSelect }: Props) {
   const units = useUnits();
   const [fields, setFields] = useState(NO_FIELDS);
   const [typed, setTyped] = useState(NO_FIELDS);
-  const [sport, setSport] = useState<RouteFilters['sport']>();
+  const [sport, setSport] = useState(() => filterForSession(planned));
   const [period, setPeriod] = useState(ALL_TIME);
   const [since, setSince] = useState<Date>();
 
@@ -76,7 +75,7 @@ export function RunList({ owner = {}, onSelect }: Props) {
     units.unitSystem === 'IMPERIAL' ? METERS_PER_FOOT : 1;
   const candidates = useRouteCandidatesQuery(owner, {
     name: typed.name.trim() || undefined,
-    sport,
+    ...sport,
     since,
     minDistance: toMetres(typed.minDistance, metresPerDistance),
     maxDistance: toMetres(typed.maxDistance, metresPerDistance),
@@ -122,20 +121,7 @@ export function RunList({ owner = {}, onSelect }: Props) {
           onChange={(e) => setFields({ ...fields, name: e.target.value })}
         />
         <div className="flex flex-wrap gap-2">
-          {[
-            { value: SPORT_TYPE.RUNNING, label: m.sport_running() } as const,
-            {
-              value: SPORT_TYPE.TRAIL_RUNNING,
-              label: m.sport_trail_running(),
-            } as const,
-          ].map(({ value, label }) => (
-            <ChoiceChip
-              key={value}
-              label={label}
-              selected={sport === value}
-              onToggle={() => setSport(sport === value ? undefined : value)}
-            />
-          ))}
+          <SportFilterSelect value={sport} onChange={setSport} />
           <Select
             value={period}
             onValueChange={(next) => {

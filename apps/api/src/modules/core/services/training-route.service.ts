@@ -9,7 +9,6 @@ import {
   RouteCandidatesDto,
   RouteCandidatesQuery,
   RoutePoint,
-  SPORT_TYPE,
   SetTrainingRouteDto,
   TrainingRouteDto,
   isRouteSport,
@@ -41,7 +40,7 @@ const toDto = (route: StoredRoute): TrainingRouteDto => ({
   points: route.points as RoutePoint[],
 });
 
-/** The route of a planned run */
+/** The route of a planned run or ride */
 @Injectable()
 export class TrainingRouteService {
   constructor(
@@ -51,6 +50,11 @@ export class TrainingRouteService {
   ) {}
 
   async get(user: AuthUser, eventId: number): Promise<TrainingRouteDto | null> {
+    return (await this.planned(user, eventId)).route;
+  }
+
+  /** The route of a session the user can read, and the session's sport */
+  private async planned(user: AuthUser, eventId: number) {
     const ability = await this.abilities.getFor({ user });
     const event = await this.prisma.event.findFirst({
       where: {
@@ -59,18 +63,21 @@ export class TrainingRouteService {
           accessibleBy(ability, 'read').Event,
         ],
       },
-      select: { training: { select: { route: { select: ROUTE_SELECT } } } },
+      select: {
+        training: { select: { sport: true, route: { select: ROUTE_SELECT } } },
+      },
     });
-    if (!event) throw new NotFoundException('Training not found');
-    return event.training?.route ? toDto(event.training.route) : null;
+    if (!event?.training) throw new NotFoundException('Training not found');
+    const { sport, route } = event.training;
+    return { sport, route: route && toDto(route) };
   }
 
   /**
    * The route as a GPX file, to follow it on a watch or in another app. It has
-   * no point times: it is a way to run, not a recording.
+   * no point times: it is a way to go, not a recording.
    */
   async getGpx(user: AuthUser, eventId: number) {
-    const route = await this.get(user, eventId);
+    const { sport, route } = await this.planned(user, eventId);
     const file = route && {
       name: route.name,
       // A kept route has no day of its own: that of the file
@@ -79,7 +86,7 @@ export class TrainingRouteService {
     const content =
       file &&
       activityToGpx(
-        { ...file, sport: SPORT_TYPE.RUNNING, source: route.source },
+        { ...file, sport, source: route.source },
         {
           latlng: route.points.map(([lat, lon]) => [lat, lon]),
           // Not a number: the point is written without an altitude
@@ -91,7 +98,7 @@ export class TrainingRouteService {
   }
 
   /**
-   * The runs with a GPS track of the athlete the session is planned for,
+   * The activities with a GPS track of the athlete the session is planned for,
    * newest first.
    */
   async candidates(
@@ -99,27 +106,27 @@ export class TrainingRouteService {
     eventId: number,
     query: RouteCandidatesQuery,
   ): Promise<RouteCandidatesDto> {
-    const { athleteId } = await this.editableRun(user, eventId);
+    const { athleteId } = await this.editableWithRoute(user, eventId);
     return this.runs.list(user, athleteId, query);
   }
 
   /**
    * Copies a way into the session, over any other: that of one of the
-   * athlete's own runs, whoever plans, or one of the planner's own routes.
+   * athlete's own activities, whoever plans, or one of the planner's own routes.
    */
   async set(
     user: AuthUser,
     eventId: number,
     dto: SetTrainingRouteDto,
   ): Promise<TrainingRouteDto> {
-    const { athleteId, eventTrainingId } = await this.editableRun(
+    const { athleteId, eventTrainingId } = await this.editableWithRoute(
       user,
       eventId,
     );
     const data =
       'coachRouteId' in dto
         ? await this.coachRoute(user, dto.coachRouteId)
-        : await this.runs.route(user, athleteId, dto.activityEventId);
+        : await this.activityRoute(user, athleteId, dto.activityEventId);
     const route = await this.prisma.trainingRoute.upsert({
       where: { eventTrainingId },
       create: { ...data, eventTrainingId },
@@ -127,6 +134,20 @@ export class TrainingRouteService {
       select: ROUTE_SELECT,
     });
     return toDto(route);
+  }
+
+  /** The session has a sport of its own, whatever the route was taken from */
+  private async activityRoute(
+    user: AuthUser,
+    athleteId: number,
+    activityEventId: number,
+  ) {
+    const { sport: _, ...route } = await this.runs.route(
+      user,
+      athleteId,
+      activityEventId,
+    );
+    return route;
   }
 
   /** One of the routes the user keeps, never someone else's */
@@ -169,17 +190,17 @@ export class TrainingRouteService {
         training: { select: { eventTrainingId: true, sport: true } },
       },
     });
-    // A template has no athlete, so no runs to choose from
+    // A template has no athlete, so no activities to choose from
     if (!event?.training || !event.athleteId) {
       throw new NotFoundException('Training not found');
     }
     return { athleteId: event.athleteId, ...event.training };
   }
 
-  private async editableRun(user: AuthUser, eventId: number) {
+  private async editableWithRoute(user: AuthUser, eventId: number) {
     const training = await this.editable(user, eventId);
     if (!isRouteSport(training.sport)) {
-      throw new BadRequestException('A route needs a run');
+      throw new BadRequestException('A route needs a run or a ride');
     }
     return training;
   }

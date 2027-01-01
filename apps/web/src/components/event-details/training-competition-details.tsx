@@ -365,11 +365,15 @@ export function TrainingCompetitionDetails({ event }: P) {
         </CardContent>
       </Card>
     );
-  // A session in an athlete's calendar: a template has no runs to choose from
+  // A session in an athlete's calendar: a template has no activities to choose from
   const route = isTraining &&
     !!event.athleteId &&
     isRouteSport((event as TrainingEvent).sport) && (
-      <TrainingRouteCard key={event.eventId} eventId={event.eventId} />
+      <TrainingRouteCard
+        key={event.eventId}
+        eventId={event.eventId}
+        sport={(event as TrainingEvent).sport}
+      />
     );
   const facts = [
     event.goalDuration && {

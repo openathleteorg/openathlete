@@ -5,6 +5,8 @@ import { cn } from '@/utils/shadcn';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import type { SPORT_TYPE } from '@openathlete/shared';
+
 import { CoachRouteList } from '../coach-routes/coach-route-list';
 import type { PickedRoute } from '../coach-routes/picked-route';
 import { RoutePreview } from '../coach-routes/route-preview';
@@ -20,8 +22,10 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 
 type Props = {
-  /** Whose earlier runs */
+  /** Whose earlier activities */
   owner: RunOwner;
+  /** The session's: routes of its group are shown first */
+  sport: SPORT_TYPE;
   open: boolean;
   onClose: () => void;
   onUse: (route: PickedRoute) => void;
@@ -30,7 +34,7 @@ type Props = {
   manageLink?: boolean;
 };
 
-/** Earlier runs with GPS, and the user's own routes: look at one, take it */
+/** Earlier activities with GPS, and the user's own routes: look at one, take it */
 export function TrainingRouteDialog({ open, onClose, ...props }: Props) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
@@ -44,6 +48,7 @@ export function TrainingRouteDialog({ open, onClose, ...props }: Props) {
 
 function RoutePicker({
   owner,
+  sport,
   onUse,
   isSaving,
   manageLink,
@@ -79,10 +84,10 @@ function RoutePicker({
             <TabsTrigger value="routes">{m.coach_routes()}</TabsTrigger>
           </TabsList>
           <TabsContent value="runs" className="space-y-4">
-            <RunList owner={owner} onSelect={setSelected} />
+            <RunList owner={owner} sport={sport} onSelect={setSelected} />
           </TabsContent>
           <TabsContent value="routes" className="space-y-3">
-            <CoachRouteList onSelect={setSelected} />
+            <CoachRouteList sport={sport} onSelect={setSelected} />
             {manageLink && (
               <Button variant="link" className="px-0 max-md:h-11" asChild>
                 <Link to={getPath(['dashboard', 'routes'])}>

@@ -101,12 +101,15 @@ export class TrainingRouteController {
   @UseGuards(FeatureAccessGuard)
   @RequireFeature(Feature.TRAINING_ROUTES)
   @ApiOperation({
-    summary: 'Earlier runs a planned run can take its route from',
+    summary: 'Earlier runs and rides a planned session can take its route from',
     description:
-      "The athlete's running and trail running activities with a GPS track, newest first, 20 at a time. Distances and elevation gains are in metres. `nextCursor` is the `cursor` of the next page, null on the last one.",
+      "The athlete's running and cycling activities with a GPS track, not virtual ones, newest first, 20 at a time. Distances and elevation gains are in metres. `nextCursor` is the `cursor` of the next page, null on the last one.",
   })
-  @ApiResponse({ status: 200, description: 'The runs' })
-  @ApiResponse({ status: 400, description: 'Not a run, or a wrong filter' })
+  @ApiResponse({ status: 200, description: 'The activities' })
+  @ApiResponse({
+    status: 400,
+    description: 'Not a run or a ride, or a wrong filter',
+  })
   @ApiResponse({ status: 404, description: 'No such training to change' })
   candidates(
     @JwtUser() user: AuthUser,
@@ -123,11 +126,17 @@ export class TrainingRouteController {
   @ApiOperation({
     summary: 'Plan a route for a training',
     description:
-      "`activityEventId`: copies the way of one of the athlete's own runs, simplified and without times or heart rate. `coachRouteId`: copies one of the caller's own routes. Either takes the place of any route already planned, and stays when the run or the kept route is deleted.",
+      "`activityEventId`: copies the way of one of the athlete's own runs or rides, simplified and without times or heart rate. `coachRouteId`: copies one of the caller's own routes. Either takes the place of any route already planned, and stays when the activity or the kept route is deleted.",
   })
   @ApiResponse({ status: 200, description: '`route`, as planned' })
-  @ApiResponse({ status: 400, description: 'Not a run, or no GPS track' })
-  @ApiResponse({ status: 404, description: 'No such training, run or route' })
+  @ApiResponse({
+    status: 400,
+    description: 'Not a run or a ride, or no GPS track',
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'No such training, activity or route',
+  })
   async set(
     @JwtUser() user: AuthUser,
     @Param('eventId', ParseIntPipe) eventId: number,

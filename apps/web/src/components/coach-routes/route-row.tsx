@@ -7,7 +7,7 @@ type Props = ComponentProps<'button'> & {
   route: { name: string } & Parameters<ReturnType<typeof useRouteFacts>>[0];
 };
 
-/** A run or a kept route in a list, to open its map */
+/** An activity or a kept route in a list, to open its map */
 export function RouteRow({ route, ...props }: Props) {
   const facts = useRouteFacts();
   return (

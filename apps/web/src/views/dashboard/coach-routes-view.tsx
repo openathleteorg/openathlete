@@ -1,11 +1,12 @@
 import {
   useCreateCoachRouteFromRunMutation,
   useDeleteCoachRouteMutation,
-  useRenameCoachRouteMutation,
+  useUpdateCoachRouteMutation,
 } from '@/api/coach-route';
 import { NameDialog } from '@/components/clubs/name-dialog';
 import { CoachRouteList } from '@/components/coach-routes/coach-route-list';
 import { RoutePreview } from '@/components/coach-routes/route-preview';
+import { RouteSportsDialog } from '@/components/coach-routes/route-sports-dialog';
 import { RunList } from '@/components/coach-routes/run-list';
 import { coachRouteError } from '@/components/coach-routes/upload-error';
 import { UploadRoutesButton } from '@/components/coach-routes/upload-routes-button';
@@ -31,7 +32,14 @@ import {
 import { PageTitle } from '@/components/ui/page-title';
 import { m } from '@/paraglide/messages';
 import { cn } from '@/utils/shadcn';
-import { Lock, MapPinned, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
+import {
+  Bike,
+  Lock,
+  MapPinned,
+  MoreHorizontal,
+  Pencil,
+  Trash2,
+} from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
@@ -44,10 +52,11 @@ import {
 
 /** The routes someone keeps to plan with, coach or not: theirs only */
 export function CoachRoutesView() {
-  const rename = useRenameCoachRouteMutation();
+  const update = useUpdateCoachRouteMutation();
   const remove = useDeleteCoachRouteMutation();
   const [viewing, setViewing] = useState<CoachRouteDto | null>(null);
   const [renaming, setRenaming] = useState<CoachRouteDto | null>(null);
+  const [sorting, setSorting] = useState<CoachRouteDto | null>(null);
   const [deleting, setDeleting] = useState<CoachRouteDto | null>(null);
   const [fromRun, setFromRun] = useState(false);
 
@@ -87,6 +96,10 @@ export function CoachRoutesView() {
                 <Pencil className="size-4" />
                 {m.rename()}
               </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setSorting(route)}>
+                <Bike className="size-4" />
+                {m.coach_routes_set_sport()}
+              </DropdownMenuItem>
               <DropdownMenuItem
                 variant="destructive"
                 onClick={() => setDeleting(route)}
@@ -123,7 +136,7 @@ export function CoachRoutesView() {
         onClose={() => setRenaming(null)}
         onSubmit={(name) =>
           renaming &&
-          rename.mutate(
+          update.mutate(
             { id: renaming.coachRouteId, body: { name } },
             {
               onSuccess: () => setRenaming(null),
@@ -136,8 +149,25 @@ export function CoachRoutesView() {
         submitLabel={m.save()}
         maxLength={COACH_ROUTE_NAME_MAX_LENGTH}
         defaultValue={renaming?.name}
-        isLoading={rename.isPending}
+        isLoading={update.isPending}
       />
+      {sorting && (
+        <RouteSportsDialog
+          title={m.coach_routes_set_sport()}
+          routes={[sorting]}
+          onClose={() => setSorting(null)}
+          onSave={([sport]) =>
+            update.mutate(
+              { id: sorting.coachRouteId, body: { sport } },
+              {
+                onSuccess: () => setSorting(null),
+                onError: () => toast.error(m.coach_routes_save_failed()),
+              },
+            )
+          }
+          isSaving={update.isPending}
+        />
+      )}
       <ConfirmAction
         open={deleting !== null}
         onClose={() => setDeleting(null)}
@@ -158,7 +188,7 @@ export function CoachRoutesView() {
   );
 }
 
-/** Takes the route of one of the user's own runs */
+/** Takes the route of one of the user's own activities */
 function OwnRunPicker({ onClose }: { onClose: () => void }) {
   const [run, setRun] = useState<RouteCandidateDto | null>(null);
   const create = useCreateCoachRouteFromRunMutation();

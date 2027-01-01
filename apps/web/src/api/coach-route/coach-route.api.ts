@@ -4,7 +4,8 @@ import type {
   CoachRouteDetailsDto,
   CoachRouteDto,
   CreateCoachRouteFromRunDto,
-  RenameCoachRouteDto,
+  RouteSport,
+  UpdateCoachRouteDto,
 } from '@openathlete/shared';
 
 export class CoachRouteAPI {
@@ -18,8 +19,16 @@ export class CoachRouteAPI {
     return res.data;
   }
 
-  static async upload(file: File): Promise<CoachRouteDto> {
+  static async upload({
+    file,
+    sport,
+  }: {
+    file: File;
+    sport: RouteSport;
+  }): Promise<CoachRouteDto> {
     const body = new FormData();
+    // Fields first: multer reads the parts in order
+    body.append('sport', sport);
     body.append('file', file);
     const res = await client.post(routes.coachRoute.gpx, body);
     return res.data;
@@ -32,12 +41,12 @@ export class CoachRouteAPI {
     return res.data;
   }
 
-  static async rename({
+  static async update({
     id,
     body,
   }: {
     id: number;
-    body: RenameCoachRouteDto;
+    body: UpdateCoachRouteDto;
   }): Promise<void> {
     await client.patch(routes.coachRoute.one(id), body);
   }

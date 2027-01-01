@@ -5,6 +5,8 @@ import { type ReactNode, act } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { SPORT_TYPE } from '@openathlete/shared';
+
 import { RouteField } from '../create-event-dialog/components/route-field';
 
 const access = vi.hoisted(() => ({ current: 'free' }));
@@ -65,7 +67,11 @@ describe('locks on planning with routes', () => {
   const buttons = () =>
     [...container.querySelectorAll('button')].map((b) => b.textContent);
   const field = (choice: typeof kept | null) => (
-    <RouteField choice={choice as never} onChange={() => undefined} />
+    <RouteField
+      sport={SPORT_TYPE.RUNNING}
+      choice={choice as never}
+      onChange={() => undefined}
+    />
   );
 
   it('offers a route in the form only to those who may choose one', () => {
@@ -90,10 +96,10 @@ describe('locks on planning with routes', () => {
 
   it('locks adding to My routes, never the routes kept', () => {
     show('free', <CoachRoutesView />);
-    expect(buttons()).toContain('From my runs');
+    expect(buttons()).toContain('From my activities');
     for (const state of ['locked', 'hidden']) {
       show(state, <CoachRoutesView />);
-      expect(buttons()).not.toContain('From my runs');
+      expect(buttons()).not.toContain('From my activities');
       expect(container.querySelector('[data-kept-routes]')).not.toBeNull();
     }
   });

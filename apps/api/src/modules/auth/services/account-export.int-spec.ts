@@ -235,6 +235,7 @@ describe('AccountExportService (PostgreSQL)', () => {
     expect(data.coachRoutes).toEqual([
       expect.objectContaining({
         name: 'Heath loop',
+        sport: 'GRAVEL_RIDE',
         points: [
           [51.05, 13.73, 110],
           [51.06, 13.74, null],
