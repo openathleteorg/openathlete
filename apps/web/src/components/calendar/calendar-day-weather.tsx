@@ -100,13 +100,22 @@ export function CalendarWeatherLine({
 
 /**
  * The first line under the day in the month and week grids: the weather line
- * centred in the cell, without a frame of its own. Nothing when the day has
- * no forecast: no place chosen, or a day outside the coming week.
+ * centred in the cell, without a frame of its own. `reserved` keeps the line's
+ * height on a day without a forecast when another day of its week has one:
+ * the bar of a cycle crossing the week would otherwise step down where the
+ * forecast starts. A week without any forecast gives no height away.
  */
 export function CalendarDayWeather({
   day,
+  reserved = false,
 }: {
   day: CalendarWeatherDay | undefined;
+  reserved?: boolean;
 }) {
-  return <CalendarWeatherLine day={day} className="mx-auto" />;
+  if (!reserved && !day) return null;
+  return (
+    <div className="flex h-5 shrink-0 justify-center" data-day-weather-row>
+      <CalendarWeatherLine day={day} className="h-4" />
+    </div>
+  );
 }
