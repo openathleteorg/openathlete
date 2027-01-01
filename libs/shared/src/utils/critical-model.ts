@@ -9,7 +9,9 @@ const MAX_EFFORT_SECONDS = 1200;
 const MIN_EFFORTS = 3;
 
 /** Two-sided 95% Student's t, by degrees of freedom */
-const T_95 = [12.71, 4.3, 3.18, 2.78, 2.57, 2.45, 2.36, 2.31, 2.26, 2.23];
+export const T_95 = [
+  12.71, 4.3, 3.18, 2.78, 2.57, 2.45, 2.36, 2.31, 2.26, 2.23,
+];
 
 export interface CriticalFit {
   kind: 'speed' | 'power';

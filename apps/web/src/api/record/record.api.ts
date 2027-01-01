@@ -7,12 +7,14 @@ import {
   GetRecordHistoryQueryDto,
   GetRecordsQueryDto,
   ModeledMetricsDto,
+  PowerEstimationDto,
   RecordEffortDto,
   RecordExclusionDto,
   RecordHistoryDto,
   RunningEconomyDto,
   SPORT_TYPE,
   modeledMetricsSchema,
+  powerEstimationSchema,
   runningEconomySchema,
 } from '@openathlete/shared';
 
@@ -36,6 +38,16 @@ export class RecordAPI {
       params: { athleteId },
     });
     return modeledMetricsSchema.parse(res.data);
+  }
+
+  /** CP, W' and Pmax estimated from the last 90 days of cycling bests. */
+  static async getPowerEstimation(
+    athleteId?: number,
+  ): Promise<PowerEstimationDto> {
+    const res = await client.get(routes.record.getPowerEstimation, {
+      params: { athleteId },
+    });
+    return powerEstimationSchema.parse(res.data);
   }
 
   /** Joules per metre on recent flat runs, null without three of them */

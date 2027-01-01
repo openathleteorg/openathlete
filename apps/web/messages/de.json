@@ -4984,5 +4984,22 @@
   "weather_place_no_result": "Kein Ort mit diesem Namen gefunden.",
   "weather_place_search_failed": "Die Ortssuche antwortet gerade nicht. Versuch es gleich noch einmal.",
   "weather_show": "Wetter im Kalender zeigen",
-  "weather_show_description": "Die Vorhersage der nächsten sieben Tage, zweimal täglich neu geholt."
+  "weather_show_description": "Die Vorhersage der nächsten sieben Tage, zweimal täglich neu geholt.",
+  "power_estimation_suggestion": "Geschätzt anhand deiner {efforts} besten Radfahrerleistungen der letzten {days} Tage. Prüfe die Werte und bestätige, um deine Kraftwerte zu aktualisieren.",
+  "power_estimation_cp": "Kritische Leistung (W)",
+  "power_estimation_wprime": "W’ (kJ)",
+  "power_estimation_pmax": "Maximale Leistung (W)",
+  "power_estimation_confirm": "Vorschlag übernehmen",
+  "power_estimation_saved": "Gespeichert. Deine Kraftwerte wurden aus den letzten Anstrengungen aktualisiert.",
+  "power_estimation_failed": "Diese Werte konnten nicht gespeichert werden. Versuche es erneut.",
+  "power_estimation_current": "Aktuelle Werte in OA: {values}",
+  "power_estimation_sources_title": "Grundlagen der Schätzung",
+  "power_estimation_sources_fit": "CP und W’ stammen aus einem gemeinsamen Fit auf diese Anstrengungen (5–30 Min):",
+  "power_estimation_sources_pmax": "Pmax stammt aus diesen kurzen Anstrengungen (≤ 60 s):",
+  "power_estimation_source_item": "{duration} mit {power} W ({date})",
+  "power_estimation_duration_s": "{seconds} s",
+  "power_estimation_duration_min": "{minutes} Min",
+  "power_estimation_needs_data_title": "Noch nicht genug aktuelle Anstrengungen",
+  "power_estimation_needs_data_message": "CP, W' und Pmax werden aus deinen Bestleistungen über 5 bis 30 Minuten geschätzt. Mache einen Testversuch (z. B. eine 20-Minuten-Bestleistung), um die Vorschläge freizuschalten.",
+  "metric_pmax_cycling": "Spitzenleistung (Rad)"
 }

@@ -4984,5 +4984,22 @@
   "sweat_lost": "流汗量",
   "fluids_ingested": "飲水量",
   "kcal": "kcal",
-  "ml": "ml"
+  "ml": "ml",
+  "power_estimation_suggestion": "根據你最近 {days} 天的 {efforts} 個最佳自行車成績估算。請核對數值並確認，以更新你的功率指標。",
+  "power_estimation_cp": "臨界功率 (W)",
+  "power_estimation_wprime": "W’ (kJ)",
+  "power_estimation_pmax": "最大功率 (W)",
+  "power_estimation_confirm": "套用建議",
+  "power_estimation_saved": "已儲存。你的功率指標已根據近期成績更新。",
+  "power_estimation_failed": "無法儲存這些數值。請重試。",
+  "power_estimation_current": "OA 中的當前值：{values}",
+  "power_estimation_sources_title": "來源成績",
+  "power_estimation_sources_fit": "CP 和 W’ 來自對這些成績（5–30 分鐘）的聯合擬合：",
+  "power_estimation_sources_pmax": "Pmax 來自這些短時間成績（≤ 60 秒）：",
+  "power_estimation_source_item": "{duration}，{power} W（{date}）",
+  "power_estimation_duration_s": "{seconds} 秒",
+  "power_estimation_duration_min": "{minutes} 分鐘",
+  "power_estimation_needs_data_title": "最近的成績還不夠",
+  "power_estimation_needs_data_message": "CP、W' 和 Pmax 根據你 5 到 30 分鐘的最佳成績估算。完成一次測試成績（例如 20 分鐘最佳）即可解鎖建議。",
+  "metric_pmax_cycling": "最大功率（騎行）"
 }

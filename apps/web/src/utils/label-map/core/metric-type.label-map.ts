@@ -69,6 +69,7 @@ export const metricTypeLabelMap: Record<METRIC_TYPE, string> = {
   [METRIC_TYPE.CRITICAL_POWER_RUNNING]: m.metric_critical_power_running(),
   [METRIC_TYPE.CRITICAL_POWER_CYCLING]: m.metric_critical_power_cycling(),
   [METRIC_TYPE.W_PRIME_CYCLING]: m.metric_w_prime_cycling(),
+  [METRIC_TYPE.PMAX_CYCLING]: m.metric_pmax_cycling(),
   [METRIC_TYPE.VO2MAX]: m.metric_vo2max(),
   [METRIC_TYPE.VO2MAX_CYCLING]: m.metric_vo2max_cycling(),
   [METRIC_TYPE.FTP_RUNNING]: m.metric_ftp_running(),

@@ -21,8 +21,12 @@ import {
   FTP_MODEL_EFFORTS,
   FTP_MODEL_SPORTS,
   GetRecordEffortsQueryDto,
+  MAX_FIT_DURATION_SECONDS,
+  MIN_FIT_DURATION_SECONDS,
   ModeledMetricsDto,
+  PMAX_MAX_DURATION_SECONDS,
   PowerEffort,
+  PowerEstimationDto,
   RECORD_TYPE,
   RecordEffortDto,
   RecordExclusionDto,
@@ -33,6 +37,7 @@ import {
   YearReviewRecordDto,
   median,
   modelFtp,
+  powerEstimation,
   runEnergyPerMetre,
 } from '@openathlete/shared';
 
@@ -331,6 +336,91 @@ export class RecordService {
       days: FTP_MODEL_DAYS,
       ftpRunning: modelFtp(running),
       ftpCycling: modelFtp(cycling),
+    };
+  }
+
+  /**
+   * CP / W' / Pmax estimated from the cycling power bests of the last days,
+   * a proposal the athlete confirms and enters — never saved by this call.
+   * CP/W' from a Monod-Scherrer fit on the 5-30 min bests (the window that
+   * matches both a 20 min best and race W' use); Pmax the best effort of
+   * 60 s or less. Null values when the records say too little.
+   */
+  async getPowerEstimation(
+    user: AuthUser,
+    athleteId?: Athlete['athleteId'],
+    now = new Date(),
+  ): Promise<PowerEstimationDto> {
+    const targetAthleteId = await this.targetAthleteId(user, athleteId);
+    const from = new Date(now);
+    from.setUTCHours(0, 0, 0, 0);
+    from.setUTCDate(from.getUTCDate() - FTP_MODEL_DAYS);
+
+    // Best power of each duration, cycling modalities, exclusions set aside.
+    const rows = await this.prisma.$queryRaw<BestRecordRow[]>`
+      SELECT DISTINCT ON (r.duration)
+        r.record_id, r.type, r.distance, r.duration, r.value, r.date,
+        a.event_id, e.name AS activity_name
+      FROM record r
+      JOIN event_activity a ON a.event_activity_id = r.event_activity_id
+      LEFT JOIN event e ON e.event_id = a.event_id
+      WHERE r.athlete_id = ${targetAthleteId}
+        AND r.type = 'POWER'
+        AND a.sport::text IN (${Prisma.join([...FTP_MODEL_SPORTS.cycling])})
+        AND r.date >= ${from}
+        AND ${notExcluded}
+      ORDER BY r.duration, r.value DESC`;
+    const estimation = powerEstimation(rows.map(toBestRecord));
+    const round1 = (value: number): number => Math.round(value * 10) / 10;
+    const pmax = estimation?.pmax ?? null;
+    // Review #378: the efforts behind each suggested value — the bests the
+    // CP/W' joint fit used (5-30 min window) and the short bests (≤ 60 s) the
+    // Pmax was read from, each with its date and activity. Empty without a
+    // suggestion.
+    const toSource = (row: BestRecordRow) => ({
+      duration: row.duration as number,
+      power: round1(row.value),
+      date: row.date,
+      activityName: row.activity_name,
+    });
+    const byDuration = (a: BestRecordRow, b: BestRecordRow): number =>
+      (a.duration as number) - (b.duration as number);
+    const fitSources = rows
+      .filter(
+        (r) =>
+          r.duration != null &&
+          r.duration >= MIN_FIT_DURATION_SECONDS &&
+          r.duration <= MAX_FIT_DURATION_SECONDS,
+      )
+      .sort(byDuration)
+      .map(toSource);
+    const pmaxSources = rows
+      .filter(
+        (r) => r.duration != null && r.duration <= PMAX_MAX_DURATION_SECONDS,
+      )
+      .sort(byDuration)
+      .map(toSource);
+    return {
+      from,
+      days: FTP_MODEL_DAYS,
+      critical: estimation === null ? null : round1(estimation.critical),
+      // W' is modelled in joules; the metric and the chart read kilojoules.
+      reserve: estimation === null ? null : round1(estimation.reserve / 1000),
+      pmax: pmax === null ? null : round1(pmax),
+      criticalMargin:
+        estimation === null ? null : round1(estimation.criticalMargin),
+      reserveMargin:
+        estimation === null ? null : round1(estimation.reserveMargin / 1000),
+      efforts: estimation?.efforts.length ?? 0,
+      sources:
+        estimation === null
+          ? { critical: [], reserve: [], pmax: [] }
+          : {
+              critical: fitSources,
+              // CP and W' come from the same joint 2P fit — same efforts.
+              reserve: fitSources,
+              pmax: pmaxSources,
+            },
     };
   }
 
