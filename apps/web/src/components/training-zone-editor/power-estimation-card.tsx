@@ -84,7 +84,7 @@ export function PowerEstimationCard({
   // CP and W' are mandatory and must be strictly positive. Pmax is optional:
   // an athlete with no effort < 60 s in the window gets no Pmax suggestion, and
   // Number('') === 0 would slip through isMetricValueAllowed (PMAX is not in
-  // ZERO_MEANS_MISSING) and persist an aberrant 0 W. Review 2.6 blocker.
+  // ZERO_MEANS_MISSING) and persist an aberrant 0 W (#378).
   const valid =
     cpValue > 0 &&
     wPrimeValue > 0 &&

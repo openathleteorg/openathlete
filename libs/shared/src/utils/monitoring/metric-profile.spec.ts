@@ -21,7 +21,7 @@ describe('metric values a person can enter', () => {
     [METRIC_TYPE.DAILY_STEPS, 0, true],
     // Power profile: 0 W / 0 kJ is never a real value. An athlete without a
     // recent sub-60 s effort gets no Pmax suggestion, and a 0 placeholder must
-    // never be persisted (review 2.6).
+    // never be persisted (#378).
     [METRIC_TYPE.PMAX_CYCLING, 0, false],
     [METRIC_TYPE.PMAX_CYCLING, 787, true],
     [METRIC_TYPE.CRITICAL_POWER_CYCLING, 0, false],
