@@ -154,7 +154,7 @@ export class MenstrualCycleController {
   @ApiOperation({
     summary: 'Log a period',
     description:
-      "Days are those of the athlete's calendar. Leave endDate out while the period lasts.",
+      "Days are those of the athlete's calendar. Leave endDate out while the period lasts: it then counts for ten days at most, and another one can start after them.",
   })
   @ApiBody({
     schema: {

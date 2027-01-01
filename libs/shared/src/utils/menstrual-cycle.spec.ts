@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { MENSTRUAL_REGULARITY } from '../types/misc/core/menstrual.enum';
-import { summarizeMenstrualCycle } from './menstrual-cycle';
+import {
+  menstrualCalendarDays,
+  menstrualPeriodLastDay,
+  menstrualPeriodOn,
+  summarizeMenstrualCycle,
+} from './menstrual-cycle';
 
 /** First days of consecutive cycles of these lengths */
 const startsOf = (first: string, lengths: number[]): string[] => {
@@ -82,5 +87,70 @@ describe('summarizeMenstrualCycle', () => {
     );
     expect(summary.cycleLengths).toEqual([28, 28, 28, 28, 28, 28]);
     expect(summary.regularity).toBe(MENSTRUAL_REGULARITY.REGULAR);
+  });
+});
+
+describe('menstrualPeriodLastDay', () => {
+  it('is the day logged, or the tenth day of a period left open', () => {
+    expect(
+      menstrualPeriodLastDay({
+        startDate: '2026-02-25',
+        endDate: '2026-03-01',
+      }),
+    ).toBe('2026-03-01');
+    expect(
+      menstrualPeriodLastDay({ startDate: '2026-02-25', endDate: null }),
+    ).toBe('2026-03-06');
+  });
+});
+
+describe('menstrualPeriodOn', () => {
+  const open = { startDate: '2026-02-25', endDate: null };
+  const closed = { startDate: '2026-01-28', endDate: '2026-02-01' };
+
+  it('finds the period that covers the day', () => {
+    expect(menstrualPeriodOn([open, closed], '2026-02-01')).toBe(closed);
+    expect(menstrualPeriodOn([open, closed], '2026-02-02')).toBeUndefined();
+    expect(menstrualPeriodOn([open, closed], '2026-03-06')).toBe(open);
+    expect(menstrualPeriodOn([open, closed], '2026-03-07')).toBeUndefined();
+  });
+});
+
+describe('menstrualCalendarDays', () => {
+  const period = { startDate: '2026-03-03', endDate: '2026-03-04' };
+
+  it('goes from the first period to today, without a prediction', () => {
+    expect(
+      menstrualCalendarDays([period], {
+        from: '2026-03-01',
+        to: '2026-03-31',
+        today: '2026-03-06',
+      }),
+    ).toEqual({
+      '2026-03-03': { cycleDay: 1, period: true },
+      '2026-03-04': { cycleDay: 2, period: true },
+      '2026-03-05': { cycleDay: 3, period: false },
+      '2026-03-06': { cycleDay: 4, period: false },
+    });
+  });
+
+  it('starts again at each period, whatever the order', () => {
+    const days = menstrualCalendarDays(
+      [{ startDate: '2026-03-30', endDate: null }, period],
+      { from: '2026-03-29', to: '2026-03-31', today: '2026-04-30' },
+    );
+    expect(Object.values(days).map(({ cycleDay }) => cycleDay)).toEqual([
+      27, 1, 2,
+    ]);
+  });
+
+  it('stops after 90 days without a period', () => {
+    const days = menstrualCalendarDays([period], {
+      from: '2026-05-30',
+      to: '2026-06-30',
+      today: '2026-12-31',
+    });
+    expect(Object.keys(days).at(-1)).toBe('2026-05-31');
+    expect(days['2026-05-31'].cycleDay).toBe(90);
   });
 });

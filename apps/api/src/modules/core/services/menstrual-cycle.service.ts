@@ -16,6 +16,8 @@ import {
 import {
   CreateMenstrualPeriodDto,
   MENSTRUAL_FLOW,
+  MENSTRUAL_MAX_PERIOD_DAYS,
+  MENSTRUAL_OPEN_PERIOD_DAYS,
   MENSTRUAL_SYMPTOM,
   MENSTRUAL_TRACKING_OFF_ERROR,
   MenstrualCycleDto,
@@ -28,6 +30,7 @@ import {
   SaveMenstrualDayLogDto,
   UpdateMenstrualPeriodDto,
   UpdateMenstrualSettingsDto,
+  menstrualPeriodLastDay,
   summarizeMenstrualCycle,
 } from '@openathlete/shared';
 
@@ -51,9 +54,6 @@ const SYMPTOMS = new Set<string>(Object.values(MENSTRUAL_SYMPTOM));
  * Nothing here is logged or emitted as an event: no log line, analytics
  * event, push or email may carry this data.
  */
-/** Past this, a year or a month was mistyped */
-const MAX_PERIOD_DAYS = 60;
-
 @Injectable()
 export class MenstrualCycleService {
   constructor(
@@ -178,18 +178,16 @@ export class MenstrualCycleService {
     user: AuthUser,
     dto: CreateMenstrualPeriodDto,
   ): Promise<MenstrualPeriodDto> {
-    const athleteId = await this.trackingAthleteId(user);
     const data = {
       startDate: toDate(dto.startDate),
       endDate: dto.endDate ? toDate(dto.endDate) : null,
     };
-    await this.assertPeriodFits(user, athleteId, data);
-
-    return periodDto(
-      await this.savingPeriod(() =>
-        this.prisma.menstrualPeriod.create({ data: { athleteId, ...data } }),
-      ),
-    );
+    return this.writing(user, async (tx, athleteId) => {
+      await this.assertPeriodFits(tx, user, athleteId, data);
+      return periodDto(
+        await tx.menstrualPeriod.create({ data: { athleteId, ...data } }),
+      );
+    });
   }
 
   async updatePeriod(
@@ -197,32 +195,27 @@ export class MenstrualCycleService {
     menstrualPeriodId: number,
     dto: UpdateMenstrualPeriodDto,
   ): Promise<MenstrualPeriodDto> {
-    const athleteId = await this.trackingAthleteId(user);
-    const period = await this.prisma.menstrualPeriod.findFirst({
-      where: { menstrualPeriodId, athleteId },
+    return this.writing(user, async (tx, athleteId) => {
+      const period = await tx.menstrualPeriod.findFirst({
+        where: { menstrualPeriodId, athleteId },
+      });
+      if (!period) throw new NotFoundException('Period not found');
+
+      const data = {
+        startDate: dto.startDate ? toDate(dto.startDate) : period.startDate,
+        // Left out keeps the end, null clears it
+        endDate:
+          dto.endDate === undefined
+            ? period.endDate
+            : dto.endDate
+              ? toDate(dto.endDate)
+              : null,
+      };
+      await this.assertPeriodFits(tx, user, athleteId, data, menstrualPeriodId);
+      return periodDto(
+        await tx.menstrualPeriod.update({ where: { menstrualPeriodId }, data }),
+      );
     });
-    if (!period) throw new NotFoundException('Period not found');
-
-    const data = {
-      startDate: dto.startDate ? toDate(dto.startDate) : period.startDate,
-      // Left out keeps the end, null clears it
-      endDate:
-        dto.endDate === undefined
-          ? period.endDate
-          : dto.endDate
-            ? toDate(dto.endDate)
-            : null,
-    };
-    await this.assertPeriodFits(user, athleteId, data, menstrualPeriodId);
-
-    return periodDto(
-      await this.savingPeriod(() =>
-        this.prisma.menstrualPeriod.update({
-          where: { menstrualPeriodId },
-          data,
-        }),
-      ),
-    );
   }
 
   async deletePeriod(user: AuthUser, menstrualPeriodId: number): Promise<void> {
@@ -238,14 +231,10 @@ export class MenstrualCycleService {
     user: AuthUser,
     dto: SaveMenstrualDayLogDto,
   ): Promise<MenstrualDayLogDto> {
-    const athleteId = await this.trackingAthleteId(user);
     const date = toDate(dto.date);
-    await this.assertNotFuture(user, date);
-
     const flow = dto.flow as MenstrualFlow | null;
-    return this.prisma.$transaction(async (tx) => {
-      // First, and without nested writes: it then locks the row of the day,
-      // so two saves at once replace the symptoms one after the other
+    return this.writing(user, async (tx, athleteId) => {
+      await this.assertNotFuture(tx, user, date);
       const { menstrualDayLogId } = await tx.menstrualDayLog.upsert({
         where: { athleteId_date: { athleteId, date } },
         create: { athleteId, date, flow },
@@ -283,10 +272,12 @@ export class MenstrualCycleService {
   async deleteAll(user: AuthUser): Promise<void> {
     const where = { athleteId: this.ownAthleteId(user) };
     await this.prisma.$transaction([
+      // First: it waits for what is being saved (writing), which the next
+      // lines then delete, and refuses what comes after
+      this.prisma.menstrualSettings.deleteMany({ where }),
       this.prisma.menstrualShare.deleteMany({ where }),
       this.prisma.menstrualDayLog.deleteMany({ where }),
       this.prisma.menstrualPeriod.deleteMany({ where }),
-      this.prisma.menstrualSettings.deleteMany({ where }),
     ]);
   }
 
@@ -308,8 +299,7 @@ export class MenstrualCycleService {
     user: AuthUser,
     coachUserId: number,
   ): Promise<MenstrualShareDto[]> {
-    const athleteId = await this.trackingAthleteId(user);
-    await this.prisma.$transaction(async (tx) => {
+    await this.writing(user, async (tx, athleteId) => {
       // Locks the link: if it is being ended at the same time, either this
       // sees it gone, or the clean-up that follows sees the new share
       const links = await tx.$queryRaw<unknown[]>`
@@ -356,6 +346,26 @@ export class MenstrualCycleService {
   }
 
   /**
+   * Runs a write with the athlete's settings locked. Two requests at once
+   * thus go one after the other: the second sees the period of the first when
+   * it looks for an overlap, and nothing is saved behind deleteAll.
+   */
+  private async writing<T>(
+    user: AuthUser,
+    write: (tx: Prisma.TransactionClient, athleteId: number) => Promise<T>,
+  ): Promise<T> {
+    const athleteId = this.ownAthleteId(user);
+    return this.prisma.$transaction(async (tx) => {
+      const tracking = await tx.$queryRaw<unknown[]>`
+        SELECT 1 FROM menstrual_settings
+        WHERE athlete_id = ${athleteId} AND enabled_at IS NOT NULL
+        FOR UPDATE`;
+      if (tracking.length === 0) throw trackingOff();
+      return write(tx, athleteId);
+    });
+  }
+
+  /**
    * The athlete to read. A coach gets the same answer whether the athlete
    * does not share, turned the tracking off or never used it.
    */
@@ -379,8 +389,12 @@ export class MenstrualCycleService {
     return { athleteId: athlete.athleteId, timeZone: athlete.user.timeZone };
   }
 
-  private async assertNotFuture(user: AuthUser, date: Date): Promise<void> {
-    const { timeZone } = await this.prisma.user.findUniqueOrThrow({
+  private async assertNotFuture(
+    tx: Prisma.TransactionClient,
+    user: AuthUser,
+    date: Date,
+  ): Promise<void> {
+    const { timeZone } = await tx.user.findUniqueOrThrow({
       where: { userId: user.userId },
       select: { timeZone: true },
     });
@@ -390,6 +404,7 @@ export class MenstrualCycleService {
   }
 
   private async assertPeriodFits(
+    tx: Prisma.TransactionClient,
     user: AuthUser,
     athleteId: number,
     { startDate, endDate }: Pick<MenstrualPeriod, 'startDate' | 'endDate'>,
@@ -400,44 +415,36 @@ export class MenstrualCycleService {
     }
     if (
       endDate &&
-      endDate.getTime() - startDate.getTime() >= MAX_PERIOD_DAYS * 86_400_000
+      endDate.getTime() - startDate.getTime() >=
+        MENSTRUAL_MAX_PERIOD_DAYS * 86_400_000
     ) {
       throw new BadRequestException('This period is too long');
     }
-    const lastDay = endDate ?? startDate;
-    await this.assertNotFuture(user, lastDay);
+    await this.assertNotFuture(tx, user, endDate ?? startDate);
 
-    // A period without an end only counts for its first day here
-    const overlapping = await this.prisma.menstrualPeriod.findFirst({
+    // A period without an end counts for the days the calendar shows it on
+    const lastDay = toDate(
+      menstrualPeriodLastDay({
+        startDate: toKey(startDate),
+        endDate: endDate && toKey(endDate),
+      }),
+    );
+    const openSince = new Date(
+      startDate.getTime() - (MENSTRUAL_OPEN_PERIOD_DAYS - 1) * 86_400_000,
+    );
+    const overlapping = await tx.menstrualPeriod.findFirst({
       where: {
         athleteId,
         menstrualPeriodId: { not: exceptId },
         startDate: { lte: lastDay },
         OR: [
           { endDate: { gte: startDate } },
-          { endDate: null, startDate: { gte: startDate } },
+          { endDate: null, startDate: { gte: openSince } },
         ],
       },
       select: { menstrualPeriodId: true },
     });
     if (overlapping) throw periodOverlaps();
-  }
-
-  /** Two requests at once can both pass the check: the unique key decides */
-  private async savingPeriod(
-    save: () => Promise<MenstrualPeriod>,
-  ): Promise<MenstrualPeriod> {
-    try {
-      return await save();
-    } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
-        throw periodOverlaps();
-      }
-      throw error;
-    }
   }
 }
 
