@@ -187,6 +187,38 @@ describe('an activity read on its own (PostgreSQL)', () => {
       );
     });
 
+    it('writes the stored totals into the FIT session', async () => {
+      await prisma.eventActivity.update({
+        where: { eventId: RUN_EVENT_ID },
+        data: {
+          stream: { time: [0, 1, 2], heartrate: [130, 131, 132] },
+          averageSpeed: 3.125,
+          maxSpeed: 5.5,
+          averageCadence: 86,
+          maxWatts: 380,
+          weightedAverageWatts: 265,
+          kilojoules: 812.5,
+          rpe: 0.6,
+        },
+      });
+      const fit = await events.getEventFit(athlete, RUN_EVENT_ID);
+      const sdk = process.getBuiltinModule('module').createRequire(__filename)(
+        '@garmin/fitsdk',
+      );
+      const decoder = new sdk.Decoder(
+        sdk.Stream.fromByteArray(Array.from(fit.content)),
+      );
+      expect(decoder.read().messages.sessionMesgs[0]).toMatchObject({
+        enhancedAvgSpeed: 3.125,
+        enhancedMaxSpeed: 5.5,
+        avgCadence: 86,
+        maxPower: 380,
+        normalizedPower: 265,
+        totalWork: 812500,
+        workoutRpe: 60,
+      });
+    });
+
     it("is not given for another athlete's activity", async () => {
       const stranger = {
         userId: 999999,

@@ -85,6 +85,41 @@ const within = (
 ): number | undefined =>
   finite(value) && value >= min && value <= max ? value : undefined;
 
+/** The session fields `prepareManualFit` reads, from the activity's figures */
+function sessionFigures(activity: {
+  averageSpeed?: number | null;
+  maxSpeed?: number | null;
+  averageCadence?: number | null;
+  maxWatts?: number | null;
+  weightedAverageWatts?: number | null;
+  kilojoules?: number | null;
+  rpe?: number | null;
+}) {
+  // Rounded to what FIT stores first, so the range check is on what is written
+  const round = (value: number | null | undefined, scale = 1) =>
+    finite(value) ? Math.round(value * scale) / scale : undefined;
+  const times = (value: number | null | undefined, factor: number) =>
+    finite(value) ? value * factor : undefined;
+  const averageSpeed = within(round(activity.averageSpeed, 1000), 0, 4e6);
+  const maxSpeed = within(round(activity.maxSpeed, 1000), 0, 4e6);
+  const figures = {
+    enhancedAvgSpeed: averageSpeed,
+    enhancedMaxSpeed: maxSpeed,
+    // The 16-bit fields too, for the readers that know only them
+    avgSpeed: within(averageSpeed, 0, 65.534),
+    maxSpeed: within(maxSpeed, 0, 65.534),
+    avgCadence: within(round(activity.averageCadence), 0, 254),
+    maxPower: within(round(activity.maxWatts), 0, 65534),
+    normalizedPower: within(round(activity.weightedAverageWatts), 0, 65534),
+    totalWork: within(round(times(activity.kilojoules, 1000)), 0, 4e9),
+    // Borg CR10 times ten, as Garmin writes it; 0 would mean unset
+    workoutRpe: within(round(times(activity.rpe, 100)), 1, 100),
+  };
+  return Object.fromEntries(
+    Object.entries(figures).filter(([, value]) => value !== undefined),
+  );
+}
+
 /**
  * FIT times are seconds since 1989-12-31 UTC. Plain numbers rather than
  * dates: the SDK recognises only dates of its own realm.
@@ -112,6 +147,14 @@ export function activityToFit(
     averageHeartrate?: number | null;
     maxHeartrate?: number | null;
     averageWatts?: number | null;
+    averageSpeed?: number | null;
+    maxSpeed?: number | null;
+    averageCadence?: number | null;
+    maxWatts?: number | null;
+    weightedAverageWatts?: number | null;
+    kilojoules?: number | null;
+    /** 0.0-1.0 */
+    rpe?: number | null;
     /** The Garmin device the data comes from, which must be named */
     garminDevice?: { name: string | null } | null;
   },
@@ -239,6 +282,7 @@ export function activityToFit(
   encoder.onMesg(LAP, { ...totals, messageIndex: 0 });
   encoder.onMesg(SESSION, {
     ...totals,
+    ...sessionFigures(activity),
     messageIndex: 0,
     firstLapIndex: 0,
     numLaps: 1,

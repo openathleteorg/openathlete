@@ -1,7 +1,7 @@
 import { SPORT_TYPE } from '@openathlete/shared';
 
 import { activityToFit, fitFileName, toFitSport } from './activity-fit';
-import { fitSport } from './manual-fit-import';
+import { fitSport, prepareManualFit } from './manual-fit-import';
 import { FitParserStrategy } from './strategies/fit-parser.strategy';
 
 jest.mock('@garmin/fitsdk', () => {
@@ -92,6 +92,78 @@ describe('activityToFit', () => {
       avgPower: 210,
       avgHeartRate: 141,
     });
+  });
+
+  it('keeps the totals the importer reads through an export and a re-import', async () => {
+    const totals = {
+      ...ride,
+      averageSpeed: 8.123,
+      maxSpeed: 12.5,
+      averageCadence: 89,
+      maxWatts: 412,
+      weightedAverageWatts: 223,
+      kilojoules: 0.84,
+      rpe: 0.7,
+    };
+    const reimport = async (activity: Parameters<typeof activityToFit>[0]) =>
+      prepareManualFit(
+        await new FitParserStrategy().parse(
+          Uint8Array.from(activityToFit(activity, stream)!).buffer,
+        ),
+      ).activity;
+    const once = await reimport(totals);
+    expect(once).toEqual({
+      sport: SPORT_TYPE.CYCLING,
+      distance: 40,
+      movingTime: 4,
+      elevationGain: 2,
+      averageSpeed: 8.123,
+      maxSpeed: 12.5,
+      averageHeartrate: 141,
+      maxHeartrate: 150,
+      averageCadence: 89,
+      averageWatts: 210,
+      maxWatts: 412,
+      weightedAverageWatts: 223,
+      kilojoules: 0.84,
+      rpe: 0.7,
+    });
+    // And again: a file exported from a re-imported activity is the same
+    expect(await reimport({ ...totals, ...once })).toEqual(once);
+  });
+
+  it('writes speeds past the 16-bit fields in the enhanced ones only', () => {
+    const session = decode(
+      activityToFit({ ...ride, averageSpeed: 70, maxSpeed: 80 }, stream)!,
+    ).sessionMesgs[0];
+    expect(session.enhancedAvgSpeed).toBe(70);
+    expect(session.enhancedMaxSpeed).toBe(80);
+    expect(session.avgSpeed).toBeUndefined();
+    expect(session.maxSpeed).toBeUndefined();
+  });
+
+  it('leaves out the totals it has not, or that FIT cannot hold', () => {
+    const session = decode(
+      activityToFit(
+        {
+          ...ride,
+          averageCadence: null,
+          maxWatts: 70000,
+          rpe: 0,
+          kilojoules: Number.NaN,
+        },
+        stream,
+      )!,
+    ).sessionMesgs[0];
+    for (const field of [
+      'avgCadence',
+      'maxPower',
+      'workoutRpe',
+      'totalWork',
+      'normalizedPower',
+      'enhancedAvgSpeed',
+    ])
+      expect(session[field]).toBeUndefined();
   });
 
   it('marks timer pauses with timer events', () => {
