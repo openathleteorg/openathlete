@@ -263,6 +263,26 @@ describe('planned FIT workouts', () => {
       ).rejects.toThrow();
     },
   );
+  it.each([
+    { type: 'HEARTRATE', sport: 'RUNNING' },
+    { type: 'POWER', sport: 'CYCLING' },
+    { type: 'POWER', sport: 'RUNNING' },
+  ])(
+    'reads a $type share without its metric as a percentage ($sport)',
+    async ({ type, sport }) => {
+      const { steps } = await decode(
+        session(sport, [
+          step('TIME', 60, {
+            targets: [{ targetType: type, targetMin: 0.7, targetMax: 0.8 }],
+          }),
+        ]),
+      );
+      expect(steps[0]).toMatchObject({
+        customTargetValueLow: 70,
+        customTargetValueHigh: 80,
+      });
+    },
+  );
   it('keeps FTP-relative watts distinct from absolute watts', async () => {
     const { steps } = await decode(
       session('CYCLING', [

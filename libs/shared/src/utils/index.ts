@@ -65,7 +65,11 @@ export {
   isMetricCompatibleWithTarget,
   targetMetricMap,
 } from './target-metric.map';
-export { getTargetIntensity, DEFAULT_METRIC_VALUES } from './target-intensity';
+export {
+  getTargetIntensity,
+  looksLikePercentage,
+  DEFAULT_METRIC_VALUES,
+} from './target-intensity';
 export * from './activity-decoupling';
 export * from './activity-detection';
 export * from './activity-corrections';

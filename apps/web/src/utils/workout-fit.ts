@@ -12,6 +12,7 @@ import {
   type WorkoutStep,
   type ZoneCandidate,
   catalogExercise,
+  looksLikePercentage,
   zoneForTarget,
   zoneReferenceSchema,
   zoneValueForSport,
@@ -179,6 +180,13 @@ function customTarget(
     }
   } else {
     [low, high] = bounds(target);
+    // A share without its metric, as the workout view reads it
+    if (!metric && looksLikePercentage(high)) {
+      if (type === 'HEARTRATE') metric = 'HR_MAX';
+      if (type === 'POWER')
+        metric =
+          sports[sport].sport === 'running' ? 'FTP_RUNNING' : 'FTP_CYCLING';
+    }
   }
   check(low >= 0 && high >= low && high > 0);
   const targetTypes: Record<string, WorkoutStepMesg['targetType']> = {
