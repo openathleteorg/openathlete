@@ -293,6 +293,14 @@ describe('menstrual cycle (PostgreSQL)', () => {
         }),
       ).rejects.toBeInstanceOf(BadRequestException);
 
+      // A mistyped year
+      await expect(
+        service.createPeriod(ana, {
+          startDate: '2025-01-01',
+          endDate: '2026-01-04',
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
       // Its own days do not count against a period
       expect(
         await service.updatePeriod(ana, period.menstrualPeriodId, {

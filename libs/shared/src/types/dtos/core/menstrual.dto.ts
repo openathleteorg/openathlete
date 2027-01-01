@@ -20,7 +20,8 @@ const dateKey = z
     return (
       !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
     );
-  }, 'This day does not exist');
+  }, 'This day does not exist')
+  .refine((value) => value >= '1900-01-01', 'This day is too long ago');
 
 export const updateMenstrualSettingsDtoSchema = z
   .object({

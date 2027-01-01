@@ -15,6 +15,7 @@ describe('menstrual DTOs', () => {
     expect(accepts('2026-02-30')).toBe(false);
     expect(accepts('2026-13-01')).toBe(false);
     expect(accepts('2026-02-28T10:00:00Z')).toBe(false);
+    expect(accepts('0026-02-28')).toBe(false);
   });
 
   describe('day log', () => {

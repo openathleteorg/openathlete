@@ -51,6 +51,9 @@ const SYMPTOMS = new Set<string>(Object.values(MENSTRUAL_SYMPTOM));
  * Nothing here is logged or emitted as an event: no log line, analytics
  * event, push or email may carry this data.
  */
+/** Past this, a year or a month was mistyped */
+const MAX_PERIOD_DAYS = 60;
+
 @Injectable()
 export class MenstrualCycleService {
   constructor(
@@ -394,6 +397,12 @@ export class MenstrualCycleService {
   ): Promise<void> {
     if (endDate && endDate < startDate) {
       throw new BadRequestException('A period cannot end before it starts');
+    }
+    if (
+      endDate &&
+      endDate.getTime() - startDate.getTime() >= MAX_PERIOD_DAYS * 86_400_000
+    ) {
+      throw new BadRequestException('This period is too long');
     }
     const lastDay = endDate ?? startDate;
     await this.assertNotFuture(user, lastDay);
