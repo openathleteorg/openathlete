@@ -24,14 +24,20 @@ import { getPainScoreColor } from '@/utils/color';
 import { injuryStatusLabelMap } from '@/utils/label-map/core';
 import { cn } from '@/utils/shadcn';
 import { format } from 'date-fns';
-import { Trash } from 'lucide-react';
+import { Pencil, Trash } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
-import { AthleteInjury, INJURY_STATUS } from '@openathlete/shared';
+import {
+  AthleteInjury,
+  INJURY_STATUS,
+  UpdateInjuryDto,
+  painOutOf10,
+} from '@openathlete/shared';
 
 import { ConfirmAction } from '../confirm-action';
 import { Button } from '../ui/button';
+import { Dialog, DialogContent, DialogTitle } from '../ui/dialog';
 import {
   Select,
   SelectContent,
@@ -40,6 +46,24 @@ import {
   SelectValue,
 } from '../ui/select';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
+import { InjuryForm, InjuryFormValues } from './injury-form';
+
+/**
+ * Only what the athlete changed. The pain matters most: a score the AI read
+ * from an answer can fall between two whole numbers, and correcting the
+ * context must not round it.
+ */
+const changesOf = (
+  injury: AthleteInjury,
+  values: InjuryFormValues,
+): UpdateInjuryDto => ({
+  ...(values.location !== injury.location && { location: values.location }),
+  ...(values.painOutOf10 !== painOutOf10(injury.painScore) && {
+    painOutOf10: values.painOutOf10,
+  }),
+  ...(values.status !== injury.status && { status: values.status }),
+  ...(values.context !== injury.context && { context: values.context }),
+});
 
 interface InjuryLogsTableProps {
   athleteId?: number;
@@ -56,6 +80,26 @@ export function InjuryLogsTable({
   const [pendingDelete, setPendingDelete] = useState<AthleteInjury | null>(
     null,
   );
+
+  const [editing, setEditing] = useState<AthleteInjury | null>(null);
+
+  const submitEdit = (values: InjuryFormValues) => {
+    if (!editing) return;
+    const body = changesOf(editing, values);
+    // Saving would move the entry's date for nothing
+    if (Object.keys(body).length === 0) {
+      setEditing(null);
+      return;
+    }
+    updateInjury.mutate(
+      { athleteInjuryId: editing.athleteInjuryId, body },
+      {
+        onSuccess: () => setEditing(null),
+        // The form stays open, with what was typed
+        onError: () => toast.error(m.injury_update_failed()),
+      },
+    );
+  };
 
   const setStatus = (injury: AthleteInjury, status: INJURY_STATUS) =>
     updateInjury.mutate(
@@ -101,7 +145,16 @@ export function InjuryLogsTable({
   );
 
   const rowActions = (injury: AthleteInjury) => (
-    <TableCell className="text-right">
+    <TableCell className="text-right whitespace-nowrap">
+      <Button
+        variant="ghost"
+        size="icon"
+        className="max-md:w-11"
+        aria-label={`${m.injury_edit()} ${injury.location}`}
+        onClick={() => setEditing(injury)}
+      >
+        <Pencil className="size-4" />
+      </Button>
       <Button
         variant="ghost"
         size="icon"
@@ -210,6 +263,22 @@ export function InjuryLogsTable({
           </TableBody>
         </Table>
       </CardContent>
+      <Dialog
+        open={editing !== null}
+        onOpenChange={(open) => !open && setEditing(null)}
+      >
+        <DialogContent>
+          <DialogTitle>{m.injury_edit()}</DialogTitle>
+          {editing && (
+            <InjuryForm
+              injury={editing}
+              locations={[...new Set(injuries.map(({ location }) => location))]}
+              isLoading={updateInjury.isPending}
+              onSubmit={submitEdit}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
       <ConfirmAction
         open={pendingDelete !== null}
         onClose={() => setPendingDelete(null)}

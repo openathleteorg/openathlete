@@ -2332,6 +2332,7 @@
   "features_mcp_t_move": "Move ou copia sessões por dias, repete uma a cada algumas semanas.",
   "features_mcp_t_delete": "Exclui apenas sessões planejadas.",
   "features_mcp_t_period": "Blocos de treino e períodos sem treino: viagem, doença, lesão.",
+  "features_mcp_t_injury": "O registro de lesões: anota o que dói e a dor de 0 a 10, acompanha até a recuperação e exclui uma entrada feita por engano.",
   "features_mcp_t_log": "Registra medições e define zonas para cada esporte manualmente ou com base em um limiar.",
   "features_mcp_setup_kicker": "Configuração",
   "features_mcp_setup_title": "Conectado em dois minutos",

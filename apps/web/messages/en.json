@@ -1099,6 +1099,7 @@
   "injury_delete": "Delete injury",
   "injury_delete_confirm": "Delete this injury entry? A training block in the calendar stays: remove it there.",
   "injury_delete_failed": "Couldn't delete this injury. Try again.",
+  "injury_edit": "Edit injury",
   "injury_location_placeholder": "e.g. Achilles left",
   "injury_logged": "Injury recorded",
   "injury_logged_with_block": "Injury recorded, training blocked until {date}",

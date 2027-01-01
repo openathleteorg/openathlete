@@ -1119,6 +1119,7 @@
   "injury_delete": "Supprimer la blessure",
   "injury_delete_confirm": "Supprimer cette entrée ? Un bloc d'entraînement au calendrier reste : supprimez-le là-bas.",
   "injury_delete_failed": "Impossible de supprimer cette blessure. Réessayez.",
+  "injury_edit": "Modifier la blessure",
   "injury_location_placeholder": "ex. tendon d'Achille gauche",
   "injury_logged": "Blessure enregistrée",
   "injury_logged_with_block": "Blessure enregistrée, entraînement bloqué jusqu'au {date}",
