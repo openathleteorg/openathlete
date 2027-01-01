@@ -40,4 +40,5 @@ The same build ships to the Docker image (self-hosted, and hosted with its servi
 
 - `pnpm test`: Vitest unit tests (`*.test.ts`).
 - `pnpm lint` and `pnpm tsc:check`. Rebuild `libs/shared` first if it changed.
+- Swift: `bundle exec fastlane ios check` runs the tests of `ios/App/AppTests`, then builds the app. Code to test goes in a file without Capacitor, added to both targets.
 - User flows: add or extend a Playwright test in `e2e/tests/web` or `e2e/tests/mobile` (see the `e2e` skill).
