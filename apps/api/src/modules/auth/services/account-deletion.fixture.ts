@@ -30,6 +30,12 @@ export const accountFixtureSql = [
   `INSERT INTO provider_account (provider, access_token, athlete_id, updated_at) VALUES ('GARMIN', 'token', 2001, ${now})`,
   `INSERT INTO provider_skipped_import (provider_account_id, external_id, sport) SELECT provider_account_id, 'skipped-walk', 'WALK' FROM provider_account WHERE athlete_id = 2001`,
   `INSERT INTO athlete_injury (location, pain_score, context, status, athlete_id, updated_at) VALUES ('knee', 0.3, 'ctx', 'STABLE', 2001, ${now})`,
+  // Menstrual tracking of both, each sharing with the other as their coach
+  `INSERT INTO menstrual_settings (athlete_id, enabled_at, hormonal_contraception, updated_at) VALUES (2001, ${now}, false, ${now}), (2002, ${now}, NULL, ${now})`,
+  `INSERT INTO menstrual_period (athlete_id, start_date, end_date, updated_at) VALUES (2001, '2026-01-02', '2026-01-06', ${now}), (2002, '2026-01-12', NULL, ${now})`,
+  `INSERT INTO menstrual_day_log (athlete_id, date, flow, updated_at) VALUES (2001, '2026-01-02', 'HEAVY', ${now}), (2002, '2026-01-12', 'LIGHT', ${now})`,
+  `INSERT INTO menstrual_day_symptom (menstrual_day_log_id, symptom, severity) SELECT menstrual_day_log_id, CASE athlete_id WHEN 2001 THEN 'CRAMPS' ELSE 'HEADACHE' END, 2 FROM menstrual_day_log`,
+  `INSERT INTO menstrual_share (athlete_id, coach_user_id) VALUES (2001, 1002), (2002, 1001)`,
 
   // Coaching relationships and invitations, in both directions
   `INSERT INTO coach_athlete (user_id, athlete_id, updated_at) VALUES (1002, 2001, ${now}), (1001, 2002, ${now})`,

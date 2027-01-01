@@ -80,6 +80,7 @@ export * from './wbal-model';
 export * from './capacity-profile';
 export * from './browser-noise';
 export * from './monitoring';
+export * from './menstrual-cycle';
 export * from './zone-colors';
 export * from './zone-models';
 export * from './threshold-zones';

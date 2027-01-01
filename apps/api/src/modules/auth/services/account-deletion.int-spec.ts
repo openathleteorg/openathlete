@@ -142,6 +142,11 @@ describe('AccountDeletionService (PostgreSQL)', () => {
       garmin_personal_item: 1,
       garmin_personal_metric_day: 1,
       athlete: 1,
+      // The coach's own tracking, no longer shared with the deleted user
+      menstrual_settings: 1,
+      menstrual_period: 1,
+      menstrual_day_log: 1,
+      menstrual_day_symptom: 1,
       ai_credential: 1,
       ai_model_preference: 1,
       ai_custom_instruction: 1,

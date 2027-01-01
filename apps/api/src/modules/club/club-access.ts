@@ -152,9 +152,10 @@ async function relinkFromAnotherClub(
 
 /**
  * A coach who no longer coaches an athlete at all takes the athlete out of
- * their own groups, as when they part ways directly.
+ * their own groups, as when they part ways directly, and loses the menstrual
+ * cycle data shared with them: should they come back, they start with nothing.
  */
-export async function pruneCoachGroups(
+export async function cleanUpEndedCoaching(
   tx: Tx,
   pairs: CoachingPair[],
 ): Promise<void> {
@@ -169,6 +170,9 @@ export async function pruneCoachGroups(
         athleteId: pair.athleteId,
         group: { ownerUserId: pair.userId },
       },
+    });
+    await tx.menstrualShare.deleteMany({
+      where: { athleteId: pair.athleteId, coachUserId: pair.userId },
     });
   }
 }
@@ -209,7 +213,7 @@ export async function syncClubAccess(
       const pair = { userId: link.userId, athleteId: link.athleteId };
       if (!(await relinkFromAnotherClub(tx, pair, clubId))) dropped.push(pair);
     }
-    await pruneCoachGroups(tx, dropped);
+    await cleanUpEndedCoaching(tx, dropped);
   }
 
   if (!followAll) return;
@@ -318,7 +322,7 @@ export async function unfollowClubAthlete(
   const removed = await tx.coachAthlete.deleteMany({
     where: { ...pair, clubId },
   });
-  if (removed.count > 0) await pruneCoachGroups(tx, [pair]);
+  if (removed.count > 0) await cleanUpEndedCoaching(tx, [pair]);
 }
 
 /** The club does not let this coach follow this athlete */
