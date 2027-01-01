@@ -437,7 +437,7 @@ describe('RecordService (PostgreSQL)', () => {
     it('returns nulls when too few efforts fall in the window', async () => {
       const rideId = await ride();
       await power(rideId, 300, 317);
-      await power(rideId, 600, 283); // only two -> below the three-effort floor
+      await power(rideId, 600, 283); // only two -> below the four-effort floor
       const est = await service.getPowerEstimation(athlete, undefined, now);
       expect(est.critical).toBeNull();
       expect(est.reserve).toBeNull();
@@ -453,14 +453,17 @@ describe('RecordService (PostgreSQL)', () => {
       const rideId = await ride();
       await power(rideId, 300, 317);
       await power(rideId, 600, 283);
+      await power(rideId, 900, 272);
       await power(rideId, 1200, 267);
       await power(rideId, 1800, 261);
       await prisma.recordExclusion.create({
         data: { eventActivityId: rideId, type: 'POWER', duration: 600 },
       });
       const est = await service.getPowerEstimation(athlete, undefined, now);
-      expect(est.efforts).toBe(3); // the 600 s best is excluded
+      expect(est.efforts).toBe(4); // the 600 s best is excluded
       expect(est.critical).not.toBeNull();
+      // The excluded effort never reaches the suggested values' sources.
+      expect(est.sources.critical.map((s) => s.duration)).not.toContain(600);
     });
 
     it('ignores running records, cycling modalities only', async () => {
