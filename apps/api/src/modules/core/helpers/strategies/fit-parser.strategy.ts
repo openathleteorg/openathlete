@@ -83,6 +83,12 @@ const MAX_SENSOR_GAP_SECONDS = 60;
 const MAX_POWER_GAP_SECONDS = 15;
 
 /**
+ * Running dynamics stop as soon as the athlete walks: a longer gap stays open,
+ * so a walking break remains visible.
+ */
+const MAX_RUNNING_DYNAMICS_GAP_SECONDS = 15;
+
+/**
  * Bridges a short gap as fillSensorGaps does, but leaves a longer one as a
  * null at its own index: the series keeps the length of time, so the channel
  * survives, the chart draws nothing there — as Garmin Connect does while
@@ -125,7 +131,6 @@ function bridgeShortGaps(
 function fillSensorGaps(
   values: (number | null)[],
   time: number[],
-  maxGapSeconds = MAX_SENSOR_GAP_SECONDS,
 ): number[] | null {
   const present = (series: (number | null)[]) =>
     series.filter((value): value is number => value !== null);
@@ -136,7 +141,7 @@ function fillSensorGaps(
   if (values.length !== time.length) return present(values);
   const filled = [...values];
   const bridgeable = (from: number, to: number) =>
-    time[to] - time[from] <= maxGapSeconds;
+    time[to] - time[from] <= MAX_SENSOR_GAP_SECONDS;
 
   const first = known[0];
   const last = known[known.length - 1];
@@ -459,27 +464,43 @@ export class FitParserStrategy implements ActivityParser {
     if (wattsSeries) {
       result.watts = wattsSeries;
     }
-    const verticalOscillationSeries = fillSensorGaps(verticalOscillation, time);
+    const verticalOscillationSeries = bridgeShortGaps(
+      verticalOscillation,
+      time,
+      MAX_RUNNING_DYNAMICS_GAP_SECONDS,
+    );
     if (verticalOscillationSeries) {
       result.verticalOscillation = verticalOscillationSeries;
     }
 
-    const stepLengthSeries = fillSensorGaps(stepLength, time);
+    const stepLengthSeries = bridgeShortGaps(
+      stepLength,
+      time,
+      MAX_RUNNING_DYNAMICS_GAP_SECONDS,
+    );
     if (stepLengthSeries) {
       result.stepLength = stepLengthSeries;
     }
 
-    const verticalRatioSeries = fillSensorGaps(verticalRatio, time);
+    const verticalRatioSeries = bridgeShortGaps(
+      verticalRatio,
+      time,
+      MAX_RUNNING_DYNAMICS_GAP_SECONDS,
+    );
     if (verticalRatioSeries) {
       result.verticalRatio = verticalRatioSeries;
     }
 
-    const respirationSeries = fillSensorGaps(respiration, time);
+    const respirationSeries = bridgeShortGaps(respiration, time);
     if (respirationSeries) {
       result.respiration = respirationSeries;
     }
 
-    const stanceTimeSeries = bridgeShortGaps(stanceTime, time);
+    const stanceTimeSeries = bridgeShortGaps(
+      stanceTime,
+      time,
+      MAX_RUNNING_DYNAMICS_GAP_SECONDS,
+    );
     if (stanceTimeSeries) {
       result.stanceTime = stanceTimeSeries;
     }

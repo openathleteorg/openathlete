@@ -1,3 +1,4 @@
+import { uncompressActivityStream } from '../activity-stream';
 import { extractGarminFitNutrition } from '../garmin';
 import { prepareManualFit } from '../manual-fit-import';
 import { FitParserStrategy } from './fit-parser.strategy';
@@ -204,19 +205,55 @@ describe('FitParserStrategy running dynamics', () => {
     expect(stream.stanceTime).toEqual([270, 280, 290]);
   });
 
-  it('leaves a walking pause open on contact time', async () => {
-    const { stream } = await new FitParserStrategy().parse(
-      dynamicsFitFile(
-        [dynamics(), dynamics(), undefined, dynamics()],
-        [0, 1, 100, 101],
-      ),
-    );
-    // A 99 s gap: the 60 s the other channels bridge is not enough here, and
-    // an open gap stays a null rather than an invented value
-    expect(stream.stanceTime).toEqual([277, 277, null, 277]);
-    // The other channels bridge the same gap and keep their length
-    expect(stream.stepLength).toEqual([1126, 1126, 1126, 1126]);
-  });
+  it.each([
+    { gap: 15, dynamicsOpen: false, respirationOpen: false },
+    { gap: 16, dynamicsOpen: true, respirationOpen: false },
+    { gap: 60, dynamicsOpen: true, respirationOpen: false },
+    { gap: 61, dynamicsOpen: true, respirationOpen: true },
+  ])(
+    'bridges running dynamics up to 15 s and respiration up to 60 s: $gap s',
+    async ({ gap, dynamicsOpen, respirationOpen }) => {
+      const { stream } = await new FitParserStrategy().parse(
+        dynamicsFitFile([dynamics(), undefined, dynamics()], [0, 8, gap]),
+      );
+      const series = (value: number, open: boolean) => [
+        value,
+        open ? null : value,
+        value,
+      ];
+      expect(stream.stanceTime).toEqual(series(277, dynamicsOpen));
+      expect(stream.verticalOscillation).toEqual(series(92.7, dynamicsOpen));
+      expect(stream.verticalRatio).toEqual(series(8.1, dynamicsOpen));
+      expect(stream.stepLength).toEqual(series(1126, dynamicsOpen));
+      expect(stream.respiration).toEqual(series(34.9, respirationOpen));
+    },
+  );
+
+  it.each([
+    { where: 'at the start', missing: 0, seconds: [0, 100, 101] },
+    { where: 'mid-run', missing: 1, seconds: [0, 100, 200] },
+    { where: 'at the end', missing: 2, seconds: [0, 1, 101] },
+  ])(
+    'keeps all five channels through the import with a long gap $where (#406)',
+    async ({ missing, seconds }) => {
+      const parsed = await new FitParserStrategy().parse(
+        dynamicsFitFile(
+          [0, 1, 2].map((i) => (i === missing ? undefined : dynamics())),
+          seconds,
+        ),
+      );
+      const { details, warnings } = prepareManualFit(parsed);
+      const stream = uncompressActivityStream(details.stream);
+      const open = (value: number) =>
+        [0, 1, 2].map((i) => (i === missing ? null : value));
+      expect(stream.stanceTime).toEqual(open(277));
+      expect(stream.verticalOscillation).toEqual(open(92.7));
+      expect(stream.verticalRatio).toEqual(open(8.1));
+      expect(stream.stepLength).toEqual(open(1126));
+      expect(stream.respiration).toEqual(open(34.9));
+      expect(warnings).not.toContain('FIT_INCOMPLETE_CHANNELS');
+    },
+  );
 
   it('leaves out all five when the file carries none', async () => {
     const { stream } = await new FitParserStrategy().parse(
