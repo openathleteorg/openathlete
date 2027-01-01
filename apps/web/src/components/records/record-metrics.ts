@@ -1,4 +1,5 @@
 import { m } from '@/paraglide/messages';
+import { getLocale } from '@/paraglide/runtime';
 
 import {
   BestRecordDto,
@@ -54,7 +55,7 @@ export const RECORD_METRICS: RecordMetric[] = [
     // Speeds are plotted in m/s and written in the sport's unit
     plotted: (record) => (record.distance ?? 0) / record.value,
     format: (speed, sport, unitSystem = 'METRIC') =>
-      formatSpeed(speed, speedUnit(sport, unitSystem)),
+      formatSpeed(speed, speedUnit(sport, unitSystem), getLocale()),
   },
   {
     type: RECORD_TYPE.POWER,

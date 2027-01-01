@@ -1,6 +1,7 @@
 import { useTrainingZones } from '@/hooks/use-training-zones';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
+import { getLocale } from '@/paraglide/runtime';
 import { useMemo, useState } from 'react';
 
 import {
@@ -111,7 +112,7 @@ export function ZonesCard({ event, stream }: P) {
     if (kind === 'speed') {
       // Already converted to speeds for timeInZones; read from slow to fast
       const unit = formatSpeedUnit(speedUnit);
-      return `${formatSpeed(zone.min, speedUnit)}–${formatSpeed(zone.max, speedUnit)} ${unit}`;
+      return `${formatSpeed(zone.min, speedUnit, getLocale())}–${formatSpeed(zone.max, speedUnit, getLocale())} ${unit}`;
     }
     const unit = kind === 'power' ? m.watts() : m.bpm();
     return `${Math.round(zone.min)}–${Math.round(zone.max)} ${unit}`;

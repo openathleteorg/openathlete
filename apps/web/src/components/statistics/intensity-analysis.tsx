@@ -1,5 +1,6 @@
 import { useStatisticsIntensityQuery } from '@/api/statistics';
 import { m } from '@/paraglide/messages';
+import { formatNumber, formatPercent } from '@/utils/number-format';
 import { subWeeks } from 'date-fns';
 import { useMemo, useState } from 'react';
 
@@ -101,7 +102,7 @@ function DistributionRow({
               width: `${Math.max(0, Math.min(100, value))}%`,
               backgroundColor: domains[index]?.color,
             }}
-            title={`${domains[index]?.label()}: ${value.toFixed(1)}${m.percent_symbol()}`}
+            title={`${domains[index]?.label()}: ${formatPercent(value / 100, { decimals: 1 })}`}
           />
         ))}
       </div>
@@ -195,7 +196,7 @@ function Analysis({
 
         {polarizationIndex !== null && (
           <p className="mt-1 text-xl font-semibold tabular-nums">
-            {polarizationIndex.toFixed(2)}
+            {formatNumber(polarizationIndex, 2)}
           </p>
         )}
 

@@ -9,6 +9,7 @@ import { SkeletonChart } from '@/components/ui/skeleton';
 import * as m from '@/paraglide/messages.js';
 import { getLocale } from '@/paraglide/runtime';
 import { getDateFnsLocale } from '@/utils/locales';
+import { formatNumber } from '@/utils/number-format';
 import { TSB_DETRAINING, TSB_OVERREACHING } from '@/utils/training-form';
 import { format, parseISO } from 'date-fns';
 import { ReactNode, useMemo } from 'react';
@@ -85,7 +86,7 @@ function Legend({
           <span className="text-muted-foreground">{item.label}</span>
           {item.value !== undefined && (
             <span className="font-medium tabular-nums">
-              {item.value.toFixed(1)}
+              {formatNumber(item.value, 1)}
             </span>
           )}
           {item.info}
@@ -186,7 +187,7 @@ export function TrainingLoadChart({
               />
               {labels[name as Series]}
               <span className="ml-auto font-medium tabular-nums text-foreground">
-                {Number(value).toFixed(1)}
+                {formatNumber(Number(value), 1)}
               </span>
             </div>
           )}

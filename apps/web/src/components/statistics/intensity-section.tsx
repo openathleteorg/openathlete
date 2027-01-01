@@ -2,6 +2,7 @@ import { useStatisticsIntensityQuery } from '@/api/statistics';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
 import { getDateFnsLocale } from '@/utils/locales';
+import { formatNumber, formatPercent, formatTick } from '@/utils/number-format';
 import { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, XAxis, YAxis } from 'recharts';
 
@@ -93,9 +94,9 @@ function Distribution({
               tick={{ fontSize: 11 }}
               tickFormatter={(value: number) =>
                 hours
-                  ? `${Math.round(value * 10) / 10} h`
+                  ? `${formatTick(value)} h`
                   : // Recharts' ticks carry float noise (100.00000000000001)
-                    `${Math.round(value)}${m.percent_symbol()}`
+                    formatPercent(value / 100)
               }
             />
             <ChartTooltip
@@ -114,7 +115,7 @@ function Distribution({
                       <span className="ml-auto font-medium tabular-nums text-foreground">
                         {hours
                           ? formatDuration(Math.round(Number(value) * 3600))
-                          : `${Math.round(Number(value))}${m.percent_symbol()}`}
+                          : formatPercent(Number(value) / 100)}
                       </span>
                     </div>
                   )}
@@ -198,8 +199,8 @@ function SteadyTrends({
       unit,
       ...trend(
         'efficiency',
-        (value) => value.toFixed(2),
-        (value) => `${value.toFixed(2)} ${unit}`,
+        (value) => formatNumber(value, 2),
+        (value) => `${formatNumber(value, 2)} ${unit}`,
         'var(--chart-2)',
       ),
     },
@@ -209,8 +210,8 @@ function SteadyTrends({
       unit: m.percent_symbol(),
       ...trend(
         'decoupling',
-        (value) => value.toFixed(1),
-        (value) => `${value.toFixed(1)}${m.percent_symbol()}`,
+        (value) => formatNumber(value, 1),
+        (value) => formatPercent(value / 100, { decimals: 1 }),
         'var(--chart-3)',
       ),
     },

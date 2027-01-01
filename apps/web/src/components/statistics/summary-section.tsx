@@ -4,6 +4,7 @@ import {
 } from '@/api/statistics';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
+import { formatNumber } from '@/utils/number-format';
 
 import {
   SPORT_TYPE,
@@ -95,9 +96,7 @@ export function SummarySection({
       {(config?.showElevation ?? true) && (
         <StatTile
           label={m.elevation_gain()}
-          value={units
-            .elevation(overview.totals.elevationGain)
-            .toLocaleString()}
+          value={formatNumber(units.elevation(overview.totals.elevationGain))}
           unit={
             units.unitSystem === 'IMPERIAL'
               ? units.elevationLabel
@@ -115,7 +114,7 @@ export function SummarySection({
       />
       <StatTile
         label={m.statistics_load()}
-        value={Math.round(overview.totals.load).toLocaleString()}
+        value={formatNumber(overview.totals.load)}
         info={<MetricInfo metric="trimp" />}
         className="col-span-2 md:col-span-1"
         {...tile('load')}

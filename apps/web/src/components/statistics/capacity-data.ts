@@ -1,3 +1,4 @@
+import { getLocale } from '@/paraglide/runtime';
 import type { Units } from '@/utils/units';
 
 import {
@@ -27,7 +28,7 @@ export function formatOutput(
 ): string {
   if (power) return `${bin} W`;
   const unit = units.speedUnit(SPORT_CONFIG[sport].speedUnit);
-  return `${formatSpeed(bin / 3.6, unit)} ${formatSpeedUnit(unit)}`;
+  return `${formatSpeed(bin / 3.6, unit, getLocale())} ${formatSpeedUnit(unit)}`;
 }
 
 /** Change in percent, signed so that positive is progress */

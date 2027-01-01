@@ -1,5 +1,6 @@
 import { useStatisticsDurabilityQuery } from '@/api/statistics';
 import { m } from '@/paraglide/messages';
+import { formatNumber, formatPercent, formatTick } from '@/utils/number-format';
 import { useState } from 'react';
 import {
   Area,
@@ -68,16 +69,14 @@ function DriftChart({
           type="number"
           domain={[1, 'dataMax']}
           tick={{ fontSize: 11 }}
-          tickFormatter={(value: number) => `${Math.round(value * 10) / 10} h`}
+          tickFormatter={(value: number) => `${formatTick(value)} h`}
           allowDuplicatedCategory={false}
         />
         <YAxis
           dataKey="percent"
           width={40}
           tick={{ fontSize: 11 }}
-          tickFormatter={(value: number) =>
-            `${Math.round(value)}${m.percent_symbol()}`
-          }
+          tickFormatter={(value: number) => formatPercent(value / 100)}
         />
         <ReferenceLine y={0} stroke="var(--border)" />
         <Scatter
@@ -133,8 +132,8 @@ function Durability({ data }: { data: StatisticsDurabilityDto }) {
             kind: 'observation' as const,
             text: m.statistics_durability_read({
               what: KIND_LABELS[kind](),
-              percent: last.median.toFixed(1),
-              hours: last.fromHours,
+              percent: formatNumber(last.median, 1),
+              hours: formatTick(last.fromHours),
               count: last.count,
             }),
           },
