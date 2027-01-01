@@ -117,12 +117,28 @@ test('an athlete plans a repeated run with a route they keep', async ({
     name: 'Heath loop.gpx',
     mimeType: 'application/gpx+xml',
     buffer: Buffer.from(
-      '<gpx version="1.1" creator="e2e" xmlns="http://www.topografix.com/GPX/1/1"><rte><rtept lat="51.10" lon="13.70"/><rtept lat="51.12" lon="13.74"/></rte></gpx>',
+      '<gpx version="1.1" creator="e2e" xmlns="http://www.topografix.com/GPX/1/1"><rte><rtept lat="51.10" lon="13.70"><ele>180</ele></rtept><rtept lat="51.11" lon="13.72"><ele>245</ele></rtept><rtept lat="51.12" lon="13.74"><ele>210</ele></rtept></rte></gpx>',
     ),
   });
   await saveSport(page, 'Heath loop.gpx', 'Running');
   const kept = page.locator('[data-coach-route]');
   await expect(kept).toHaveText([/Heath loop.*Running/]);
+
+  // The file's own altitudes, and where they are on the map
+  await kept.getByRole('button', { name: /^Heath loop/ }).click();
+  const preview = page.getByRole('dialog', { name: 'Heath loop' });
+  const profile = preview.locator('[data-route-profile]');
+  await expect(profile).toContainText('180 m – 245 m');
+  await expect(profile.locator('[data-route-climb] dd')).toHaveText([
+    '65 m',
+    '35 m',
+    /^max \d\.\d%$/,
+  ]);
+  await profile.getByRole('img', { name: 'Elevation profile' }).hover();
+  await expect(profile).toContainText(/· 245 m · [+-]\d(\.\d)?%/);
+  // The route and the point
+  await expect(preview.locator('.leaflet-overlay-pane path')).toHaveCount(2);
+  await page.keyboard.press('Escape');
 
   const form = await openComposer(page);
   await form.locator('[data-session-name]').fill('Weekly loop');
