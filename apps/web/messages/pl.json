@@ -4998,5 +4998,7 @@
   "power_estimation_sources_pmax": "Pmax pochodzi z tych krótkich wysiłków (≤ 60 s):",
   "power_estimation_source_item": "{duration} przy {power} W ({date})",
   "power_estimation_duration_s": "{seconds} s",
-  "power_estimation_duration_min": "{minutes} min"
+  "power_estimation_duration_min": "{minutes} min",
+  "power_estimation_needs_data_title": "Za mało ostatnich wysiłków",
+  "power_estimation_needs_data_message": "CP, W' i Pmax są szacowane na podstawie Twoich najlepszych wysiłków trwających 5–30 minut. Wykonaj testowy wysiłek (np. najlepszy wysiłek na 20 min), aby odblokować sugestie."
 }

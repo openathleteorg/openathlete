@@ -4998,5 +4998,7 @@
   "power_estimation_sources_pmax": "Pmax proviene de estos esfuerzos cortos (≤ 60 s):",
   "power_estimation_source_item": "{duration} a {power} W ({date})",
   "power_estimation_duration_s": "{seconds} s",
-  "power_estimation_duration_min": "{minutes} min"
+  "power_estimation_duration_min": "{minutes} min",
+  "power_estimation_needs_data_title": "Aún no hay esfuerzos recientes suficientes",
+  "power_estimation_needs_data_message": "CP, W' y Pmax se estiman a partir de tus mejores esfuerzos de 5 a 30 minutos. Haz un esfuerzo de prueba (p. ej., un mejor esfuerzo de 20 min) para desbloquear las sugerencias."
 }

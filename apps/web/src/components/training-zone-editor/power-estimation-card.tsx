@@ -53,7 +53,27 @@ export function PowerEstimationCard({
     estimation?.critical != null ||
     estimation?.reserve != null ||
     estimation?.pmax != null;
-  if (!own || estimation == null || !hasSuggestion) return null;
+  if (!own || estimation == null) return null;
+  // Review #378: no suggestion (too few or too-close efforts in the window) —
+  // prompt the athlete to do a test effort instead of silently disappearing.
+  if (!hasSuggestion) {
+    return (
+      <section
+        data-power-estimation
+        className={cn(
+          'rounded-xl border border-dashed bg-muted px-4 py-3',
+          className,
+        )}
+      >
+        <p className="text-sm font-medium text-pretty">
+          {m.power_estimation_needs_data_title()}
+        </p>
+        <p className="mt-1 text-xs text-muted-foreground text-pretty">
+          {m.power_estimation_needs_data_message()}
+        </p>
+      </section>
+    );
+  }
 
   const cp = typedCp ?? String(estimation.critical ?? '');
   const wPrime = typedWPrime ?? String(estimation.reserve ?? '');

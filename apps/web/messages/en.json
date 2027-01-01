@@ -4998,5 +4998,7 @@
   "weather_place_no_result": "No place found with that name.",
   "weather_place_search_failed": "The place search is not answering. Try again in a moment.",
   "weather_show": "Show weather in the calendar",
-  "weather_show_description": "The forecast of the next seven days, asked again twice a day."
+  "weather_show_description": "The forecast of the next seven days, asked again twice a day.",
+  "power_estimation_needs_data_title": "Not enough recent efforts yet",
+  "power_estimation_needs_data_message": "CP, W' and Pmax are estimated from your best efforts of 5 to 30 minutes. Do a test effort (e.g., a 20-minute best) to unlock the suggestions."
 }
