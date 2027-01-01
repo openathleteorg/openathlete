@@ -1580,13 +1580,20 @@ export class SuuntoProviderService
     // others; a failure of them all, like an expired account, is retried
     const failures: unknown[] = [];
     const safely = <T>(request: Promise<T[]>): Promise<T[]> =>
-      request.catch((error: unknown) => {
-        failures.push(error);
-        this.logger.warn(
-          `Suunto 24/7 request failed for account ${account.providerAccountId}: ${error instanceof Error ? error.message : String(error)}`,
-        );
-        return [];
-      });
+      request
+        .then((entries) => {
+          // Suunto sometimes answers 200 with something other than a list
+          if (!Array.isArray(entries))
+            throw new Error('the answer is not a list');
+          return entries;
+        })
+        .catch((error: unknown) => {
+          failures.push(error);
+          this.logger.warn(
+            `Suunto 24/7 request failed for account ${account.providerAccountId}: ${error instanceof Error ? error.message : String(error)}`,
+          );
+          return [];
+        });
 
     const [statistics, samples, sleep, recovery] = await Promise.all([
       safely(this.fetchDailyActivityStatistics(account, start, end)),

@@ -1,6 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 
-import { MetricType } from '@openathlete/database';
+import { MetricType, ProviderAccount } from '@openathlete/database';
 import type { ApiEnvSchemaType } from '@openathlete/shared';
 
 import { ActivityFileParserService } from '../../core/helpers/activity-file-parser.service';
@@ -37,7 +37,7 @@ function setup(profileBefore: string[], profileAfter: string[]) {
   );
   const save = (metrics: SuuntoMetricRecord[]) =>
     service['saveMetrics'](9, metrics);
-  return { save, prisma, queue };
+  return { save, prisma, queue, service };
 }
 
 const night: SuuntoMetricRecord[] = [
@@ -69,5 +69,26 @@ describe('SuuntoProviderService.saveMetrics', () => {
     await save(night);
 
     expect(queue.addTrainingLoadRecalcJob).not.toHaveBeenCalled();
+  });
+});
+
+describe('SuuntoProviderService.syncMetrics', () => {
+  it('saves the rest when one answer is not a list', async () => {
+    const { service } = setup([], []);
+    const save = jest.fn();
+    Object.assign(service, {
+      fetchDailyActivityStatistics: async () => [],
+      fetchDailyActivitySamples: async () => [],
+      fetchSleepData: async () => ({ message: 'busy' }),
+      fetchRecoveryData: async () => [],
+      saveMetrics: save,
+    });
+
+    await service.syncMetrics({
+      athleteId: 9,
+      importMetricsEnabled: true,
+    } as ProviderAccount);
+
+    expect(save).toHaveBeenCalledWith(9, []);
   });
 });
