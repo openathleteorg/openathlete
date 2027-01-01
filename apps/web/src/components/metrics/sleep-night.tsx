@@ -106,7 +106,9 @@ function NightSummary({ night }: { night: SleepNightDto }) {
             <dt className="text-muted-foreground">
               {m.sleep_night_summary_respiration()}
             </dt>
-            <dd className="tabular-nums">{respiration} rpm</dd>
+            <dd className="tabular-nums">
+              {respiration} {m.unit_breaths_per_minute()}
+            </dd>
           </div>
         )}
         {summary.score !== null && (

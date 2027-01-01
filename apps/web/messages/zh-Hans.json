@@ -4975,5 +4975,14 @@
   "weather_place_no_result": "找不到此名称的地点。",
   "weather_place_search_failed": "地点搜索没有响应。请稍后重试。",
   "weather_show": "在日历中显示天气",
-  "weather_show_description": "未来七天的天气预报，每天更新两次。"
+  "weather_show_description": "未来七天的天气预报，每天更新两次。",
+  "sleep_night_summary_title": "夜间摘要",
+  "sleep_night_summary_spo2": "SpO₂",
+  "sleep_night_summary_respiration": "呼吸频率",
+  "sleep_night_summary_score": "睡眠评分",
+  "calories_consumed": "摄入能量",
+  "sweat_lost": "出汗量",
+  "fluids_ingested": "饮水量",
+  "kcal": "kcal",
+  "ml": "ml"
 }

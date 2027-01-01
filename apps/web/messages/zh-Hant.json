@@ -4975,5 +4975,14 @@
   "weather_place_no_result": "找不到此名稱的地點。",
   "weather_place_search_failed": "地點搜尋沒有回應。請稍後再試。",
   "weather_show": "在日曆中顯示天氣",
-  "weather_show_description": "未來七天的天氣預報，每天更新兩次。"
+  "weather_show_description": "未來七天的天氣預報，每天更新兩次。",
+  "sleep_night_summary_title": "夜間摘要",
+  "sleep_night_summary_spo2": "SpO₂",
+  "sleep_night_summary_respiration": "呼吸率",
+  "sleep_night_summary_score": "睡眠評分",
+  "calories_consumed": "攝取能量",
+  "sweat_lost": "流汗量",
+  "fluids_ingested": "飲水量",
+  "kcal": "kcal",
+  "ml": "ml"
 }
