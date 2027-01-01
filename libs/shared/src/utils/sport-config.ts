@@ -373,7 +373,7 @@ export const SPORT_CONFIG: Record<SPORT_TYPE, SportStatisticsConfig> = {
     showGap: false,
     showElevation: true,
     showHeartrate: true,
-    showPower: false,
+    showPower: true,
     showCadence: true,
     showSplits: false,
     speedUnit: 'km/h',

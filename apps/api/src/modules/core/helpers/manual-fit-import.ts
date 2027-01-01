@@ -37,6 +37,8 @@ export function fitSport(sport: unknown, subSport: unknown): SPORT_TYPE {
     if (subSport === 44) return SPORT_TYPE.PILATES;
     if (subSport === 15) return SPORT_TYPE.ELLIPTICAL;
     if (subSport === 14) return SPORT_TYPE.ROWING;
+    // Indoor skiing: what Concept2 writes for a SkiErg.
+    if (subSport === 25) return SPORT_TYPE.NORDIC_SKI;
     if (subSport === 70) return SPORT_TYPE.HIGH_INTENSITY_INTERVAL_TRAINING;
     return SPORT_TYPE.WORKOUT;
   }
