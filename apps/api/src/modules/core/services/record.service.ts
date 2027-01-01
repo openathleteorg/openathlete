@@ -395,7 +395,9 @@ export class RecordService {
       .sort(byDuration)
       .map(toSource);
     const pmaxSources = rows
-      .filter((r) => r.duration != null && r.duration <= PMAX_MAX_DURATION_SECONDS)
+      .filter(
+        (r) => r.duration != null && r.duration <= PMAX_MAX_DURATION_SECONDS,
+      )
       .sort(byDuration)
       .map(toSource);
     return {
