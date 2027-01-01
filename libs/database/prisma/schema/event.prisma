@@ -349,6 +349,8 @@ model EventActivity {
   feedbackQuestions   ActivityFeedbackQuestion[]
   extractedInjuries   AthleteInjury[] // injuries extracted from feedback
   feedbackEmbedding   ActivityFeedbackEmbedding? // vector embedding of feedback responses
+  /// The file it was imported from, when the instance keeps them
+  file                ActivityFile?
 
   @@unique([externalId]) // Index for fast lookup by external provider ID
   // The intensity backfill looks for the few activities left behind

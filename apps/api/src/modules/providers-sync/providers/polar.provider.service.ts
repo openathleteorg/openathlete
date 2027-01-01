@@ -6,6 +6,7 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Optional,
   forwardRef,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -18,12 +19,17 @@ import {
   Prisma,
   ProviderAccount,
 } from '@openathlete/database';
-import { ActivityStream, ApiEnvSchemaType } from '@openathlete/shared';
+import { ApiEnvSchemaType } from '@openathlete/shared';
 
 import { streamUpdate } from 'src/modules/core/helpers/activity-corrections';
 import { fitRecordingFields } from 'src/modules/core/helpers/fit-recording-fields';
+import {
+  ActivityFileService,
+  type OriginalFile,
+} from 'src/modules/stored-files/activity-file.service';
 
 import { ActivityFileParserService } from '../../core/helpers/activity-file-parser.service';
+import type { ActivityParseResult } from '../../core/helpers/activity-parser.interface';
 import { compressActivityStream } from '../../core/helpers/activity-stream';
 import { savingCompletesHeartRateProfile } from '../../core/helpers/heart-rate-profile';
 import {
@@ -116,6 +122,7 @@ export class PolarProviderService
     @Inject(forwardRef(() => QueueService))
     private readonly queueService: QueueService,
     private readonly activityFileParserService: ActivityFileParserService,
+    @Optional() private readonly files?: ActivityFileService,
   ) {
     super(prisma, configService);
   }
@@ -640,8 +647,8 @@ export class PolarProviderService
     activity: EventActivity,
   ): Promise<void> {
     const exerciseId = encodeURIComponent(activity.externalId ?? '');
-    let stream: ActivityStream | null = null;
-    let recordingFields: ReturnType<typeof fitRecordingFields> = {};
+    let original: OriginalFile | null = null;
+    let parsed: ActivityParseResult | null = null;
 
     for (const type of ['fit', 'gpx'] as const) {
       try {
@@ -651,12 +658,17 @@ export class PolarProviderService
           { responseType: 'arraybuffer', timeout: 60_000 },
         );
         if (!file) continue;
-        const parsed = await this.activityFileParserService.parseByFileType(
+        const format = type === 'fit' ? 'FIT' : 'GPX';
+        parsed = await this.activityFileParserService.parseByFileType(
           file,
-          type === 'fit' ? 'FIT' : 'GPX',
+          format,
         );
-        stream = parsed.stream;
-        recordingFields = fitRecordingFields(parsed, activity.deviceName);
+        original = {
+          bytes: file,
+          format,
+          source: ConnectorProvider.POLAR,
+          parsed,
+        };
         break;
       } catch (error) {
         if (error instanceof ProviderRateLimitError) throw error;
@@ -665,7 +677,7 @@ export class PolarProviderService
         );
       }
     }
-    if (!stream) return;
+    if (!parsed?.stream || !original) return;
 
     await this.prisma.eventActivity.update({
       where: { eventActivityId: activity.eventActivityId },
@@ -674,11 +686,12 @@ export class PolarProviderService
         ...(await streamUpdate(
           this.prisma,
           activity.eventActivityId,
-          compressActivityStream(stream),
+          compressActivityStream(parsed.stream),
         )),
-        ...recordingFields,
+        ...fitRecordingFields(parsed, activity.deviceName),
       },
     });
+    await this.files?.keep(activity.eventActivityId, original);
   }
 
   /** Sync what Polar holds: 28 days of each kind, its longest list */

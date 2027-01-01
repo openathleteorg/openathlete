@@ -179,7 +179,7 @@ export class ActivityDuplicateService {
 
   /**
    * The planned session a deleted copy was linked to stays done: its link
-   * moves to the kept copy when that one has none.
+   * moves to the kept copy when that one has none. So does its original file.
    */
   private async moveLinks(kept: GroupedActivity, others: GroupedActivity[]) {
     if (kept.relatedTrainingId === null) {
@@ -201,6 +201,25 @@ export class ActivityDuplicateService {
           data: { relatedActivityId: kept.eventActivityId },
         });
       }
+    }
+    const files = await this.prisma.activityFile.findMany({
+      where: {
+        eventActivityId: {
+          in: [kept, ...others].map((copy) => copy.eventActivityId),
+        },
+      },
+      select: { activityFileId: true, eventActivityId: true },
+      // FIT first, as the enum declares them: it holds the most
+      orderBy: { format: 'asc' },
+    });
+    if (
+      files.length > 0 &&
+      !files.some((file) => file.eventActivityId === kept.eventActivityId)
+    ) {
+      await this.prisma.activityFile.update({
+        where: { activityFileId: files[0].activityFileId },
+        data: { eventActivityId: kept.eventActivityId },
+      });
     }
   }
 }

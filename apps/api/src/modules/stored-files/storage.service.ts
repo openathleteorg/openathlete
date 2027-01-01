@@ -12,7 +12,7 @@ import { ConfigService } from '@nestjs/config';
 
 import type { ApiEnvSchemaType } from '@openathlete/shared';
 
-/** Every object of the instance lives under this prefix */
+/** Every image lives under this prefix */
 export const IMAGE_KEY_PREFIX = 'images/';
 
 /**
@@ -66,7 +66,12 @@ export class StorageService {
     return this.client;
   }
 
-  async put(key: string, body: Buffer, contentType: string): Promise<void> {
+  async put(
+    key: string,
+    body: Buffer,
+    contentType: string,
+    abortSignal?: AbortSignal,
+  ): Promise<void> {
     await this.s3().send(
       new PutObjectCommand({
         Bucket: this.bucket(),
@@ -74,6 +79,7 @@ export class StorageService {
         Body: body,
         ContentType: contentType,
       }),
+      { abortSignal },
     );
   }
 
@@ -85,7 +91,7 @@ export class StorageService {
   }
 
   /** Deletes the objects, by batches of the 1000 S3 accepts */
-  async delete(keys: string[]): Promise<void> {
+  async delete(keys: string[], abortSignal?: AbortSignal): Promise<void> {
     for (let i = 0; i < keys.length; i += 1000) {
       const batch = keys.slice(i, i + 1000);
       const result = await this.s3().send(
@@ -93,6 +99,7 @@ export class StorageService {
           Bucket: this.bucket(),
           Delete: { Objects: batch.map((Key) => ({ Key })), Quiet: true },
         }),
+        { abortSignal },
       );
       if (result.Errors?.length) {
         throw new Error(

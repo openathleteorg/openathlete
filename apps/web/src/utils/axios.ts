@@ -66,6 +66,8 @@ export const routes = {
     getEventStream: (eventId: Event['eventId']) => `/event/${eventId}/stream`,
     getEventGpx: (eventId: Event['eventId']) => `/event/${eventId}/gpx`,
     getEventFit: (eventId: Event['eventId']) => `/event/${eventId}/fit`,
+    getEventOriginalFile: (eventId: Event['eventId']) =>
+      `/event/${eventId}/original-file`,
     activityCorrections: (eventId: Event['eventId']) =>
       `/event/${eventId}/activity/corrections`,
     getEventWeather: (eventId: Event['eventId']) => `/event/${eventId}/weather`,

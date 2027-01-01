@@ -18,7 +18,7 @@ export function ActivityDownloadButtons({
 
   return (
     <div className={cn('flex gap-2', className)}>
-      {downloads.map(({ format, label, native, exporting, run }) => {
+      {downloads.map(({ format, name, label, native, exporting, run }) => {
         const Icon = native ? Share2 : Download;
         return (
           <Button
@@ -35,7 +35,7 @@ export function ActivityDownloadButtons({
             {...{ [`data-${format}-download`]: true }}
           >
             <Icon className="size-4" />
-            {format.toUpperCase()}
+            {name}
           </Button>
         );
       })}

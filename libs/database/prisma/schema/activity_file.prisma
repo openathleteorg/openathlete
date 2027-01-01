@@ -1,0 +1,38 @@
+// ============================================================================
+// Activity files
+// ============================================================================
+// The file an activity was imported from, as the watch or the provider wrote
+// it: it holds what the streams leave out, such as developer fields. The bytes
+// live in the S3 bucket of the instance (S3_*), under `key`, only when the
+// instance keeps them (KEEP_ACTIVITY_FILES).
+// ============================================================================
+
+enum ActivityFileFormat {
+  FIT
+  GPX
+  TCX
+
+  @@map("activity_file_format")
+}
+
+model ActivityFile {
+  activityFileId Int                @id @default(autoincrement()) @map("activity_file_id")
+  /// Object key in the bucket
+  key            String             @unique
+  format         ActivityFileFormat
+  /// In bytes
+  size           Int
+  /// Hex digest of the bytes
+  sha256         String
+  /// Provider that sent the file; null when the athlete uploaded it
+  source         ConnectorProvider?
+
+  /// The cascade removes the row only: delete the object first, while the row
+  /// still tells its key
+  activity        EventActivity @relation(fields: [eventActivityId], references: [eventActivityId], onDelete: Cascade)
+  eventActivityId Int           @unique @map("event_activity_id")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("activity_file")
+}

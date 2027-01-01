@@ -73,7 +73,7 @@ describe('Polar Flow export', () => {
 
   it('becomes a TCX the recordings import reads, in UTC, without sensor gaps', () => {
     const file = recordedFile(session('1'), 'POLAR');
-    expect(file.format).toBe('TCX');
+    expect(file).toMatchObject({ format: 'TCX', converted: true });
     const prepared = prepareManualTcx(file.bytes, SPORT_TYPE.RUNNING);
     expect(prepared.startDate.toISOString()).toBe('2026-09-25T05:57:53.000Z');
     expect(prepared.activity.movingTime).toBe(4);

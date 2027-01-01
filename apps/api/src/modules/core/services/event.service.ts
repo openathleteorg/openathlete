@@ -59,6 +59,7 @@ import { MessageThreadService } from 'src/modules/messages/services/message-thre
 import { MessageService } from 'src/modules/messages/services/message.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { QueueService } from 'src/modules/queue/queue.service';
+import { ActivityFileService } from 'src/modules/stored-files/activity-file.service';
 
 import { CoachActivityNoticeEvent } from '../../../events/coach-activity-notice.event';
 import { ProviderExportService } from '../../providers-sync/export.service';
@@ -144,6 +145,8 @@ export class EventService {
     private readonly calendarWebSocketService?: CalendarWebSocketService,
     @Optional()
     private readonly queueService?: QueueService,
+    @Optional()
+    private readonly activityFiles?: ActivityFileService,
   ) {}
 
   public prismaEventToEvent(
@@ -416,9 +419,13 @@ export class EventService {
     const plannedSession = event.activity
       ? await this.getPlannedSessionOf(event.activity.eventActivityId)
       : null;
+    const originalFileFormat = event.activity
+      ? await this.activityFiles?.formatOf(eventId)
+      : null;
     return {
       ...this.prismaEventToEvent(event),
       ...(plannedSession ? { plannedSession } : {}),
+      ...(originalFileFormat ? { originalFileFormat } : {}),
     };
   }
 
@@ -534,6 +541,30 @@ export class EventService {
       throw new NotFoundException('No recording for this activity');
     }
     return { content: Buffer.from(fit), fileName: fitFileName(event) };
+  }
+
+  /**
+   * The file an activity was imported from, byte for byte, for whoever may
+   * read the activity. Only when the instance kept it.
+   */
+  async getEventOriginalFile(user: AuthUser, eventId: Event['eventId']) {
+    const ability = await this.abilities.getFor({ user });
+    const event = await this.prisma.event.findFirst({
+      where: {
+        AND: [{ eventId }, accessibleBy(ability, 'read').Event],
+      },
+      select: { name: true, startDate: true },
+    });
+    if (!event || !this.activityFiles) {
+      throw new NotFoundException('Event not found');
+    }
+    const { body, format, size } = await this.activityFiles.open(eventId);
+    // Apart from the FIT and GPX the app writes itself
+    const fileName = fitFileName(event).replace(
+      /\.fit$/,
+      `-original.${format.toLowerCase()}`,
+    );
+    return { body, size, fileName };
   }
 
   /**
@@ -1600,49 +1631,57 @@ export class EventService {
       });
     }
 
-    // Workouts belong to the event's training (eventTrainingId is not the
-    // event id); deleting the training cascades to them
-    await this.prisma.providerWorkoutExport.deleteMany({
-      where: { workout: { eventTraining: { eventId } } },
-    });
-    await this.prisma.eventTraining.deleteMany({
-      where: { eventId: eventId },
-    });
-    await this.prisma.eventCompetition.deleteMany({
-      where: { eventId: eventId },
-    });
-    await this.prisma.eventNote.deleteMany({
-      where: { eventId: eventId },
-    });
-    // Answers cascade
-    await this.prisma.eventQuestionnaire.deleteMany({
-      where: { eventId: eventId },
-    });
-    await this.prisma.eventActivityWeather.deleteMany({
-      where: { eventActivity: { eventId: eventId } },
-    });
-    await this.prisma.eventActivityNormalizationFactor.deleteMany({
-      where: { normalization: { eventActivity: { eventId: eventId } } },
-    });
-    await this.prisma.eventActivityNormalization.deleteMany({
-      where: { eventActivity: { eventId: eventId } },
-    });
-    await this.prisma.record.deleteMany({
-      where: { eventActivity: { event: { eventId: eventId } } },
-    });
-    await this.prisma.activityFeedbackQuestion.deleteMany({
-      where: { activity: { eventId: eventId } },
-    });
-    await this.prisma.activityFeedbackEmbedding.deleteMany({
-      where: { activity: { eventId: eventId } },
-    });
-    await this.prisma.eventActivity.deleteMany({
-      where: { eventId: eventId },
-    });
+    // Before the rows: when the bucket fails, the activity stays whole
+    await this.activityFiles?.deleteObject(eventId);
 
-    const deletedEvent = await this.prisma.event.delete({
-      where: { eventId: eventId },
-    });
+    const deletedEvent = await this.prisma.$transaction(
+      async (tx) => {
+        // Workouts belong to the event's training (eventTrainingId is not the
+        // event id); deleting the training cascades to them
+        await tx.providerWorkoutExport.deleteMany({
+          where: { workout: { eventTraining: { eventId } } },
+        });
+        await tx.eventTraining.deleteMany({
+          where: { eventId: eventId },
+        });
+        await tx.eventCompetition.deleteMany({
+          where: { eventId: eventId },
+        });
+        await tx.eventNote.deleteMany({
+          where: { eventId: eventId },
+        });
+        // Answers cascade
+        await tx.eventQuestionnaire.deleteMany({
+          where: { eventId: eventId },
+        });
+        await tx.eventActivityWeather.deleteMany({
+          where: { eventActivity: { eventId: eventId } },
+        });
+        await tx.eventActivityNormalizationFactor.deleteMany({
+          where: { normalization: { eventActivity: { eventId: eventId } } },
+        });
+        await tx.eventActivityNormalization.deleteMany({
+          where: { eventActivity: { eventId: eventId } },
+        });
+        await tx.record.deleteMany({
+          where: { eventActivity: { event: { eventId: eventId } } },
+        });
+        await tx.activityFeedbackQuestion.deleteMany({
+          where: { activity: { eventId: eventId } },
+        });
+        await tx.activityFeedbackEmbedding.deleteMany({
+          where: { activity: { eventId: eventId } },
+        });
+        await tx.eventActivity.deleteMany({
+          where: { eventId: eventId },
+        });
+
+        return tx.event.delete({
+          where: { eventId: eventId },
+        });
+      },
+      { timeout: 30_000 },
+    );
 
     if (event.athleteId && notify) {
       this.calendarWebSocketService?.notifyWeeklyLoadUpdated(event.athleteId, {

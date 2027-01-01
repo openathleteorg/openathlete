@@ -5,6 +5,7 @@ import {
   BadRequestException,
   Inject,
   Injectable,
+  Optional,
   forwardRef,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -24,6 +25,7 @@ import { ActivityStream, ApiEnvSchemaType } from '@openathlete/shared';
 import { streamUpdate } from 'src/modules/core/helpers/activity-corrections';
 import { fitRecordingFields } from 'src/modules/core/helpers/fit-recording-fields';
 import { streamChannels } from 'src/modules/core/helpers/stored-stream';
+import { ActivityFileService } from 'src/modules/stored-files/activity-file.service';
 
 import { ActivityFileParserService } from '../../core/helpers/activity-file-parser.service';
 import { FitFileSegment } from '../../core/helpers/activity-parser.interface';
@@ -227,6 +229,7 @@ export class SuuntoProviderService
     @Inject(forwardRef(() => QueueService))
     private readonly queueService: QueueService,
     private readonly activityFileParserService: ActivityFileParserService,
+    @Optional() private readonly files?: ActivityFileService,
   ) {
     super(prisma, configService);
   }
@@ -902,6 +905,13 @@ export class SuuntoProviderService
           parseResult.stream,
         );
       }
+      // Last: whatever happens to the bucket, the streams are saved
+      await this.files?.keep(activity.eventActivityId, {
+        bytes: response.data,
+        format: 'FIT',
+        source: ConnectorProvider.SUUNTO,
+        parsed: parseResult,
+      });
     } catch (error) {
       if (isAxiosError(error) && error.response?.status === 404) {
         // FIT file not available, skip

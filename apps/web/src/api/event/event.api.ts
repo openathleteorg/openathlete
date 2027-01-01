@@ -174,6 +174,14 @@ export class EventAPI {
     return res.data;
   }
 
+  /** The file an activity was imported from, as it came */
+  static async getEventOriginalFile(eventId: Event['eventId']): Promise<Blob> {
+    const res = await client.get(routes.event.getEventOriginalFile(eventId), {
+      responseType: 'blob',
+    });
+    return res.data;
+  }
+
   static async getEventStream(
     eventId: Event['eventId'],
     resolution: number,

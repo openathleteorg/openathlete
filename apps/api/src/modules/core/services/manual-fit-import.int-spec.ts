@@ -7,6 +7,7 @@ import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { QueueService } from 'src/modules/queue/queue.service';
+import type { ActivityFileService } from 'src/modules/stored-files/activity-file.service';
 
 import { ActivityDuplicateService } from './activity-duplicate.service';
 import { EventService } from './event.service';
@@ -39,6 +40,7 @@ describe('manual imports at the same moment (PostgreSQL)', () => {
     addActivityProcessingJob: jest.fn().mockResolvedValue(undefined),
   };
   const emitter = { emit: jest.fn() };
+  const files = { keep: jest.fn() };
 
   beforeAll(async () => {
     prisma = new PrismaService({ datasourceUrl: databaseUrl });
@@ -58,6 +60,7 @@ describe('manual imports at the same moment (PostgreSQL)', () => {
       queue as unknown as QueueService,
       new ActivityDuplicateService(prisma, events, {} as never),
       emitter as unknown as EventEmitter2,
+      files as unknown as ActivityFileService,
     );
   });
 
@@ -138,6 +141,25 @@ describe('manual imports at the same moment (PostgreSQL)', () => {
     expect(notices()).toBe(0);
   });
 
+  it('keeps the uploaded file, as the athlete sent it', async () => {
+    await service.importGpx(user(0), file(), 'Morning run');
+
+    const { eventActivityId } = await prisma.eventActivity.findFirstOrThrow();
+    expect(files.keep.mock.calls).toEqual([
+      [eventActivityId, { bytes: GPX, format: 'GPX', source: null }],
+    ]);
+  });
+
+  it('keeps the files of an archive, but not one converted from another format', async () => {
+    const archived = { bytes: GPX, format: 'GPX', name: 'Run' } as const;
+    await service.importRecorded(7000, { ...archived, converted: true });
+    expect(await prisma.event.count({ where: { athleteId: 7000 } })).toBe(1);
+    expect(files.keep).not.toHaveBeenCalled();
+
+    await service.importRecorded(7001, archived);
+    expect(files.keep).toHaveBeenCalledTimes(1);
+  });
+
   describe('Apple Health workouts', () => {
     const workoutId = '3F2504E0-4F89-41D3-9A0C-0305E82C3301';
     const points = Array.from(
@@ -185,6 +207,8 @@ describe('manual imports at the same moment (PostgreSQL)', () => {
         event: { athleteId: 7000, name: 'Morning run' },
       });
       expect(activity.averageHeartrate).toBeGreaterThan(139);
+      // Written by our app on the phone: no original to keep
+      expect(files.keep).not.toHaveBeenCalled();
     });
 
     it('refuses a workout already synced from another source', async () => {

@@ -15,34 +15,45 @@ import {
   ACTIVITY_STREAM_RESOLUTION,
 } from './activity-stream-keys';
 
+type Download = 'gpx' | 'fit' | 'original';
+
 /**
  * Saves an activity as a file: its GPS track as GPX, to follow it again, and
  * the whole recording as FIT, for analysis tools such as WKO. Each is there
  * only when the activity has what the file needs, read from the stream the
- * details already load, with no extra request. The iOS and Android apps, whose
+ * details already load, with no extra request. The file it was imported from
+ * comes too, when the instance kept it. The iOS and Android apps, whose
  * web view has no download folder, hand it to the system share sheet.
  */
 export function useActivityDownloads(event: ActivityEvent | undefined) {
   const native = isCapacitor();
-  const [exporting, setExporting] = useState<'gpx' | 'fit' | null>(null);
+  const [exporting, setExporting] = useState<Download | null>(null);
   const { data: stream } = useGetEventStreamQuery(
     event?.eventId ?? 0,
     ACTIVITY_STREAM_RESOLUTION,
     ACTIVITY_STREAM_KEYS,
     !!event,
   );
-  if (!event || !stream?.time?.length) return [];
-  const hasRoute = !!stream.latlng?.some((point) => point.length === 2);
+  if (!event) return [];
+  const hasRecording = !!stream?.time?.length;
+  const hasRoute =
+    hasRecording && !!stream.latlng?.some((point) => point.length === 2);
+  const originalFormat = event.originalFileFormat?.toLowerCase();
 
-  const download = async (format: 'gpx' | 'fit') => {
+  const download = async (format: Download) => {
     if (exporting) return;
     setExporting(format);
     try {
-      const name = activityFileName(event, format);
+      const name =
+        format === 'original'
+          ? activityFileName(event, originalFormat ?? 'fit', '-original')
+          : activityFileName(event, format);
       const blob =
         format === 'gpx'
           ? await EventAPI.getEventGpx(event.eventId)
-          : await EventAPI.getEventFit(event.eventId);
+          : format === 'fit'
+            ? await EventAPI.getEventFit(event.eventId)
+            : await EventAPI.getEventOriginalFile(event.eventId);
       if (native) {
         await shareFile(new File([blob], name, { type: blob.type }), {
           title: name,
@@ -52,7 +63,7 @@ export function useActivityDownloads(event: ActivityEvent | undefined) {
       }
     } catch {
       toast.error(
-        native
+        native || format === 'original'
           ? m.file_export_failed()
           : format === 'gpx'
             ? m.activity_gpx_download_failed()
@@ -63,18 +74,30 @@ export function useActivityDownloads(event: ActivityEvent | undefined) {
     }
   };
 
-  const item = (format: 'gpx' | 'fit', downloadLabel: string) => ({
+  const item = (
+    format: Download,
+    downloadLabel: string,
+    shareLabel = m.share_file_format({ format: format.toUpperCase() }),
+  ) => ({
     format,
+    name: format === 'original' ? m.activity_original() : format.toUpperCase(),
     native,
     exporting,
-    label: native
-      ? m.share_file_format({ format: format.toUpperCase() })
-      : downloadLabel,
+    label: native ? shareLabel : downloadLabel,
     run: () => download(format),
   });
 
   return [
     ...(hasRoute ? [item('gpx', m.activity_gpx_download())] : []),
-    item('fit', m.activity_fit_download()),
+    ...(hasRecording ? [item('fit', m.activity_fit_download())] : []),
+    ...(originalFormat
+      ? [
+          item(
+            'original',
+            m.activity_original_download(),
+            m.activity_original_share(),
+          ),
+        ]
+      : []),
   ];
 }

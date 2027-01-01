@@ -36,6 +36,8 @@ import {
   isSportExcluded,
 } from '@openathlete/shared';
 
+import { ActivityFileService } from 'src/modules/stored-files/activity-file.service';
+
 import { CoachActivityNoticeEvent } from '../../../events/coach-activity-notice.event';
 import { prepareManualFit } from '../../core/helpers/manual-fit-import';
 import { FitParserStrategy } from '../../core/helpers/strategies/fit-parser.strategy';
@@ -175,6 +177,7 @@ export class GarminPersonalService {
     @Inject(forwardRef(() => QueueService))
     private readonly processing: QueueService,
     @Optional() private readonly emitter?: EventEmitter2,
+    @Optional() private readonly files?: ActivityFileService,
   ) {
     this.cipher = new GarminPersonalCipher(config.getOrThrow('HASH_PEPPER'));
   }
@@ -770,12 +773,12 @@ export class GarminPersonalService {
     } catch (error) {
       throw new PersonalActivityImportFailure('download', error);
     }
+    let bytes: Buffer;
     let fit: ReturnType<typeof prepareManualFit>;
     try {
+      bytes = extractPersonalFit(archive);
       fit = prepareManualFit(
-        await new FitParserStrategy().parse(
-          Uint8Array.from(extractPersonalFit(archive)).buffer,
-        ),
+        await new FitParserStrategy().parse(Uint8Array.from(bytes).buffer),
       );
     } catch (error) {
       // Only explicit policy rejections are permanent. Corrupt/truncated files,
@@ -802,7 +805,15 @@ export class GarminPersonalService {
         item: await this.storeSkippedActivity(c, externalId, SPORT_EXCLUDED),
         created: false,
       };
-    return this.storeActivity(c, externalId, name, fit);
+    const stored = await this.storeActivity(c, externalId, name, fit);
+    if (stored.created && stored.item.eventActivityId) {
+      await this.files?.keep(stored.item.eventActivityId, {
+        bytes,
+        format: 'FIT',
+        source: 'GARMIN',
+      });
+    }
+    return stored;
   }
   async expireActivityRetry(
     job: PersonalJob,

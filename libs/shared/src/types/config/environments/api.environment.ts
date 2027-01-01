@@ -866,6 +866,16 @@ export const ApiEnvSchema = z
       .transform((val) => val === 'true')
       .describe('true for services that need path-style URLs, such as MinIO'),
 
+    // Apart from S3_*: a bucket set up for images must not start holding
+    // every activity after an update
+    KEEP_ACTIVITY_FILES: z
+      .enum(['true', 'false'])
+      .optional()
+      .transform((val) => val === 'true')
+      .describe(
+        'true to keep the original file (FIT, GPX, TCX) of each newly imported activity in the S3_* bucket. Default: off',
+      ),
+
     // Firebase
     FIREBASE_FUNCTIONS_URL: z
       .string()

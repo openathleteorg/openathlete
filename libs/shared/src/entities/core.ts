@@ -170,6 +170,8 @@ export type ActivityEvent = Omit<
     trainingLoad?: number | null;
     /** Only when the activity is read on its own */
     plannedSession?: PlannedSession;
+    /** The file it was imported from can be downloaded; for one event only */
+    originalFileFormat?: 'FIT' | 'GPX' | 'TCX';
   };
 
 export type Event =
