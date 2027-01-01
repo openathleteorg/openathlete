@@ -142,7 +142,10 @@ export function ElevationProfile({
         // A tap moves no pointer
         onPointerDown={point}
         onPointerMove={point}
-        onPointerLeave={() => onHover(null)}
+        onPointerLeave={(event) => {
+          // Lifting a finger keeps the point it chose
+          if (event.pointerType === 'mouse') onHover(null);
+        }}
       >
         {areas.map(
           (area, level) =>

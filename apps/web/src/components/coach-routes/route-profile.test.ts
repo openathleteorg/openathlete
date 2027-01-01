@@ -72,7 +72,11 @@ describe('how a route climbs', () => {
 
   it('counts the gain without the noise when it is not known', () => {
     const profile = profileOf([0, 100], [100, 101], [500, 130], [1000, 100]);
-    expect(routeClimb(profile, null)).toMatchObject({ gain: 30, loss: 30 });
+    for (const unknown of [null, 0])
+      expect(routeClimb(profile, unknown)).toMatchObject({
+        gain: 30,
+        loss: 30,
+      });
   });
 
   it('never loses less than nothing', () => {

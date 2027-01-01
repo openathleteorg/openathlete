@@ -136,7 +136,8 @@ export const slopeLevel = (slope: number) =>
  * the loss follows from it with the altitudes of the start and the end.
  */
 export function routeClimb(profile: ProfilePoint[], knownGain: number | null) {
-  const gain = knownGain ?? gainOf(profile);
+  // 0 is what a file without a total leaves, not a flat route
+  const gain = knownGain || gainOf(profile);
   const net = profile[profile.length - 1].altitude - profile[0].altitude;
   return {
     gain,

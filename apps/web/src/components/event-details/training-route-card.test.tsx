@@ -251,9 +251,10 @@ describe('the route of a session', () => {
     chart.getBoundingClientRect = () => ({ left: 0, width: 400 }) as DOMRect;
     const pins = () =>
       container.querySelector('[data-map]')!.getAttribute('data-pins');
-    const pointer = (type: string, clientX = 0) =>
+    const pointer = (type: string, clientX = 0, pointerType = 'mouse') =>
       act(async () => {
-        chart.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX }));
+        const event = new MouseEvent(type, { bubbles: true, clientX });
+        chart.dispatchEvent(Object.assign(event, { pointerType }));
       });
     await pointer('pointermove', 110);
     expect(pins()).toBe('[[51.01,13]]');
@@ -261,7 +262,10 @@ describe('the route of a session', () => {
     // The same point, from the side the route climbs to it
     await pointer('pointermove', 90);
     expect(profile.textContent).toContain('2.05 km · 155 meters · +2.2');
-    // React takes leaving from the pointer going out
+    // React takes leaving from the pointer going out; a lifted finger keeps
+    // the point it chose
+    await pointer('pointerout', 0, 'touch');
+    expect(pins()).not.toBeNull();
     await pointer('pointerout');
     expect(pins()).toBeNull();
   });
