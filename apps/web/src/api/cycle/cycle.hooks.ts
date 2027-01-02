@@ -230,7 +230,9 @@ export const useDeleteCycleMutation = (
 export const useGetMyCyclesQuery = (
   isCoach?: boolean,
   athleteId?: number,
-  opt?: QueryOptions<Awaited<ReturnType<typeof CycleAPI.getMyCycles>>>,
+  opt?: QueryOptions<Awaited<ReturnType<typeof CycleAPI.getMyCycles>>> & {
+    enabled?: boolean;
+  },
 ) =>
   useQuery({
     ...opt,

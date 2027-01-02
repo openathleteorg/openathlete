@@ -170,6 +170,9 @@ const CoachMeasuresPage = lazy(() =>
   })),
 );
 
+const SideBySidePage = lazy(
+  () => import('@/pages/dashboard/coach/side-by-side'),
+);
 const CoachReportPage = lazy(() =>
   import('@/pages/dashboard/coach/report').then((module) => ({
     default: module.CoachReportPage,
@@ -215,6 +218,10 @@ export const dashboardRoutes: RouteObject[] = [
       {
         path: getPath(['dashboard', 'coachMeasures']),
         element: <CoachMeasuresPage />,
+      },
+      {
+        path: getPath(['dashboard', 'coachSideBySide']),
+        element: <SideBySidePage />,
       },
       {
         path: getPath(['dashboard', 'coachReport']),

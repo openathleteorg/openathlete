@@ -40,6 +40,8 @@ export enum Feature {
   COACH_BULK_MEASURES = 'coach-bulk-measures',
   /** An athlete's measurements and load on one screen */
   COACH_MONITORING_VIEW = 'coach-monitoring-view',
+  /** The plans of two athletes next to each other, day against day */
+  COACH_SIDE_BY_SIDE = 'coach-side-by-side',
   /** The AI's review of the athlete's week, every Sunday evening */
   AI_WEEKLY_REVIEW = 'ai-weekly-review',
   /** "Why this session?": the AI explains a planned session */
@@ -198,6 +200,13 @@ export const FEATURES: Record<Feature, FeatureRule> = {
     earlyAccess: { since: MONITORING_RELEASE_DAY },
     teaser: 'locked-entry',
     serverEnforced: true,
+  },
+  // It reads and moves through the endpoints of each athlete's calendar, which
+  // is free: they check the coach's rights on that athlete, not the plan
+  [Feature.COACH_SIDE_BY_SIDE]: {
+    perk: 'coachTools',
+    teaser: 'locked-entry',
+    serverEnforced: false,
   },
   // The AI assistants. Which model runs them, and on whose key, is a matter
   // of Settings > AI, not of these rules. The athlete's are everyone's after
