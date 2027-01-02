@@ -130,7 +130,7 @@ Coaches can add images to their notes and to messages once the API has a bucket 
 
 Images are resized in the browser before upload. An image that no note or message shows anymore is deleted after a day, and a user's images are deleted with their account. Back the bucket up along with the database.
 
-With `KEEP_ACTIVITY_FILES=true`, the API also keeps the original file (FIT, GPX or TCX) of each newly imported activity in this bucket, about 150 KB per hour of activity. It is off by default, even with a bucket set up for images. Activities imported before are not fetched again, and an import never fails because of the bucket: the activity is saved without its file. Whoever can see an activity can download its original file from it, and the file is deleted with the activity or the account.
+With `KEEP_ACTIVITY_FILES=true`, the API also keeps the original file (FIT, GPX or TCX) of each newly imported activity in this bucket, about 150 KB per hour of activity. It is off by default, even with a bucket set up for images. Activities imported before are not fetched again, and an import never fails because of the bucket: the activity is saved without its file. Whoever can see an activity can download its original file from it, each user can download all of theirs as one ZIP archive in Settings > Profile, and the file is deleted with the activity or the account.
 
 Without Stripe, the instance sells nothing and limits nobody: no feature is reserved, and every account can coach any number of athletes.
 

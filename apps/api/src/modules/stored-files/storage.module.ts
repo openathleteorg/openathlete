@@ -1,5 +1,6 @@
 import { Global, Module } from '@nestjs/common';
 
+import { ActivityFileExportService } from './activity-file-export.service';
 import { ActivityFileService } from './activity-file.service';
 import { StorageService } from './storage.service';
 
@@ -9,7 +10,7 @@ import { StorageService } from './storage.service';
  */
 @Global()
 @Module({
-  providers: [StorageService, ActivityFileService],
-  exports: [StorageService, ActivityFileService],
+  providers: [StorageService, ActivityFileService, ActivityFileExportService],
+  exports: [StorageService, ActivityFileService, ActivityFileExportService],
 })
 export class StorageModule {}

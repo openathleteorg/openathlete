@@ -744,6 +744,17 @@ export class AccountExportService {
               feedbackQuestions: true,
               segments: true,
               weather: true,
+              // What the original file is. The file itself is not in this
+              // JSON: ActivityFileExportService gives its owner all of theirs
+              file: {
+                select: {
+                  format: true,
+                  size: true,
+                  sha256: true,
+                  source: true,
+                  createdAt: true,
+                },
+              },
               // Pivot assignments — the source of truth for what an activity
               // carries (#336 minor); the legacy equipmentId alone would miss
               // the chains/cassettes attached via the pivot
