@@ -48,13 +48,18 @@ const calendarOutput = (healthFree: boolean) =>
     periods: z.array(periodSchema(healthFree)),
   });
 
-const sessionOutput = z.object({
-  session: calendarItemSchema(),
-  workoutSteps: workoutOutputSchema
-    .optional()
-    .describe('The structured workout, in the format update_session takes'),
-  doneActivity: calendarItemSchema().optional(),
-});
+const sessionOutput = (mentionsWriteTools: boolean) =>
+  z.object({
+    session: calendarItemSchema(),
+    workoutSteps: workoutOutputSchema
+      .optional()
+      .describe(
+        mentionsWriteTools
+          ? 'The structured workout, in the format update_session takes'
+          : 'The structured workout',
+      ),
+    doneActivity: calendarItemSchema().optional(),
+  });
 
 const activityOutput = z.object({
   activity: calendarItemSchema(),
@@ -213,6 +218,7 @@ const kindsInput = z
 export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
   const prisma = deps.prisma;
   const calendar = calendarOutput(ctx.healthFree);
+  const session = sessionOutput(ctx.mentionsWriteTools);
 
   registerTool(
     server,
@@ -302,16 +308,15 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
     'get_session',
     {
       title: 'Session details',
-      description:
-        'One planned session or race in full: its structured workout step by step, strength sessions as exercises with sets (in the format update_session takes), and the activity that fulfilled it, if any.',
+      description: `One planned session or race in full: its structured workout step by step, strength sessions as exercises with sets${ctx.mentionsWriteTools ? ' (in the format update_session takes)' : ''}, and the activity that fulfilled it, if any.`,
       inputSchema: {
         eventId: z.number().int().describe('eventId from get_calendar'),
       },
-      outputSchema: sessionOutput,
+      outputSchema: session,
       annotations: READ_ONLY,
     },
     ({ eventId }) =>
-      run(sessionOutput, async () => {
+      run(session, async () => {
         const { scope, event, ability } = await readEvent(eventId);
         const zoneNames = await zoneNamesOf(deps, scope.athleteId);
         const doneId =
@@ -665,8 +670,7 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
     'list_workout_templates',
     {
       title: 'Workout library',
-      description:
-        "The user's saved session templates, and those of the clubs they coach in, with their structured workouts: reuse them when planning, by passing their workoutSteps to plan_sessions.",
+      description: `The user's saved session templates, and those of the clubs they coach in, with their structured workouts: reuse them when planning${ctx.mentionsWriteTools ? ', by passing their workoutSteps to plan_sessions' : ''}.`,
       inputSchema: {
         search: z.string().max(100).optional().describe('Part of the name'),
       },

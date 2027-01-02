@@ -57,6 +57,25 @@ export class ToolContext {
     return this.principal.scopes.includes(scope);
   }
 
+  /**
+   * Whether what the agent reads may name the write tools: a read-only
+   * connection has none, and naming them sends agents after tools they lack.
+   * ChatGPT's texts stay as reviewed, whatever the connection.
+   */
+  get mentionsWriteTools() {
+    return this.healthFree || this.can('write');
+  }
+
+  /**
+   * Whether to offer the tools that only work on coached athletes. Always to
+   * ChatGPT, whose tool list is reviewed.
+   */
+  get offersCoachTools() {
+    return (
+      this.healthFree || (this.principal.user.coachAthletes ?? []).length > 0
+    );
+  }
+
   /** Athletes the user may work on: themselves, then those they coach */
   get athleteIds(): number[] {
     const { athlete, coachAthletes } = this.principal.user;

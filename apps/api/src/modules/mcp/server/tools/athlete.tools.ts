@@ -10,7 +10,7 @@ import {
 } from 'src/common/utils/time-zone';
 import { groupZoneSets } from 'src/modules/core/helpers/zone-sets';
 
-import { athleteIdInput, run } from '../context';
+import { ToolContext, athleteIdInput, run } from '../context';
 import { daysBetween } from '../dates';
 import { injuriesSchema, toInjury } from '../injuries';
 import { HEALTH_METRICS, periodSchema, toPeriod } from '../presenters';
@@ -131,7 +131,10 @@ const baseContextOutput = z.object({
 });
 
 /** Without health data: no injuries, and illness or injury periods read as time off */
-const contextOutput = (healthFree: boolean) => {
+const contextOutput = ({
+  healthFree,
+  mentionsWriteTools,
+}: Pick<ToolContext, 'healthFree' | 'mentionsWriteTools'>) => {
   const output = baseContextOutput.extend({
     periods: z
       .array(periodSchema(healthFree))
@@ -139,7 +142,9 @@ const contextOutput = (healthFree: boolean) => {
         'Current and coming periods: blocks, and times without training',
       ),
   });
-  return healthFree ? output : output.extend({ injuries: injuriesSchema() });
+  return healthFree
+    ? output
+    : output.extend({ injuries: injuriesSchema(mentionsWriteTools) });
 };
 
 const listAthletesOutput = z.object({
@@ -163,7 +168,7 @@ const WEEKDAYS = [
 ];
 
 export const registerAthleteTools: ToolRegistrar = (server, ctx, deps) => {
-  const context = contextOutput(ctx.healthFree);
+  const context = contextOutput(ctx);
 
   registerTool(
     server,

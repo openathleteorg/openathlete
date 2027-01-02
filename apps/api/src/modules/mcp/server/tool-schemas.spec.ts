@@ -25,7 +25,11 @@ import { registerQuestionnaireTools } from './tools/questionnaire.tools';
 
 async function listTools(healthFree = false) {
   const server = new McpServer({ name: 'test', version: '1' });
-  const ctx = { healthFree } as ToolContext;
+  const ctx = {
+    healthFree,
+    mentionsWriteTools: true,
+    offersCoachTools: true,
+  } as ToolContext;
   const deps = {} as ToolDeps;
   for (const register of [
     // The factory leaves recorded-activity changes and gear out of the
@@ -108,10 +112,16 @@ describe('MCP tool definitions', () => {
     const tools = await listTools();
     const link = tools.find((tool) => tool.name === 'link_activity');
     expect(link?.description).toMatch(/wait for their yes/);
-    expect(serverInstructions(false)).toMatch(
+    const instructions = (healthFree: boolean) =>
+      serverInstructions({
+        healthFree,
+        mentionsWriteTools: true,
+        offersCoachTools: true,
+      });
+    expect(instructions(false)).toMatch(
       /link_activity once the user confirmed which activity it was/,
     );
-    expect(serverInstructions(true)).not.toMatch(/link_activity/);
+    expect(instructions(true)).not.toMatch(/link_activity/);
   });
 
   it('keep illness and injury periods for other clients', async () => {

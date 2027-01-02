@@ -119,76 +119,76 @@ function alertText(alert: CoachAlertDto, healthFree: boolean): string | null {
 }
 
 export const registerCoachTools: ToolRegistrar = (server, ctx, deps) => {
-  registerTool(
-    server,
-    'get_athletes_overview',
-    {
-      title: 'Athletes overview',
-      description: ctx.healthFree
-        ? 'For coaches: every athlete you coach in one call, those who need attention first. Over the last 4 weeks: sessions planned and done, compliance, hours and km, days since the last activity, fitness, fatigue and form, mean effort, latest metrics and alerts (inactivity, metrics outside the bounds you set). Then dig into one athlete with get_athlete_context and get_calendar.'
-        : 'For coaches: every athlete you coach in one call, those who need attention first. Over the last 4 weeks: sessions planned and done, compliance, hours and km, days since the last activity, fitness, fatigue and form, mean effort, unread messages, latest recovery metrics and alerts (inactivity, metrics outside the bounds you set). Then dig into one athlete with get_athlete_context, get_calendar and get_messages.',
-      inputSchema: {},
-      outputSchema: overviewOutput,
-      annotations: READ_ONLY,
-    },
-    () =>
-      run(overviewOutput, async () => {
-        const dashboard = await deps.coach.getCoachDashboard(ctx.user);
-        const now = Date.now();
-        return {
-          period: `${dashboard.period.start.slice(0, 10)} to ${dashboard.period.end.slice(0, 10)}`,
-          athletes: dashboard.athletes.map((row) => ({
-            athleteId: row.athleteId,
-            name: `${row.firstName ?? ''} ${row.lastName ?? ''}`.trim(),
-            plannedSessions: row.plannedSessions,
-            doneActivities: row.completedSessions,
-            compliancePercent: row.compliancePercent,
-            plannedHours: round(row.plannedTime / 3600, 1),
-            doneHours: round(row.completedTime / 3600, 1),
-            doneKm: round(row.completedDistance / 1000, 1),
-            daysSinceLastActivity: row.lastActivityAt
-              ? Math.floor((now - Date.parse(row.lastActivityAt)) / DAY_MS)
-              : null,
-            ...(row.form && {
-              form: {
-                fitness: round(row.form.ctl, 1),
-                fatigue: round(row.form.atl, 1),
-                form: round(row.form.tsb, 1),
-              },
-            }),
-            // Stored 0-1, read 1-10
-            ...(row.averageRpe !== null && {
-              averageRpe: round(row.averageRpe * 10, 1),
-            }),
-            alerts: row.alerts
-              .map((alert) => alertText(alert, ctx.healthFree))
-              .filter((text): text is string => text !== null),
-            // Messages are left out of the health-free profile
-            ...(!ctx.healthFree && { unreadMessages: row.unreadMessages }),
-            latestMetrics: Object.entries(row.metrics)
-              .filter(
-                ([type]) => !ctx.healthFree || !HEALTH_METRICS.includes(type),
-              )
-              .map(([type, reading]) => ({ type, ...reading })),
-            // Questionnaires are left out of the health-free profile
-            ...(!ctx.healthFree && {
-              questionnaires: {
-                due: row.questionnaires.due,
-                answered: row.questionnaires.answered,
-              },
-            }),
-          })),
-        };
-      }),
-  );
+  if (ctx.offersCoachTools)
+    registerTool(
+      server,
+      'get_athletes_overview',
+      {
+        title: 'Athletes overview',
+        description: ctx.healthFree
+          ? 'For coaches: every athlete you coach in one call, those who need attention first. Over the last 4 weeks: sessions planned and done, compliance, hours and km, days since the last activity, fitness, fatigue and form, mean effort, latest metrics and alerts (inactivity, metrics outside the bounds you set). Then dig into one athlete with get_athlete_context and get_calendar.'
+          : 'For coaches: every athlete you coach in one call, those who need attention first. Over the last 4 weeks: sessions planned and done, compliance, hours and km, days since the last activity, fitness, fatigue and form, mean effort, unread messages, latest recovery metrics and alerts (inactivity, metrics outside the bounds you set). Then dig into one athlete with get_athlete_context, get_calendar and get_messages.',
+        inputSchema: {},
+        outputSchema: overviewOutput,
+        annotations: READ_ONLY,
+      },
+      () =>
+        run(overviewOutput, async () => {
+          const dashboard = await deps.coach.getCoachDashboard(ctx.user);
+          const now = Date.now();
+          return {
+            period: `${dashboard.period.start.slice(0, 10)} to ${dashboard.period.end.slice(0, 10)}`,
+            athletes: dashboard.athletes.map((row) => ({
+              athleteId: row.athleteId,
+              name: `${row.firstName ?? ''} ${row.lastName ?? ''}`.trim(),
+              plannedSessions: row.plannedSessions,
+              doneActivities: row.completedSessions,
+              compliancePercent: row.compliancePercent,
+              plannedHours: round(row.plannedTime / 3600, 1),
+              doneHours: round(row.completedTime / 3600, 1),
+              doneKm: round(row.completedDistance / 1000, 1),
+              daysSinceLastActivity: row.lastActivityAt
+                ? Math.floor((now - Date.parse(row.lastActivityAt)) / DAY_MS)
+                : null,
+              ...(row.form && {
+                form: {
+                  fitness: round(row.form.ctl, 1),
+                  fatigue: round(row.form.atl, 1),
+                  form: round(row.form.tsb, 1),
+                },
+              }),
+              // Stored 0-1, read 1-10
+              ...(row.averageRpe !== null && {
+                averageRpe: round(row.averageRpe * 10, 1),
+              }),
+              alerts: row.alerts
+                .map((alert) => alertText(alert, ctx.healthFree))
+                .filter((text): text is string => text !== null),
+              // Messages are left out of the health-free profile
+              ...(!ctx.healthFree && { unreadMessages: row.unreadMessages }),
+              latestMetrics: Object.entries(row.metrics)
+                .filter(
+                  ([type]) => !ctx.healthFree || !HEALTH_METRICS.includes(type),
+                )
+                .map(([type, reading]) => ({ type, ...reading })),
+              // Questionnaires are left out of the health-free profile
+              ...(!ctx.healthFree && {
+                questionnaires: {
+                  due: row.questionnaires.due,
+                  answered: row.questionnaires.answered,
+                },
+              }),
+            })),
+          };
+        }),
+    );
 
   registerTool(
     server,
     'get_coach_notes',
     {
       title: 'Coach notes',
-      description:
-        'Your private notes: what you noted about an athlete (preferences, history, what works for them) and your general notebook. Only you read them, never the athlete. Read them before coaching an athlete, so you start from what you already know; record what should last with save_coach_note.',
+      description: `Your private notes: what you noted about an athlete (preferences, history, what works for them) and your general notebook. Only you read them, never the athlete. Read them before coaching an athlete, so you start from what you already know${ctx.mentionsWriteTools ? '; record what should last with save_coach_note' : ''}.`,
       inputSchema: {
         athleteId: z
           .number()
