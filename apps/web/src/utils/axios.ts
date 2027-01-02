@@ -413,6 +413,10 @@ export const routes = {
     lookup: '/agent/ai/insights/lookup',
     get: (aiInsightId: number) => `/agent/ai/insights/${aiInsightId}`,
   },
+  deviceAccess: {
+    list: '/device-access',
+    one: (mcpGrantId: number) => `/device-access/${mcpGrantId}`,
+  },
   mcp: {
     info: '/mcp/info',
     connections: '/mcp/connections',

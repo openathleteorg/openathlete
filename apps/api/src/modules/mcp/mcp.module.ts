@@ -3,10 +3,12 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth';
 import { CoreModule } from '../core';
 import { MessagesModule } from '../messages/messages.module';
+import { DeviceAccessService } from './auth/device-access.service';
 import { McpCoachAccessService } from './auth/mcp-coach-access.service';
 import { OAuthClientsService } from './auth/oauth-clients.service';
 import { OAuthTokensModule } from './auth/oauth-tokens.module';
 import { OAuthService } from './auth/oauth.service';
+import { DeviceAccessController } from './controllers/device-access.controller';
 import { McpConnectionsController } from './controllers/mcp-connections.controller';
 import { McpFilesController } from './controllers/mcp-files.controller';
 import { McpController } from './controllers/mcp.controller';
@@ -27,10 +29,12 @@ import { McpServerFactory } from './server/mcp-server.factory';
     McpConnectionsController,
     McpFilesController,
     McpController,
+    DeviceAccessController,
     OAuthController,
     WellKnownController,
   ],
   providers: [
+    DeviceAccessService,
     OAuthClientsService,
     OAuthService,
     McpCoachAccessService,

@@ -2,7 +2,7 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Cron } from '@nestjs/schedule';
 
-import { OAuthClient, OAuthResource } from '@openathlete/database';
+import { OAuthClient } from '@openathlete/database';
 import {
   ApiEnvSchemaType,
   OAUTH_SCOPES,
@@ -22,7 +22,7 @@ import {
   isRegisteredRedirectUri,
 } from './oauth-clients.service';
 import { AuthorizeError, OAuthError } from './oauth-error';
-import { parseScopes, scopesFor } from './scopes';
+import { ClientResource, parseScopes, scopesFor } from './scopes';
 import {
   TOKEN_PREFIX,
   generateToken,
@@ -42,7 +42,7 @@ type ValidRequest = {
   redirectUri: string;
   scopes: OAuthScope[];
   resource: string;
-  resourceKind: OAuthResource;
+  resourceKind: ClientResource;
   codeChallenge: string;
   state?: string;
 };
@@ -151,7 +151,7 @@ export class OAuthService {
   }
 
   /** Which resource a requested resource URL names; MCP when absent */
-  private resourceKind(resource: string | undefined): OAuthResource | null {
+  private resourceKind(resource: string | undefined): ClientResource | null {
     // Clients must name the resource; older MCP ones only know the server
     if (!resource || sameResource(resource, this.urls.resource)) return 'MCP';
     if (sameResource(resource, this.urls.importResource)) {
@@ -160,7 +160,7 @@ export class OAuthService {
     return null;
   }
 
-  private resourceUrl(kind: OAuthResource): string {
+  private resourceUrl(kind: ClientResource): string {
     return kind === 'MCP' ? this.urls.resource : this.urls.importResource;
   }
 
@@ -289,7 +289,7 @@ export class OAuthService {
       },
       select: { scopes: true },
     });
-    const otherResource: OAuthResource =
+    const otherResource: ClientResource =
       valid.resourceKind === 'MCP' ? 'ACTIVITY_IMPORT' : 'MCP';
     const grantScopes = [
       ...scopesFor(existing?.scopes ?? [], otherResource),
@@ -470,6 +470,8 @@ export class OAuthService {
     if (
       !stored ||
       stored.type !== 'REFRESH' ||
+      // Devices have none: a session renews their token
+      stored.resource === 'HEALTH_IMPORT' ||
       stored.grant.clientId !== client.clientId
     ) {
       throw invalid;
@@ -507,7 +509,7 @@ export class OAuthService {
   private async issueTokens(
     grantId: number,
     scopes: string[],
-    resource: OAuthResource,
+    resource: ClientResource,
   ): Promise<TokenResponse> {
     const access = generateToken(TOKEN_PREFIX.access);
     const refresh = generateToken(TOKEN_PREFIX.refresh);

@@ -70,6 +70,7 @@ insert into posthog_hidden values
   ('provider_account', 'access_token'),
   ('provider_account', 'refresh_token'),
   ('mcp_grant', 'token_hash'),
+  ('mcp_grant', 'device_id'),
   ('athlete_invitation', 'token'),
   ('athlete_invitation', 'email'),
   ('coach_invitation', 'token'),

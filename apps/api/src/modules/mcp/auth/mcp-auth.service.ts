@@ -10,6 +10,7 @@ import { McpGrant, OAuthClient, OAuthResource } from '@openathlete/database';
 import {
   CreatePersonalTokenDto,
   CreatedPersonalToken,
+  GrantScope,
   McpConnection,
   OAuthScope,
 } from '@openathlete/shared';
@@ -34,7 +35,7 @@ export type McpPrincipal = {
    * say why, no tool may read more about them.
    */
   withheldAthletes: WithheldAthlete[];
-  scopes: OAuthScope[];
+  scopes: GrantScope[];
   grantId: number;
   /** The family of the OAuth client; personal tokens are 'other' */
   client: McpClientCategory;
@@ -58,7 +59,8 @@ function toConnection(
 ): McpConnection {
   return {
     mcpGrantId: grant.mcpGrantId,
-    kind: grant.kind,
+    // Devices are listed apart (see DeviceAccessService)
+    kind: grant.kind as McpConnection['kind'],
     name: grant.name,
     scopes: grant.scopes as OAuthScope[],
     tokenHint: grant.tokenHint,
@@ -83,8 +85,8 @@ export class McpAuthService {
   ) {}
 
   /**
-   * The user a token acts for on a resource. An OAuth access token works
-   * only on the resource it was issued for, and personal tokens only on MCP.
+   * The user a token acts for on a resource. An access token works only on
+   * the resource it was issued for, and personal tokens only on MCP.
    */
   async authenticate(
     token: string,
@@ -112,6 +114,17 @@ export class McpAuthService {
         access.expiresAt > now
       ) {
         grant = access.grant;
+        if (resource === 'HEALTH_IMPORT') {
+          // The device got this token: those it replaces are no longer needed
+          await this.prisma.mcpToken.deleteMany({
+            where: {
+              grantId: access.grantId,
+              type: 'ACCESS',
+              resource,
+              mcpTokenId: { lt: access.mcpTokenId },
+            },
+          });
+        }
       }
     }
     if (!grant) return null;
@@ -134,7 +147,7 @@ export class McpAuthService {
     const scopes = scopesFor(grant.scopes, resource);
     if (!scopes.length) return null;
     return {
-      // Importing activities only ever writes the user's own
+      // Imports only ever write the user's own data
       ...(resource === 'MCP'
         ? await this.withCoachAccess(grant.user)
         : { user: grant.user, withheldAthletes: [] }),
@@ -220,7 +233,7 @@ export class McpAuthService {
 
   async list(user: AuthUser): Promise<McpConnection[]> {
     const grants = await this.prisma.mcpGrant.findMany({
-      where: { userId: user.userId },
+      where: { userId: user.userId, kind: { not: 'DEVICE' } },
       include: { client: { select: { clientUri: true } } },
       orderBy: { createdAt: 'desc' },
     });
@@ -266,7 +279,7 @@ export class McpAuthService {
   /** Removes an access with its tokens: the agent loses access at once */
   async revoke(user: AuthUser, mcpGrantId: number): Promise<void> {
     const { count } = await this.prisma.mcpGrant.deleteMany({
-      where: { mcpGrantId, userId: user.userId },
+      where: { mcpGrantId, userId: user.userId, kind: { not: 'DEVICE' } },
     });
     if (!count) {
       throw new NotFoundException('Connection not found');

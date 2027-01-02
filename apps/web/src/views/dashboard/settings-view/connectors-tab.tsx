@@ -62,6 +62,7 @@ import {
 
 import { CalendarFeedSection } from './calendar-feed-section';
 import { ConnectorRequestSection } from './connector-request-section';
+import { DeviceAccessSection } from './device-access-section';
 import { DuplicateActivitiesSection } from './duplicate-activities-section';
 import { GarminPersonalSection } from './garmin-personal-section';
 import {
@@ -598,6 +599,8 @@ export function ConnectorsTab() {
       {roles?.includes('ATHLETE') && <DuplicateActivitiesSection />}
 
       {roles?.includes('ATHLETE') && <CalendarFeedSection />}
+
+      <DeviceAccessSection />
 
       <CorosRegionDialog
         open={corosRegionOpen}

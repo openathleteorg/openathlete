@@ -19,6 +19,16 @@ export const IMPORT_SCOPES = ['activities:import'] as const;
 export const OAUTH_SCOPES = [...MCP_SCOPES, ...IMPORT_SCOPES] as const;
 export type OAuthScope = (typeof OAUTH_SCOPES)[number];
 
+/**
+ * What a device of the user may do without a session: send Apple Health
+ * data. Not an OAuth scope: no client can ask for it.
+ */
+export const HEALTH_SCOPES = ['health:write'] as const;
+export type HealthScope = (typeof HEALTH_SCOPES)[number];
+
+/** Anything an access can allow */
+export type GrantScope = OAuthScope | HealthScope;
+
 /** Lifetimes offered for a personal token, in days; null never expires */
 export const PERSONAL_TOKEN_LIFETIMES = [30, 90, 365] as const;
 
@@ -66,6 +76,31 @@ export type McpCoachAccessDto = {
   lastName: string;
   /** null: refused, as for every coach until the athlete allows it */
   grantedAt: Date | null;
+};
+
+export const createDeviceAccessDtoSchema = z.object({
+  /** Random id the app creates and keeps: asking again replaces the access */
+  deviceId: z.string().uuid().toLowerCase(),
+  name: z.string().trim().min(1).max(60),
+});
+
+export type CreateDeviceAccessDto = z.infer<typeof createDeviceAccessDtoSchema>;
+
+/** A device that sends data without a session, shown in the settings */
+export type DeviceAccess = {
+  mcpGrantId: number;
+  name: string;
+  createdAt: Date;
+  lastUsedAt: Date | null;
+  /** When it stops working, unless the app renews it before */
+  expiresAt: Date | null;
+};
+
+/** The token is returned once: the device keeps it */
+export type DeviceAccessToken = {
+  mcpGrantId: number;
+  token: string;
+  expiresAt: Date;
 };
 
 /** Where agents connect, shown in the settings */

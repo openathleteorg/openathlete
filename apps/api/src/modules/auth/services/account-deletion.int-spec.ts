@@ -133,9 +133,9 @@ describe('AccountDeletionService (PostgreSQL)', () => {
     await service.deleteAccount(DELETED_USER_ID);
 
     // Only the coach's own data is left: their user and athlete profile,
-    // their AI key, model choice and instructions, their agent's access, the
-    // direct conversation with the message they wrote, and the email they
-    // were sent
+    // their AI key, model choice and instructions, their agent's access and
+    // their phone's, the direct conversation with the message they wrote, and
+    // the email they were sent
     expect(await rowCounts()).toEqual({
       user: 1,
       garmin_personal_connection: 1,
@@ -152,8 +152,8 @@ describe('AccountDeletionService (PostgreSQL)', () => {
       ai_custom_instruction: 1,
       ai_insight: 1,
       oauth_client: 1,
-      mcp_grant: 1,
-      mcp_token: 1,
+      mcp_grant: 2,
+      mcp_token: 2,
       message_thread: 1,
       message_thread_participant: 1,
       message: 1,

@@ -216,7 +216,8 @@ export class AccountDeletionService {
           await tx.athlete.delete({ where: { athleteId } });
         }
         // Messages, read receipts and thread memberships cascade, and so do
-        // the accesses given to AI agents (MCP) with their tokens and codes
+        // the accesses given to AI agents and to the user's devices, with their
+        // tokens and codes
         await tx.user.delete({ where: { userId } });
 
         await tx.messageThread.deleteMany({
