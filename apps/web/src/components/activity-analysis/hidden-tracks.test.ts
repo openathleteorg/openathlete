@@ -11,8 +11,9 @@ describe('hiddenTracks', () => {
     expect(hiddenTracks(['altitude'])).toEqual([
       'altitude',
       'leftRightBalance',
+      'torque',
     ]);
-    expect(hiddenTracks([])).toEqual(['leftRightBalance']);
+    expect(hiddenTracks([])).toEqual(['leftRightBalance', 'torque']);
   });
 });
 

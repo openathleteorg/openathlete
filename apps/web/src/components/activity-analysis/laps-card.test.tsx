@@ -29,6 +29,11 @@ vi.mock('@/hooks/use-units', async () => {
   return { useUnits: () => unitsFor('METRIC') };
 });
 
+const hidden = vi.hoisted(() => ({ tracks: [] as string[] }));
+vi.mock('./use-hidden-tracks', () => ({
+  useHiddenTracks: () => ({ hidden: hidden.tracks, toggle: () => {} }),
+}));
+
 vi.mock('@/paraglide/messages', () => ({
   m: new Proxy(
     {},
@@ -259,6 +264,11 @@ describe('LapsCard and PlanBanner', () => {
     expect(
       rows().map((row) => row.querySelectorAll('td')[column].textContent),
     ).toEqual(['30', '48']);
+
+    hidden.tracks = ['torque'];
+    act(() => root.render(<LapsCard event={{ ...event }} options={ride} />));
+    expect(headers()).not.toContain('torque (Nm)');
+    hidden.tracks = [];
   });
 
   it('averages only laps 2, 4 and 6, even without a stream, and clears in one click', () => {

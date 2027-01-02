@@ -20,6 +20,11 @@ describe('torqueStream', () => {
     expect(torqueStream([200, 200], [90])[1]).toBeNull();
   });
 
+  it('ignores a crank barely turning, which would read as hundreds of Nm', () => {
+    expect(torqueStream([300, 300], [5, 19])).toEqual([null, null]);
+    expect(torqueStream([300], [20])[0]).toBeCloseTo(143.24, 2);
+  });
+
   it('keeps 0 W while pedalling', () => {
     expect(torqueStream([0], [90])).toEqual([0]);
   });

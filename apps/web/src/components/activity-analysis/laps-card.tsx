@@ -40,6 +40,7 @@ import {
 } from './laps';
 import { stepComplianceDot, stepComplianceLabel } from './laps-options';
 import { RangeStats, indexRange, xSeries } from './stream-range';
+import { useHiddenTracks } from './use-hidden-tracks';
 
 interface P {
   event: ActivityEvent;
@@ -107,6 +108,7 @@ function LapBars({
  */
 export function LapsCard({ event, options }: P) {
   const units = useUnits();
+  const { hidden } = useHiddenTracks(event.sport);
   const config = getSportConfig(event.sport);
   const speedUnit = units.speedUnit(config.speedUnit);
   const { domain, setDomain, fullDomain, xAxis } =
@@ -143,7 +145,8 @@ export function LapsCard({ event, options }: P) {
     heartrate: has((row) => row.stats.averageHeartrate),
     power: has((row) => row.stats.averagePower),
     cadence: config.showCadence && has((row) => row.stats.averageCadence),
-    torque: has((row) => row.stats.averageTorque),
+    // Off until asked for, like its chart
+    torque: !hidden.includes('torque') && has((row) => row.stats.averageTorque),
     elevation: config.showElevation && has((row) => row.stats.elevationGainM),
     target: source === 'plan' && rows.some((row) => row.target),
     climb: source === 'climbs',
