@@ -200,6 +200,62 @@ describe('calendar feed (PostgreSQL)', () => {
     expect(feed).toContain(`DTEND;VALUE=DATE:${day(2)}`);
   });
 
+  it('puts a session at the hour it was planned for, and for its duration', async () => {
+    await prisma.user.update({
+      where: { userId: DELETED_USER_ID },
+      data: { timeZone: 'Europe/Paris' },
+    });
+    const at = (utcHour: number, minutes: number) => {
+      const date = new Date(Date.now() + 3 * DAY);
+      // In January and July alike, neither is an hour given by default
+      date.setUTCHours(utcHour, minutes, 0, 0);
+      return date;
+    };
+    const planned = async (startDate: Date, goalDuration: number | null) =>
+      prisma.event.create({
+        data: {
+          name: 'Evening run',
+          type: 'TRAINING',
+          startDate,
+          endDate: new Date(startDate.getTime() + 3600_000),
+          athleteId: DELETED_ATHLETE_ID,
+          training: { create: { sport: 'RUNNING', goalDuration } },
+        },
+      });
+    await planned(at(16, 30), 5400);
+    const stamp = (date: Date) => date.toISOString().replace(/[-:]|\.000/g, '');
+
+    const feed = await feeds.renderFeed(await feeds.getOrCreateToken(athlete));
+
+    expect(feed).toContain(`DTSTART:${stamp(at(16, 30))}`);
+    expect(feed).toContain(`DTEND:${stamp(at(18, 0))}`);
+  });
+
+  it('keeps a session without a chosen hour on its whole day', async () => {
+    await prisma.user.update({
+      where: { userId: DELETED_USER_ID },
+      data: { timeZone: 'UTC' },
+    });
+    const noon = new Date(Date.now() + 3 * DAY);
+    noon.setUTCHours(12, 0, 0, 0);
+    await prisma.event.create({
+      data: {
+        name: 'Midday default',
+        type: 'TRAINING',
+        startDate: noon,
+        endDate: new Date(noon.getTime() + 3600_000),
+        athleteId: DELETED_ATHLETE_ID,
+        training: { create: { sport: 'RUNNING', goalDuration: 3600 } },
+      },
+    });
+
+    const feed = await feeds.renderFeed(await feeds.getOrCreateToken(athlete));
+
+    expect(feed).toContain(
+      `DTSTART;VALUE=DATE:${noon.toISOString().slice(0, 10).replaceAll('-', '')}`,
+    );
+  });
+
   it('revokes the previous URL when the token is regenerated', async () => {
     const old = await feeds.getOrCreateToken(athlete);
     const fresh = await feeds.regenerateToken(athlete);
