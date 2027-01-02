@@ -4920,6 +4920,8 @@
   "whats_new_status_early_have_coach": "Until {date}, you have a preview thanks to your support. After that, Supporter no longer includes it.",
   "whats_new_status_perk": "Included in your plan",
   "whats_new_open": "See it",
+  "whats_new_workout_fit_title": "Planned sessions as FIT files, routes for rides and skiing",
+  "whats_new_workout_fit_body": "Download a structured session as a FIT file to load it on a watch or bike computer that is not connected here: that part is for everyone. Planned rides and ski sessions also take a route now, from an earlier activity or your own library.",
   "whats_new_activity_maps_title": "Tile Explorer and heatmap: everywhere you have been",
   "whats_new_activity_maps_body": "The map is cut into tiles: every one you have visited counts, with your largest square and your largest cluster. The heatmap puts all your recordings on one map, brighter where you went most often.",
   "whats_new_training_routes_title": "Routes for planned runs, weather in the calendar",

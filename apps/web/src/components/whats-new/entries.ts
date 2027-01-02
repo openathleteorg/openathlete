@@ -12,6 +12,7 @@ import strength from '@/assets/whats-new/strength.webp';
 import trainingPlans from '@/assets/whats-new/training-plans.webp';
 import trainingRoutes from '@/assets/whats-new/training-routes.webp';
 import wbal from '@/assets/whats-new/wbal.webp';
+import workoutFit from '@/assets/whats-new/workout-fit.webp';
 import world from '@/assets/whats-new/world.webp';
 import yearReview from '@/assets/whats-new/year-review.webp';
 import { m } from '@/paraglide/messages';
@@ -44,6 +45,15 @@ export interface WhatsNewEntry {
  * fix: a new one lights the dot on the user menu and the Me tab.
  */
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  {
+    id: 'workout-fit',
+    date: '2027-01-02',
+    title: m.whats_new_workout_fit_title,
+    body: m.whats_new_workout_fit_body,
+    image: workoutFit,
+    feature: Feature.TRAINING_ROUTES,
+    path: getPath(['dashboard', 'calendar']),
+  },
   {
     id: 'activity-maps',
     date: '2026-12-28',

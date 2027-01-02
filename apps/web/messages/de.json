@@ -4920,6 +4920,8 @@
   "whats_new_status_early_have_coach": "Bis zum {date} hast du eine Vorschau, dank deiner Unterstützung. Danach ist es nicht mehr in Supporter enthalten.",
   "whats_new_status_perk": "In deinem Tarif enthalten",
   "whats_new_open": "Ansehen",
+  "whats_new_workout_fit_title": "Geplante Einheiten als FIT-Datei, Strecken für Rad und Ski",
+  "whats_new_workout_fit_body": "Lade eine strukturierte Einheit als FIT-Datei herunter und übertrage sie auf eine Uhr oder einen Radcomputer, die hier nicht verbunden sind: Das ist für alle da. Auch geplante Radfahrten und Skieinheiten bekommen jetzt eine Strecke, von einer früheren Aktivität oder aus deiner Sammlung.",
   "whats_new_activity_maps_title": "Tile Explorer und Heatmap: überall, wo du warst",
   "whats_new_activity_maps_body": "Die Karte ist in Kacheln geteilt: Jede, in der du warst, zählt, dazu dein größtes Quadrat und dein größter Cluster. Die Heatmap zeigt alle deine Aufzeichnungen auf einer Karte, heller, wo du am häufigsten warst.",
   "whats_new_training_routes_title": "Strecken für geplante Läufe, Wetter im Kalender",

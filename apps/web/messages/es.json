@@ -4920,6 +4920,8 @@
   "whats_new_status_early_have_coach": "Hasta el {date} lo tienes en vista previa, gracias a tu apoyo. Después, Supporter ya no lo incluye.",
   "whats_new_status_perk": "Incluido en tu plan",
   "whats_new_open": "Ver",
+  "whats_new_workout_fit_title": "Sesiones planificadas en FIT, rutas para bici y esquí",
+  "whats_new_workout_fit_body": "Descarga una sesión estructurada en un archivo FIT para cargarla en un reloj o ciclocomputador que no esté conectado aquí: esa parte es para todos. Las salidas en bici y con esquís planificadas también admiten una ruta, de una actividad anterior o de tu biblioteca.",
   "whats_new_activity_maps_title": "Tile Explorer y mapa de calor: todos los lugares donde has estado",
   "whats_new_activity_maps_body": "El mapa se divide en casillas: cada una que has visitado cuenta, con tu cuadrado y tu clúster más grandes. El mapa de calor reúne todas tus grabaciones, más brillantes donde más veces pasaste.",
   "whats_new_training_routes_title": "Rutas para las carreras planificadas, el tiempo en el calendario",

@@ -4837,6 +4837,8 @@
   "whats_new_status_early_have_coach": "Tot {date} heb je een voorproef, dankzij je steun. Daarna zit het niet meer in Supporter.",
   "whats_new_status_perk": "Inbegrepen in je abonnement",
   "whats_new_open": "Bekijken",
+  "whats_new_workout_fit_title": "Geplande trainingen als FIT-bestand, routes voor fietsen en skiën",
+  "whats_new_workout_fit_body": "Download een gestructureerde training als FIT-bestand en zet die op een horloge of fietscomputer die hier niet gekoppeld is: dat deel is voor iedereen. Ook geplande fietsritten en skitrainingen krijgen nu een route, van een eerdere activiteit of een van je eigen routes.",
   "whats_new_activity_maps_title": "Tile Explorer en heatmap: overal waar je bent geweest",
   "whats_new_activity_maps_body": "De kaart is verdeeld in tegels: elke tegel die je hebt bezocht telt, met je grootste vierkant en je grootste cluster. De heatmap zet al je opnames op één kaart, feller waar je het vaakst kwam.",
   "whats_new_training_routes_title": "Routes voor geplande lopen, het weer in de kalender",

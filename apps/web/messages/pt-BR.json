@@ -4920,6 +4920,8 @@
   "whats_new_status_early_have_coach": "Até {date}, você tem uma prévia graças ao seu apoio. Depois, o Supporter não o inclui mais.",
   "whats_new_status_perk": "Incluído no seu plano",
   "whats_new_open": "Ver",
+  "whats_new_workout_fit_title": "Treinos planejados em FIT, percursos para pedal e esqui",
+  "whats_new_workout_fit_body": "Baixe um treino estruturado em arquivo FIT para carregá-lo em um relógio ou ciclocomputador que não está conectado aqui: essa parte é para todos. Pedais e treinos de esqui planejados também aceitam um percurso, de uma atividade anterior ou um dos seus.",
   "whats_new_activity_maps_title": "Tile Explorer e mapa de calor: todos os lugares por onde você passou",
   "whats_new_activity_maps_body": "O mapa é dividido em quadrados: cada um por onde você passou conta, com o seu maior bloco e o seu maior cluster. O mapa de calor reúne todas as suas gravações, mais brilhantes onde você passou com mais frequência.",
   "whats_new_training_routes_title": "Percursos para corridas planejadas, previsão do tempo no calendário",

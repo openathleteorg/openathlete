@@ -4916,6 +4916,8 @@
   "whats_new_status_early_have_coach": "感谢你的支持，你可以优先体验至 {date}。此后 Supporter 将不再包含此功能。",
   "whats_new_status_perk": "已包含在你的计划中",
   "whats_new_open": "查看",
+  "whats_new_workout_fit_title": "将计划训练导出为 FIT，骑行和滑雪也可添加路线",
+  "whats_new_workout_fit_body": "将结构化训练下载为 FIT 文件，导入未在此连接的手表或码表：此功能对所有人开放。计划的骑行和滑雪现在也可以加上路线，来自以往活动或你的路线库。",
   "whats_new_activity_maps_title": "方格探索和热力图：你到过的每个地方",
   "whats_new_activity_maps_body": "地图被划分为方格：你到过的每一格都计入，并显示你的最大正方形和最大集群。热力图把所有记录放在同一张地图上，越常去的地方越亮。",
   "whats_new_training_routes_title": "计划跑步的路线，日历中的天气",

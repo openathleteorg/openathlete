@@ -4920,6 +4920,8 @@
   "whats_new_status_early_have_coach": "Fino al {date} ce l'hai in anteprima, grazie al tuo sostegno. Poi Supporter non lo include più.",
   "whats_new_status_perk": "Incluso nel tuo piano",
   "whats_new_open": "Vedi",
+  "whats_new_workout_fit_title": "Sedute pianificate in FIT, percorsi per bici e sci",
+  "whats_new_workout_fit_body": "Scarica una seduta strutturata in un file FIT per caricarla su un orologio o un ciclocomputer non collegato qui: questa parte è per tutti. Anche le uscite in bici e con gli sci pianificate accettano un percorso, di un'attività precedente o dei tuoi.",
   "whats_new_activity_maps_title": "Tile Explorer e heatmap: ovunque sei passato",
   "whats_new_activity_maps_body": "La mappa è divisa in riquadri: ognuno di quelli che hai visitato conta, con il tuo quadrato e il tuo cluster più grandi. La heatmap riunisce tutte le tue registrazioni, più luminose dove sei passato più spesso.",
   "whats_new_training_routes_title": "Percorsi per le corse pianificate, meteo nel calendario",

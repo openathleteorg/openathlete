@@ -4920,6 +4920,8 @@
   "whats_new_status_early_have_coach": "Jusqu'au {date}, vous l'avez en aperçu grâce à votre soutien. Ensuite, Supporter ne l'inclut plus.",
   "whats_new_status_perk": "Inclus dans votre offre",
   "whats_new_open": "Voir",
+  "whats_new_workout_fit_title": "Vos séances prévues en FIT, des parcours à vélo et à ski",
+  "whats_new_workout_fit_body": "Téléchargez une séance structurée en fichier FIT pour la charger sur une montre ou un compteur qui n'est pas connecté ici : cette partie est ouverte à tous. Les sorties vélo et ski prévues acceptent aussi un parcours, celui d'une activité passée ou l'un des vôtres.",
   "whats_new_activity_maps_title": "Tile Explorer et carte de chaleur : partout où vous êtes passé",
   "whats_new_activity_maps_body": "La carte est découpée en tuiles : chacune de celles que vous avez visitées compte, avec votre plus grand carré et votre plus grand cluster. La carte de chaleur réunit tous vos enregistrements, plus lumineux là où vous êtes passé le plus souvent.",
   "whats_new_training_routes_title": "Des parcours pour les courses prévues, la météo au calendrier",
