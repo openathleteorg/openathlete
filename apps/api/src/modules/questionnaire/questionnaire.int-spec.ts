@@ -744,6 +744,31 @@ describe('questionnaires (PostgreSQL)', () => {
       );
     });
 
+    it('reminds an athlete of their own, in nobody’s name and without email', async () => {
+      const created = await library.create(athleteA, hooper);
+      const placed = await events.createEvent(athleteA, {
+        type: EVENT_TYPE.QUESTIONNAIRE,
+        questionnaireId: created.questionnaireId,
+        name: 'Hooper',
+        athleteId: ATHLETE_A,
+        startDate: MONDAY,
+        endDate: MONDAY,
+      });
+
+      await scheduler.notify(at(MONDAY, 0.1));
+
+      expect(sendPush).toHaveBeenCalledTimes(1);
+      expect(sendPush.mock.calls[0][0]).toMatchObject({
+        userId: 20,
+        title: 'Hooper',
+      });
+      expect(sendEmail).not.toHaveBeenCalled();
+      // Theirs to read, and nobody else's
+      await expect(
+        responses.getForEvent(coach, placed.eventId),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
     it('reminds a day later, and never once answered', async () => {
       const created = await library.create(coach, hooper);
       const weekly = await place(created, ATHLETE_A);

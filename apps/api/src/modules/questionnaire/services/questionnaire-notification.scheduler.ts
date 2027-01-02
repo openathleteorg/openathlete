@@ -184,6 +184,25 @@ export class QuestionnaireNotificationScheduler {
     const user = candidate.event.athlete?.user;
     const coach = candidate.questionnaire.coach;
     if (!user || !coach) return;
+    if (candidate.questionnaire.coachUserId === user.userId) {
+      // Placed by the athlete for themselves: a reminder, from nobody
+      const { body } = questionnaireNotification(
+        user.language as Language,
+        kind,
+        '',
+        candidate.event.name,
+      );
+      await this.push.sendPushNotification({
+        userId: user.userId,
+        title: candidate.event.name,
+        body,
+        data: {
+          type: 'questionnaire',
+          eventId: String(candidate.event.eventId),
+        },
+      });
+      return;
+    }
     // A coach who stopped coaching the athlete asks them nothing more
     const coaching = await this.prisma.coachAthlete.count({
       where: {
