@@ -216,7 +216,11 @@ export class MessagesGateway
       );
       this.broadcastToUsers('new_message', messagePayload, participantUserIds);
       this.broadcastToThread(messageThreadId, 'new_message', messagePayload);
-      this.server.emit('thread_updated', { messageThreadId });
+      this.broadcastToUsers(
+        'thread_updated',
+        { messageThreadId },
+        participantUserIds,
+      );
 
       client.emit('message_sent', {
         messageThreadId,
@@ -323,9 +327,11 @@ export class MessagesGateway
         'message_updated',
         messagePayload,
       );
-      this.server.emit('thread_updated', {
-        messageThreadId: message.messageThreadId,
-      });
+      this.broadcastToUsers(
+        'thread_updated',
+        { messageThreadId: message.messageThreadId },
+        participantUserIds,
+      );
     } catch (error) {
       this.logger.error(
         `Error updating message: ${error instanceof Error ? error.message : String(error)}`,
@@ -384,7 +390,11 @@ export class MessagesGateway
       );
       this.broadcastToUsers('messages_read', readPayload, participantUserIds);
       this.broadcastToThread(messageThreadId, 'messages_read', readPayload);
-      this.server.emit('thread_updated', { messageThreadId });
+      this.broadcastToUsers(
+        'thread_updated',
+        { messageThreadId },
+        participantUserIds,
+      );
 
       client.emit('marked_as_read', {
         messageThreadId,
