@@ -13,6 +13,8 @@ import { EventAPI } from './event.api';
 vi.mock('@/utils/offline-snapshot', () => ({ offlineEvents: () => undefined }));
 vi.mock('./event.api', () => ({ EventAPI: { getMyEvents: vi.fn() } }));
 
+const read = vi.mocked(EventAPI.getMyEvents);
+
 it('reuses months within a visit and reads fresh events when reopening or switching athletes', async () => {
   (
     globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -36,7 +38,7 @@ it('reuses months within a visit and reads fresh events when reopening or switch
       endDate: end,
       updatedAt: start,
     }) as Event;
-  const read = vi.mocked(EventAPI.getMyEvents);
+  read.mockReset();
   read
     .mockResolvedValueOnce([event(1)])
     .mockResolvedValueOnce([event(2)])
@@ -45,17 +47,30 @@ it('reuses months within a visit and reads fresh events when reopening or switch
   client.setQueryData(other, []);
   const container = document.createElement('div');
   let root = createRoot(container);
-  function Probe({ athleteId, until }: { athleteId: number; until: Date }) {
-    const { data } = useCalendarEventsQuery(true, athleteId, start, until, {
+  function Probe({
+    athleteId,
+    from,
+    until,
+  }: {
+    athleteId: number;
+    from: Date;
+    until: Date;
+  }) {
+    const { data } = useCalendarEventsQuery(true, athleteId, from, until, {
       cacheByMonth: true,
     });
     return <span>{data?.map((e) => e.eventId).join(',') ?? 'pending'}</span>;
   }
-  const mount = async (athleteId: number, expected: string, until = end) => {
+  const mount = async (
+    athleteId: number,
+    expected: string,
+    until = end,
+    from = start,
+  ) => {
     await act(async () =>
       root.render(
         <QueryClientProvider client={client}>
-          <Probe athleteId={athleteId} until={until} />
+          <Probe athleteId={athleteId} from={from} until={until} />
         </QueryClientProvider>,
       ),
     );
@@ -63,7 +78,14 @@ it('reuses months within a visit and reads fresh events when reopening or switch
   };
   try {
     await mount(1, '1');
-    expect(read).toHaveBeenCalledExactlyOnceWith(true, 1, start, end, true);
+    expect(read).toHaveBeenCalledExactlyOnceWith(
+      true,
+      1,
+      start,
+      end,
+      true,
+      expect.any(AbortSignal),
+    );
     expect(client.getQueryData(other)).toEqual([]);
     await act(async () => root.unmount());
     root = createRoot(container);
@@ -81,7 +103,14 @@ it('reuses months within a visit and reads fresh events when reopening or switch
       }),
     );
     await mount(1, '3', decemberEnd);
-    expect(read).toHaveBeenLastCalledWith(true, 1, december, decemberEnd, true);
+    expect(read).toHaveBeenLastCalledWith(
+      true,
+      1,
+      december,
+      decemberEnd,
+      true,
+      expect.any(AbortSignal),
+    );
     await act(async () => {
       resolveDecember([
         { ...event(4), startDate: december, endDate: decemberEnd },
@@ -89,6 +118,64 @@ it('reuses months within a visit and reads fresh events when reopening or switch
     });
     await vi.waitFor(() => expect(container.textContent).toBe('3,4'));
     expect(read).toHaveBeenCalledTimes(5);
+
+    // Navigate backwards twice before the first request finishes.
+    const month = (offset: number) => new Date(2026, offset, 1);
+    const monthEnd = (offset: number) =>
+      new Date(2026, offset + 1, 0, 0, 0, 0, -1);
+    let resolveOld!: (events: Event[]) => void;
+    let resolvePrevious!: (events: Event[]) => void;
+    let resolveNext!: (events: Event[]) => void;
+    read.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveOld = resolve;
+      }),
+    );
+    await mount(1, 'pending', monthEnd(9), month(7));
+    const oldSignal = read.mock.calls.at(-1)?.[5];
+    expect(oldSignal?.aborted).toBe(false);
+
+    read
+      .mockResolvedValueOnce([
+        { ...event(5), startDate: month(7), endDate: monthEnd(7) },
+      ])
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolvePrevious = resolve;
+        }),
+      )
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveNext = resolve;
+        }),
+      );
+    await mount(1, '5', monthEnd(8), month(6));
+    expect(oldSignal?.aborted).toBe(true);
+    expect(read.mock.calls.slice(5).map((call) => call[2])).toEqual([
+      month(8),
+      month(7),
+      month(6),
+      month(8),
+    ]);
+    // Leave before the neighbours load, then return to the same range.
+    const neighbourSignal = read.mock.calls.at(-1)?.[5];
+    await mount(1, '3');
+    expect(neighbourSignal?.aborted).toBe(true);
+    await act(async () => {
+      resolveOld([{ ...event(6), startDate: month(8), endDate: monthEnd(8) }]);
+      resolvePrevious([]);
+      resolveNext([]);
+    });
+    read
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        { ...event(7), startDate: month(8), endDate: monthEnd(8) },
+      ]);
+    await mount(1, '5,7', monthEnd(8), month(6));
+    expect(read.mock.calls.slice(9).map((call) => call[2])).toEqual([
+      month(6),
+      month(8),
+    ]);
   } finally {
     await act(async () => root.unmount());
     client.clear();

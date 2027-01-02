@@ -115,13 +115,36 @@ export function cachedCalendarEvents(request: CalendarRequest) {
 export async function fetchCalendarMonths({
   signal,
   fetchEvents,
+  onVisible,
   ...request
 }: CalendarRequest & {
   signal: AbortSignal;
   fetchEvents: (range: Range) => Promise<Event[]>;
+  onVisible?: (events: Event[]) => void;
 }): Promise<Event[]> {
   const { cache, range, athleteId } = request;
   const { months, keys, cached } = readCalendarMonths(request);
+
+  // Desktop ranges include the visible month and one neighbour on each side.
+  // A jump can miss all three, even when the previous range was still loading.
+  if (
+    onVisible &&
+    months.length === 3 &&
+    !cached[1] &&
+    (!cached[0] || !cached[2])
+  ) {
+    const visible = await fetchEvents(months[1]);
+    signal.throwIfAborted();
+    cached[1] = visible;
+    cache.setQueryData(keys[1], visible);
+    onVisible(
+      mergeCalendarEvents(
+        cached.filter((list) => list !== undefined),
+        range,
+        athleteId,
+      ),
+    );
+  }
 
   // Fetch consecutive missing months together. The first visit still needs
   // only one range request; a neighbouring month typically needs one new month.
@@ -133,6 +156,7 @@ export async function fetchCalendarMonths({
     else groups.push({ first: index, last: index });
   });
 
+  signal.throwIfAborted();
   const loaded = await Promise.all(
     groups.map(async ({ first, last }) => ({
       first,

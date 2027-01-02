@@ -19,7 +19,11 @@ export function useCalendarEventsQuery(
   { cacheByMonth, retry }: { cacheByMonth: boolean; retry?: false },
 ) {
   const cache = useQueryClient();
-  const visit = useRef<{ isCoach?: boolean; athleteId?: number }>(null);
+  const visit = useRef<{
+    isCoach?: boolean;
+    athleteId?: number;
+    firstRange?: number;
+  }>(null);
   // Socket updates only reach this view while it is mounted. Reuse buckets
   // within a visit, and keep the last range visible while it refreshes.
   useLayoutEffect(() => {
@@ -77,10 +81,27 @@ export function useCalendarEventsQuery(
           range.startDate,
           range.endDate,
           true,
+          signal,
         );
-      return cacheByMonth
-        ? fetchCalendarMonths({ ...request, signal, fetchEvents })
-        : fetchEvents({ startDate, endDate });
+      if (!cacheByMonth) return fetchEvents({ startDate, endDate });
+
+      // Keep the first visit batched. On navigation, let the visible month
+      // render before waiting for the days at the edges of the calendar.
+      const current = visit.current;
+      if (current) current.firstRange ??= startDate.getTime();
+      const navigating = current?.firstRange !== startDate.getTime();
+      return fetchCalendarMonths({
+        ...request,
+        signal,
+        fetchEvents,
+        onVisible: navigating
+          ? (events) => {
+              // A cancelled fetch keeps manual writes. Mark the preview
+              // stale so revisiting the range still loads missing neighbours.
+              cache.setQueryData(queryKey, events, { updatedAt: 0 });
+            }
+          : undefined,
+      });
     },
   });
 }
