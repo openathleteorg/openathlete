@@ -878,14 +878,21 @@ export class GarminPersonalService {
       const parsed = await new FitParserStrategy().parse(
         Uint8Array.from(bytes).buffer,
       );
-      const start = parsed.fit?.sessions[0]?.startTime;
+      const session = parsed.fit?.sessions[0];
+      const start = session?.startTime;
+      const seconds = Math.max(
+        Number(session?.totalElapsedTime) || 0,
+        Number(session?.totalTimerTime) || 0,
+        parsed.stream.time?.at(-1) ?? 0,
+      );
       // The validator also rejects sessions ending in the future. Let those
       // become eligible as time passes, even without a parser update.
       validationRejected =
         !!parsed.fit &&
         !parsed.fit.decodeErrors &&
         (!(start instanceof Date) ||
-          start.getTime() <= Date.now() - 7 * 86400000);
+          seconds > 7 * 86400 ||
+          start.getTime() + seconds * 1000 <= Date.now());
       fit = prepareManualFit(parsed);
     } catch (error) {
       // Only explicit policy rejections are permanent. Corrupt/truncated files,

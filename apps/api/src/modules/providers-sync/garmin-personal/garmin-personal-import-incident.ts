@@ -7,13 +7,19 @@ import type {
 
 import { GarminPersonalError } from './garmin-personal-client';
 
+// Increment when a FIT parser or validation change can recover rejected recordings.
+export const PERSONAL_FIT_RULE_VERSION = 1;
+
 export function canRetryIncident(incident: {
   resolvedAt: Date | null;
   stage: string;
   reason: string;
+  quarantineVersion: number | null;
 }) {
   return (
     !incident.resolvedAt &&
+    // The same rules would reject the same file again
+    incident.quarantineVersion !== PERSONAL_FIT_RULE_VERSION &&
     ['download', 'parse', 'store', 'processing'].includes(incident.stage) &&
     ![
       'fit_not_activity',
@@ -33,9 +39,6 @@ export class PersonalActivityImportFailure extends Error {
     super('Garmin Personal activity import failed');
   }
 }
-
-// Increment when a FIT parser or validation change can recover rejected recordings.
-export const PERSONAL_FIT_RULE_VERSION = 1;
 
 export function personalActivityIncident(error: unknown): {
   stage: GarminPersonalIncidentStage;
