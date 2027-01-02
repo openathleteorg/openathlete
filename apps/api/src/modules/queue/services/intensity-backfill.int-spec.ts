@@ -153,6 +153,26 @@ describe('intensity backfill (PostgreSQL)', () => {
     ).toBe(3);
   });
 
+  it('backfills ground contact drift on a run of an older version', async () => {
+    await prisma.eventActivity.update({
+      where: { eventActivityId: ACTIVITY_ID },
+      data: {
+        sport: 'RUNNING',
+        intensityVersion: 6,
+        stream: compressActivityStream({
+          time: [0, 300, 1200, 2400, 2700, 3600],
+          stanceTime: [200, null, 200, 220, null, 220],
+        }) as object,
+      },
+    });
+    expect(await backfill.run()).toBeGreaterThanOrEqual(1);
+    const bin = await prisma.activityProfileBin.findFirst({
+      where: { eventActivityId: ACTIVITY_ID, kind: 'DRIFT_GROUND_CONTACT' },
+    });
+    expect(bin?.value).toBeCloseTo(10);
+    expect(await backfill.run()).toBe(0);
+  });
+
   it('does nothing once every activity is up to date', async () => {
     await backfill.run();
     expect(await backfill.run()).toBe(0);

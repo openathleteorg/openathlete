@@ -35,6 +35,7 @@ const KIND_LABELS: Record<Kind, () => string> = {
   DRIFT_PACE: m.statistics_drift_pace,
   DRIFT_POWER: m.statistics_drift_power,
   DRIFT_HEARTRATE: m.statistics_drift_heartrate,
+  DRIFT_GROUND_CONTACT: m.statistics_drift_ground_contact,
 };
 
 function DriftChart({
@@ -150,7 +151,11 @@ function Durability({ data }: { data: StatisticsDurabilityDto }) {
           <CardTitle className="text-sm font-medium">
             {m.statistics_durability_title()}
           </CardTitle>
-          <MetricInfo metric="drift" />
+          <MetricInfo
+            metric={
+              kind === 'DRIFT_GROUND_CONTACT' ? 'groundContactDrift' : 'drift'
+            }
+          />
         </CardHeader>
         <CardContent className="space-y-3 p-4 pt-0">
           <SegmentTabs

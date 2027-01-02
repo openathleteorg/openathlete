@@ -68,6 +68,65 @@ describe('activityProfile', () => {
     ).toBeCloseTo(10, 0);
   });
 
+  it.each([SPORT_TYPE.RUNNING, SPORT_TYPE.TRAIL_RUNNING])(
+    'measures ground contact drift on a long %s while skipping gaps',
+    (sport) => {
+      const stream: ActivityStream = {
+        time: [0, 300, 1200, 2400, 2700, 3600],
+        stanceTime: [200, null, 200, 220, null, 220],
+      };
+      const bin = activityProfile(stream, sport).find(
+        ({ kind }) => kind === 'DRIFT_GROUND_CONTACT',
+      );
+      expect(bin).toMatchObject({ bin: 0, seconds: 3600 });
+      expect(bin?.value).toBeCloseTo(10);
+    },
+  );
+
+  it('weights ground contact time by the duration of each sample', () => {
+    const stream: ActivityStream = {
+      time: [0, 300, 1200, 2400, 2700, 3600],
+      stanceTime: [200, 240, 200, 220, 260, 260],
+    };
+    const bin = activityProfile(stream, SPORT_TYPE.RUNNING).find(
+      ({ kind }) => kind === 'DRIFT_GROUND_CONTACT',
+    );
+    expect(bin?.value).toBeCloseTo(((250 - 230) / 230) * 100);
+  });
+
+  it('requires an hour and valid ground contact samples in both thirds', () => {
+    const stream: ActivityStream = {
+      time: [0, 1200, 2400, 3599],
+      stanceTime: [200, 200, 220, 220],
+    };
+    const contact = () =>
+      activityProfile(stream, SPORT_TYPE.RUNNING).find(
+        ({ kind }) => kind === 'DRIFT_GROUND_CONTACT',
+      );
+    expect(contact()).toBeUndefined();
+    stream.time![3] = 3600;
+    expect(contact()?.value).toBeCloseTo(10);
+    stream.stanceTime![0] = null;
+    expect(contact()).toBeUndefined();
+    stream.stanceTime![0] = 200;
+    stream.stanceTime![2] = null;
+    expect(contact()).toBeUndefined();
+    delete stream.stanceTime;
+    expect(contact()).toBeUndefined();
+  });
+
+  it('does not calculate ground contact drift for cycling', () => {
+    const stream: ActivityStream = {
+      time: [0, 1200, 2400, 3600],
+      stanceTime: [200, 200, 220, 220],
+    };
+    expect(
+      activityProfile(stream, SPORT_TYPE.CYCLING).some(
+        ({ kind }) => kind === 'DRIFT_GROUND_CONTACT',
+      ),
+    ).toBe(false);
+  });
+
   it('has no drift on a short outing', () => {
     const stream = steady(30, 3);
     stream.gap = stream.time!.map(() => 3);

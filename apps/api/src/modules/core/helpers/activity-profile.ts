@@ -177,7 +177,7 @@ export function activityProfile(
   stream: ActivityStream,
   sport: string,
 ): ProfileBin[] {
-  const { time, gap, watts, heartrate } = stream;
+  const { time, gap, watts, heartrate, stanceTime } = stream;
   const running = RUNNING.has(sport);
   const cycling = supportsCyclingAnalysis(sport, 'profile');
   if (!running && !cycling && !CLIMBING.has(sport)) return [];
@@ -222,6 +222,9 @@ export function activityProfile(
     ...(time?.length && (running || cycling)
       ? [
           ...(running ? drift('DRIFT_PACE', gap, time, -1) : []),
+          ...(running
+            ? drift('DRIFT_GROUND_CONTACT', stanceTime, time, 1)
+            : []),
           ...(riding ? drift('DRIFT_POWER', watts, time, -1) : []),
           ...drift('DRIFT_HEARTRATE', heartrate, time, 1),
         ]

@@ -1286,6 +1286,30 @@ describe('MCP tools (PostgreSQL)', () => {
     expect(result.heartRateByOutput.unit).toBe('km/h');
   });
 
+  it('reads the ground contact drift of runs with the capacities', async () => {
+    await prisma.eventActivity.update({
+      where: { eventActivityId: 3501 },
+      data: { sport: 'RUNNING' },
+    });
+    await prisma.activityProfileBin.create({
+      data: {
+        eventActivityId: 3501,
+        kind: 'DRIFT_GROUND_CONTACT',
+        bin: 0,
+        seconds: 3600,
+        value: 10,
+      },
+    });
+    const { call } = await connect(athlete);
+    const { drift } = data<{ drift: { kind: string }[] }>(
+      await call('get_capacities', {
+        sport: 'RUNNING',
+        from: '2000-01-01',
+      }),
+    );
+    expect(drift.map(({ kind }) => kind)).toContain('DRIFT_GROUND_CONTACT');
+  });
+
   it('reads the performance block from the records of each window', async () => {
     const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
     const best = (distance: number, value: number, date: Date) => ({

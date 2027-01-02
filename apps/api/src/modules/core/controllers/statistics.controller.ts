@@ -13,12 +13,14 @@ import {
 import { SportType } from '@openathlete/database';
 import {
   Feature,
+  GetStatisticsDurabilityQueryDto,
   GetStatisticsFiltersQueryDto,
   GetStatisticsOverviewQueryDto,
   GetStatisticsSectionQueryDto,
   GetStatisticsTrendsQueryDto,
   GetTrainingCheckQueryDto,
   LabResponse,
+  getStatisticsDurabilityQuerySchema,
   getStatisticsFiltersQuerySchema,
   getStatisticsOverviewQuerySchema,
   getStatisticsSectionQuerySchema,
@@ -430,13 +432,19 @@ export class StatisticsController {
   @ApiQuery({ name: 'from', type: String, format: 'date-time' })
   @ApiQuery({ name: 'to', type: String, format: 'date-time' })
   @ApiQuery({ name: 'sport', enum: SportType })
+  @ApiQuery({
+    name: 'groundContact',
+    enum: ['1'],
+    required: false,
+    description: 'Send 1 to also receive the ground contact time drift of runs',
+  })
   @ApiResponse({ status: 400, description: 'Invalid period or sport' })
   @ApiResponse({ status: 403, description: 'Not allowed to read the athlete' })
   @ApiResponse({ status: 404, description: 'Athlete not found' })
   getDurability(
     @JwtUser() user: AuthUser,
-    @Query(new ZodValidationPipe(getStatisticsTrendsQuerySchema))
-    query: GetStatisticsTrendsQueryDto,
+    @Query(new ZodValidationPipe(getStatisticsDurabilityQuerySchema))
+    query: GetStatisticsDurabilityQueryDto,
     @Query('lab') lab?: string,
   ) {
     return this.lab(

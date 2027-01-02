@@ -637,6 +637,7 @@ enum ActivityProfileKind {
   DRIFT_PACE
   DRIFT_HEARTRATE
   DRIFT_POWER
+  DRIFT_GROUND_CONTACT
   /// SPEED and POWER of a run, on its about flat stretches only
   FLAT_SPEED
   FLAT_POWER
