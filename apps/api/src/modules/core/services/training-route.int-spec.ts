@@ -365,7 +365,8 @@ describe('the route of a planned run, ride or ski session (PostgreSQL)', () => {
       name: 'Run',
     });
     // The calendar's payload stays free of it
-    expect(JSON.stringify([copy, duplicate])).not.toContain('13.73');
+    // (never by a coordinate: an id or a time can hold the same digits)
+    expect(JSON.stringify([copy, duplicate])).not.toMatch(/"(route|points)":/);
 
     const source = await prisma.event.findUniqueOrThrow({
       where: { eventId: TRAINING_EVENT_ID },
