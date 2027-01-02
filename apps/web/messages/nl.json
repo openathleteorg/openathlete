@@ -1238,6 +1238,7 @@
   "target_form_type_zone": "Trainingszone",
   "target_form_type_rpe": "RPE",
   "target_form_use_range": "Bereik (min/max) gebruiken in plaats van één waarde",
+  "target_form_range_invalid": "Vul beide grenzen in. Het maximum moet groter zijn dan het minimum.",
   "target_form_min_value": "Min. waarde",
   "target_form_max_value": "Max. waarde",
   "target_form_single_value": "Doelwaarde",

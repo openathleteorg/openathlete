@@ -1238,6 +1238,7 @@
   "target_form_type_zone": "Zona de entrenamiento",
   "target_form_type_rpe": "RPE",
   "target_form_use_range": "Usar un rango (mín./máx.) en lugar de un valor único",
+  "target_form_range_invalid": "Introduzca ambos límites. El máximo debe ser mayor que el mínimo.",
   "target_form_min_value": "Valor mínimo",
   "target_form_max_value": "Valor máximo",
   "target_form_single_value": "Valor objetivo",

@@ -1214,6 +1214,7 @@
   "target_form_type_zone": "訓練區間",
   "target_form_type_rpe": "RPE",
   "target_form_use_range": "使用範圍（最低/最高）而非單一數值",
+  "target_form_range_invalid": "請填寫上下限。最大值必須大於最小值。",
   "target_form_min_value": "最低數值",
   "target_form_max_value": "最高數值",
   "target_form_single_value": "目標數值",
