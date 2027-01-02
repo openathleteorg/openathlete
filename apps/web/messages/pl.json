@@ -1242,6 +1242,7 @@
   "target_form_type_zone": "Strefa treningowa",
   "target_form_type_rpe": "RPE",
   "target_form_use_range": "Użyj zakresu (min/maks) zamiast pojedynczej wartości",
+  "target_form_range_invalid": "Wprowadź obie granice. Wartość maksymalna musi być większa od minimalnej.",
   "target_form_min_value": "Wartość min.",
   "target_form_max_value": "Wartość maks.",
   "target_form_single_value": "Wartość docelowa",

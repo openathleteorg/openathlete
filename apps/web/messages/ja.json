@@ -1222,6 +1222,7 @@
   "target_form_type_zone": "トレーニングゾーン",
   "target_form_type_rpe": "RPE",
   "target_form_use_range": "単一の値ではなく範囲（最小/最大）を使用",
+  "target_form_range_invalid": "両方の値を入力してください。最大値は最小値より大きくする必要があります。",
   "target_form_min_value": "最小値",
   "target_form_max_value": "最大値",
   "target_form_single_value": "目標値",

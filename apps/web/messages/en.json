@@ -1222,6 +1222,7 @@
   "target_form_type_zone": "Training Zone",
   "target_form_type_rpe": "RPE",
   "target_form_use_range": "Use range (min/max) instead of single value",
+  "target_form_range_invalid": "Enter both limits. The maximum must be greater than the minimum.",
   "target_form_min_value": "Min Value",
   "target_form_max_value": "Max Value",
   "target_form_single_value": "Target Value",
