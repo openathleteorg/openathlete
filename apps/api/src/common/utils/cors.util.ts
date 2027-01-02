@@ -87,7 +87,7 @@ export const corsOriginValidator = (
 export const isPublicCorsPath = (url: string): boolean =>
   /^\/(mcp|oauth\/(token|register|revoke)|\.well-known\/oauth-[a-z-]+)(\/|\?|$)/.test(
     url,
-  ) && !/^\/mcp\/(connections|tokens|info)/.test(url);
+  ) && !/^\/mcp\/(connections|tokens|info|coaches)/.test(url);
 
 export const MCP_CORS = {
   origin: '*',
