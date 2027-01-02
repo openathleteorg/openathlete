@@ -35,4 +35,16 @@ describe('public fetch', () => {
       fetchPublicJson(new URL('https://127.0.0.1/client.json')),
     ).rejects.toThrow();
   });
+
+  it.each([
+    'https://127.0.0.1/x',
+    'https://169.254.169.254/latest/meta-data',
+    'https://2130706433/x',
+    'https://[::1]/x',
+    'https://[::ffff:10.0.0.1]/x',
+  ])('refuses %s before any connection', async (url) => {
+    await expect(fetchPublicJson(new URL(url))).rejects.toThrow(
+      'is not a public address',
+    );
+  });
 });
