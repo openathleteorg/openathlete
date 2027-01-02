@@ -89,8 +89,10 @@ export function polarSessionToTcx(bytes: Buffer): Buffer {
       const step = samples.intervalMillis;
       if (!write || !step) continue;
       for (const [index, value] of (samples.values ?? []).entries()) {
-        // Polar writes 0 where the sensor lost contact
-        if (typeof value !== 'number' || value <= 0) continue;
+        if (typeof value !== 'number') continue;
+        // Polar writes 0 where the sensor lost contact, but altitude can be
+        // at or below sea level
+        if (value <= 0 && samples.type !== 'ALTITUDE') continue;
         const at = start + index * step;
         points.set(at, [...(points.get(at) ?? []), write(value)]);
       }

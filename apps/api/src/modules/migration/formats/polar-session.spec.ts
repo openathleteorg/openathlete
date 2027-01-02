@@ -81,4 +81,20 @@ describe('Polar Flow export', () => {
     expect(prepared.activity.maxHeartrate).toBe(131);
     expect(file.bytes.toString()).not.toContain('<Value>0</Value>');
   });
+
+  it('keeps altitudes at and below sea level', () => {
+    const recorded = JSON.parse(session('1').toString());
+    recorded.exercises[0].samples.samples.push({
+      type: 'ALTITUDE',
+      intervalMillis: 1000,
+      values: [1, 0, -2, -3],
+    });
+    const file = recordedFile(Buffer.from(JSON.stringify(recorded)), 'POLAR');
+    const xml = file.bytes.toString();
+    for (const altitude of [1, 0, -2, -3])
+      expect(xml).toContain(`<AltitudeMeters>${altitude}</AltitudeMeters>`);
+    expect(
+      prepareManualTcx(file.bytes, SPORT_TYPE.RUNNING).details?.stream,
+    ).toHaveProperty('altitude');
+  });
 });
