@@ -1,3 +1,5 @@
+import { NotFoundException } from '@nestjs/common';
+
 import { EventType, Prisma } from '@openathlete/database';
 import {
   mapPrismaWorkoutToDto,
@@ -44,6 +46,37 @@ export const SOURCE_INCLUDE = {
 export type SourceEvent = Prisma.EventGetPayload<{
   include: typeof SOURCE_INCLUDE;
 }>;
+
+/**
+ * The events a user may copy among those they picked. Only its author places
+ * a questionnaire: another coach's stays behind when a whole week is copied,
+ * and is refused when nothing else is.
+ */
+export async function copyableBy<
+  T extends { questionnaire?: { questionnaireId: number } | null },
+>(
+  prisma: Pick<PrismaService, 'questionnaire'>,
+  userId: number,
+  events: T[],
+): Promise<T[]> {
+  const ids = events.flatMap((event) =>
+    event.questionnaire ? [event.questionnaire.questionnaireId] : [],
+  );
+  if (!ids.length) return events;
+  const written = await prisma.questionnaire.findMany({
+    where: { questionnaireId: { in: ids }, coachUserId: userId },
+    select: { questionnaireId: true },
+  });
+  const own = new Set(written.map((row) => row.questionnaireId));
+  const copyable = events.filter(
+    ({ questionnaire }) =>
+      !questionnaire || own.has(questionnaire.questionnaireId),
+  );
+  if (!copyable.length) {
+    throw new NotFoundException('Questionnaire not found');
+  }
+  return copyable;
+}
 
 /** Same wall clock time, `offsetDays` later, in the athlete's time zone */
 export function shiftedDates(event: SourceEvent, offsetDays: number) {

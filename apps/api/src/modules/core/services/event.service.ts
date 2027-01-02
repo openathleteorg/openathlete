@@ -88,6 +88,7 @@ import {
   getHeartRateProfile,
 } from '../helpers/training-load';
 import { routeCopy } from '../helpers/training-route';
+import { copyableBy } from './event-copy';
 import { CALENDAR_EVENT_INCLUDES, EVENT_INCLUDES } from './event-includes';
 import { WbalService } from './wbal.service';
 import { WorkoutService } from './workout.service';
@@ -2047,6 +2048,7 @@ export class EventService {
     if (!event) {
       throw new NotFoundException('Event not found');
     }
+    await copyableBy(this.prisma, user.userId, [event]);
 
     const { startDate, endDate, name, type, athleteId } = event;
 

@@ -12,6 +12,7 @@ import {
   SHIFTABLE_TYPES,
   SOURCE_INCLUDE,
   copyOf,
+  copyableBy,
   resolvedStepsOf,
   shiftedDates,
 } from './event-copy';
@@ -51,7 +52,11 @@ export class EventBulkService {
   }
 
   async duplicate(user: AuthUser, { eventIds, offsetDays }: ShiftEventsDto) {
-    const sources = await this.loadEditable(user, eventIds);
+    const sources = await copyableBy(
+      this.prisma,
+      user.userId,
+      await this.loadEditable(user, eventIds),
+    );
     const steps = await resolvedStepsOf(this.prisma, sources);
 
     const created = await this.prisma.$transaction(

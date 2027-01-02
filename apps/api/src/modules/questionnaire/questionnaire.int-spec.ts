@@ -115,6 +115,7 @@ describe('questionnaires (PostgreSQL)', () => {
   let prisma: PrismaService;
   let events: EventService;
   let series: EventSeriesService;
+  let bulk: EventBulkService;
   let library: QuestionnaireService;
   let responses: QuestionnaireResponseService;
   let scheduler: QuestionnaireNotificationScheduler;
@@ -136,7 +137,7 @@ describe('questionnaires (PostgreSQL)', () => {
       { getParameters: jest.fn().mockResolvedValue(null) } as never,
       {} as never,
     );
-    const bulk = new EventBulkService(prisma, abilities, events);
+    bulk = new EventBulkService(prisma, abilities, events);
     series = new EventSeriesService(prisma, abilities, events, bulk);
     library = new QuestionnaireService(prisma);
     responses = new QuestionnaireResponseService(
@@ -365,6 +366,22 @@ describe('questionnaires (PostgreSQL)', () => {
       await expect(
         place(created, ATHLETE_A, MONDAY, otherCoach),
       ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('lets nobody else place it by copying the event', async () => {
+      const { eventId } = await place(
+        await library.create(coach, hooper),
+        ATHLETE_A,
+      );
+      const shift = { eventIds: [eventId], offsetDays: 7 };
+
+      await expect(
+        events.duplicateEvent(otherCoach, eventId),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      await expect(bulk.duplicate(otherCoach, shift)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      await expect(bulk.duplicate(coach, shift)).resolves.toHaveLength(1);
     });
 
     it('lets the club read what was placed for its athlete', async () => {

@@ -1,4 +1,4 @@
-import { SourceEvent, copyTo } from './event-copy';
+import { SourceEvent, copyTo, copyableBy } from './event-copy';
 
 describe('copyTo', () => {
   it('copies a race with its links, place and origin, not its result', () => {
@@ -55,5 +55,28 @@ describe('copyTo', () => {
       source: 'example',
       externalId: 'race-42',
     });
+  });
+});
+
+describe('copyableBy', () => {
+  const training = { eventId: 1, questionnaire: null };
+  const own = { eventId: 2, questionnaire: { questionnaireId: 20 } };
+  const colleagues = { eventId: 3, questionnaire: { questionnaireId: 30 } };
+  const prisma = {
+    questionnaire: {
+      findMany: jest.fn().mockResolvedValue([{ questionnaireId: 20 }]),
+    },
+  } as never;
+
+  it("leaves another coach's questionnaire out of a copied week", async () => {
+    await expect(
+      copyableBy(prisma, 7, [training, own, colleagues]),
+    ).resolves.toEqual([training, own]);
+  });
+
+  it('refuses to copy it alone', async () => {
+    await expect(copyableBy(prisma, 7, [colleagues])).rejects.toThrow(
+      'Questionnaire not found',
+    );
   });
 });
