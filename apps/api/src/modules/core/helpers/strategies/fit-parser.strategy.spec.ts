@@ -107,6 +107,25 @@ describe('FitParserStrategy GPS', () => {
   });
 });
 
+describe('FitParserStrategy limits', () => {
+  it('stops decoding at the record that exceeds the limit', async () => {
+    const read = jest.spyOn(
+      (jest.requireMock('@garmin/fitsdk') as typeof sdk).Decoder.prototype,
+      'read',
+    );
+    const file = fitFile([], [0, 1, 2, 3, 4]);
+
+    await expect(new FitParserStrategy(2).parse(file)).rejects.toThrow(
+      'FIT_LIMIT',
+    );
+    expect(read.mock.results[0].value.messages.recordMesgs).toHaveLength(3);
+    await expect(new FitParserStrategy(5).parse(file)).resolves.toMatchObject({
+      stream: { time: [0, 1, 2, 3, 4] },
+    });
+    read.mockRestore();
+  });
+});
+
 /** The five fields, in the units the parser reports them in. */
 type Dynamics = {
   verticalOscillation?: number;

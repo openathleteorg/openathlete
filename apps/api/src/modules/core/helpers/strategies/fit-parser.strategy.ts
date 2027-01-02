@@ -1,6 +1,6 @@
 import { Decoder, Stream } from '@garmin/fitsdk';
 
-import { Logger } from '@nestjs/common';
+import { BadRequestException, Logger } from '@nestjs/common';
 
 import { ActivityStream, isValidGpsPoint } from '@openathlete/shared';
 
@@ -190,7 +190,14 @@ function fillSensorGaps(
   return present(filled);
 }
 
+const RECORD_MESSAGE = 20;
+/** Messages of any kind: far more than a recording of several days holds */
+const MAX_FIT_MESSAGES = 1_000_000;
+
 export class FitParserStrategy implements ActivityParser {
+  /** Decoding blocks the process: it stops, with FIT_LIMIT, past `maxRecords` */
+  constructor(private readonly maxRecords = MAX_FIT_MESSAGES) {}
+
   private readonly supportedMimeTypes = [
     'application/vnd.garmin.fit',
     'application/fit',
@@ -228,6 +235,9 @@ export class FitParserStrategy implements ActivityParser {
       anchorMs?: number | null;
     }> = [];
 
+    let messageCount = 0;
+    let recordCount = 0;
+    let overLimit = false;
     const { messages, errors } = decoder.read({
       applyScaleAndOffset: true,
       expandSubFields: true,
@@ -241,7 +251,12 @@ export class FitParserStrategy implements ActivityParser {
       mergeHeartRates: true,
       decodeMemoGlobs: false,
       mesgListener: (mesgNum, mesg) => {
-        if (mesgNum === 20) {
+        if (mesgNum === RECORD_MESSAGE) recordCount++;
+        overLimit =
+          ++messageCount > MAX_FIT_MESSAGES || recordCount > this.maxRecords;
+        // The decoder stops reading there and lists it among its errors
+        if (overLimit) throw new Error('FIT_LIMIT');
+        if (mesgNum === RECORD_MESSAGE) {
           // record — track the latest timestamp to anchor hrv messages.
           // Reuse the shared FIT timestamp converter (Date → ms, or FIT seconds
           // → ms) instead of re-implementing the conversion inline.
@@ -260,6 +275,8 @@ export class FitParserStrategy implements ActivityParser {
         }
       },
     });
+
+    if (overLimit) throw new BadRequestException('FIT_LIMIT');
 
     if (errors && errors.length > 0) {
       logger.warn(`FIT file decode errors detected: ${errors.length} error(s)`);

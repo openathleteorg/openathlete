@@ -33,6 +33,7 @@ import {
 } from '../helpers/activity-stream';
 import {
   MAX_MANUAL_FIT_BYTES,
+  MAX_MANUAL_FIT_RECORDS,
   prepareManualFit,
   splitFitSessions,
 } from '../helpers/manual-fit-import';
@@ -94,7 +95,7 @@ export class ManualFitImportService {
     let fit: ReturnType<typeof prepareManualFit>;
     try {
       fit = prepareManualFit(
-        await new FitParserStrategy().parse(
+        await new FitParserStrategy(MAX_MANUAL_FIT_RECORDS).parse(
           Uint8Array.from(file.buffer).buffer,
         ),
       );
@@ -250,7 +251,8 @@ export class ManualFitImportService {
         parsed = await new FitParserStrategy().parse(
           Uint8Array.from(bytes).buffer,
         );
-      } catch {
+      } catch (error) {
+        if (error instanceof BadRequestException) throw error;
         throw new BadRequestException('FIT_INVALID');
       }
       return splitFitSessions(parsed).map(prepareManualFit);

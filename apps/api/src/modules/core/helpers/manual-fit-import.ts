@@ -13,6 +13,7 @@ import { fitRecordingFields } from './fit-recording-fields';
 import { extractGarminFitNutrition, extractGarminFitRpe } from './garmin';
 
 export const MAX_MANUAL_FIT_BYTES = MAX_ACTIVITY_FILE_BYTES;
+export const MAX_MANUAL_FIT_RECORDS = 100_000;
 
 /** Channels whose samples may be null where the sensor recorded none */
 const NULLABLE_SENSOR_CHANNELS = new Set([
@@ -230,7 +231,7 @@ export function prepareManualFit(parsed: ActivityParseResult) {
   )
     throw new BadRequestException('FIT_INVALID');
   if (
-    (parsed.stream.time?.length ?? 0) > 100000 ||
+    (parsed.stream.time?.length ?? 0) > MAX_MANUAL_FIT_RECORDS ||
     (parsed.segments?.length ?? 0) > 1000
   )
     throw new BadRequestException('FIT_LIMIT');
