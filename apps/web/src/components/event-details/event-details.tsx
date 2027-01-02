@@ -1,5 +1,6 @@
 import { useGetEventQuery } from '@/api/event';
 import { useSpaceContext } from '@/contexts/space';
+import { useState } from 'react';
 
 import { EVENT_TYPE, Event } from '@openathlete/shared';
 
@@ -18,6 +19,9 @@ interface P {
 export function EventDetails({ eventId }: P) {
   const { data: event } = useGetEventQuery(eventId);
   const { space } = useSpaceContext();
+  // Kept here: the comments of an activity change places as its page is
+  // arranged, and a half-written one must follow
+  const [draft, setDraft] = useState('');
 
   if (event?.type === EVENT_TYPE.ACTIVITY) {
     return (
@@ -27,6 +31,8 @@ export function EventDetails({ eventId }: P) {
           <EventComments
             eventId={event.eventId}
             draftReply={space === 'COACH'}
+            draft={draft}
+            onDraft={setDraft}
           />
         }
       />
@@ -40,7 +46,11 @@ export function EventDetails({ eventId }: P) {
       <>
         {clubSession}
         <TrainingCompetitionDetails event={event} />
-        <EventComments eventId={event.eventId} />
+        <EventComments
+          eventId={event.eventId}
+          draft={draft}
+          onDraft={setDraft}
+        />
       </>
     );
   }

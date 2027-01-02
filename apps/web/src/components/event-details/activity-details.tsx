@@ -100,6 +100,7 @@ export function ActivityDetails({ event, comments }: P) {
           skipIntroScreen
         />
       )}
+      {isMyActivity && feedbackMode && comments}
 
       {!(isMyActivity && feedbackMode) && isMobile && overview}
       {!(isMyActivity && feedbackMode) && !isMobile && (

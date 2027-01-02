@@ -11,7 +11,7 @@ import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
 import { cn } from '@/utils/shadcn';
 import { MessageCircle, Send } from 'lucide-react';
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect } from 'react';
 import { toast } from 'sonner';
 
 import { Event } from '@openathlete/shared';
@@ -26,15 +26,18 @@ import { useReplyDraft } from '../ai-insight/use-reply-draft';
 export function EventComments({
   eventId,
   draftReply = false,
+  draft,
+  onDraft: setDraft,
 }: {
   eventId: Event['eventId'];
+  draft: string;
+  onDraft: (draft: string) => void;
   /** A coach on an athlete's activity: the AI may draft their reply */
   draftReply?: boolean;
 }) {
   const { data, isPending } = useEventCommentsQuery(eventId);
   const add = useAddEventCommentMutation(eventId);
   const markRead = useMarkEventCommentsReadMutation(eventId);
-  const [draft, setDraft] = useState('');
   const unread = data?.unread ?? 0;
   const replyDraft = useReplyDraft(eventId, setDraft);
   const drafting = draftReply && replyDraft.status === 'pending';
