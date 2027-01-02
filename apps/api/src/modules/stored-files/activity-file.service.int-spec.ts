@@ -296,6 +296,59 @@ describe('ActivityFileService (PostgreSQL)', () => {
     });
   });
 
+  describe('when the instance limits how long files are kept', () => {
+    const serviceKeeping = (days: number | undefined) =>
+      new ActivityFileService(
+        prisma,
+        storage as unknown as StorageService,
+        {
+          get: (name: string) =>
+            name === 'ACTIVITY_FILE_RETENTION_DAYS' ? days : false,
+        } as unknown as ConfigService<ApiEnvSchemaType, true>,
+      );
+    const now = new Date('2027-03-31T03:45:00Z');
+    const storedOn = (createdAt: string) =>
+      prisma.activityFile.updateMany({ data: { createdAt } });
+
+    beforeEach(() => serviceWith(true).keep(ACTIVITY, file));
+
+    it('deletes the object and the row once the time has passed, not the activity', async () => {
+      await storedOn('2027-03-01T03:45:01Z');
+      expect(await serviceKeeping(30).deleteExpired(now)).toBe(0);
+      expect(objects.size).toBe(1);
+
+      await storedOn('2027-03-01T03:44:59Z');
+      expect(await serviceKeeping(30).deleteExpired(now)).toBe(1);
+      expect(objects.size).toBe(0);
+      expect(await prisma.activityFile.count()).toBe(0);
+      expect(
+        await prisma.eventActivity.count({
+          where: { eventActivityId: ACTIVITY },
+        }),
+      ).toBe(1);
+    });
+
+    it('keeps the row for the next night when the bucket fails', async () => {
+      await storedOn('2026-01-01T00:00:00Z');
+      storage.delete.mockRejectedValueOnce(new Error('bucket down'));
+
+      await expect(serviceKeeping(30).deleteExpired(now)).rejects.toThrow(
+        'bucket down',
+      );
+      expect(await prisma.activityFile.count()).toBe(1);
+      expect(await serviceKeeping(30).deleteExpired(now)).toBe(1);
+    });
+
+    it('keeps everything without a limit, or without a bucket', async () => {
+      await storedOn('2020-01-01T00:00:00Z');
+
+      expect(await serviceKeeping(undefined).deleteExpired(now)).toBe(0);
+      storage.isEnabled.mockReturnValue(false);
+      expect(await serviceKeeping(30).deleteExpired(now)).toBe(0);
+      expect(await prisma.activityFile.count()).toBe(1);
+    });
+  });
+
   it('sweeps the objects no row knows, once they are a day old', async () => {
     await serviceWith(true).keep(ACTIVITY, file);
     const [kept] = objects.keys();

@@ -86,6 +86,7 @@ Leave a variable empty to disable the feature:
 | Single sign-on (OpenID Connect)                   | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_NAME`, `OIDC_AUTO_PROVISION` (see below) |
 | Images in notes and messages                      | `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_ENDPOINT` (see below) |
 | Original files of imported activities             | `KEEP_ACTIVITY_FILES=true` and the `S3_*` bucket (default: off, see below) |
+| How long these files are kept                    | `ACTIVITY_FILE_RETENTION_DAYS`, in days (default: as long as the activity) |
 | AI load estimation fallback for planned sessions  | `ENABLE_TRAINING_LOAD_ESTIMATION`                          |
 | Garmin Personal API (self-hosted personal use only) | `GARMIN_PERSONAL_API_ENABLED=true` (default: off) |
 | Activity weather from your own Open-Meteo or a proxy | `OPEN_METEO_BASE_URL`, serving `/v1/forecast` and `/v1/archive`; `OPEN_METEO_ARCHIVE_BASE_URL` when `/v1/archive` runs on another host (default: the public Open-Meteo) |
@@ -132,7 +133,7 @@ Coaches can add images to their notes and to messages once the API has a bucket 
 
 Images are resized in the browser before upload. An image that no note or message shows anymore is deleted after a day, and a user's images are deleted with their account. Back the bucket up along with the database.
 
-With `KEEP_ACTIVITY_FILES=true`, the API also keeps the original file (FIT, GPX or TCX) of each newly imported activity in this bucket, about 150 KB per hour of activity. It is off by default, even with a bucket set up for images. Activities imported before are not fetched again, and an import never fails because of the bucket: the activity is saved without its file. Whoever can see an activity can download its original file from it, each user can download all of theirs as one ZIP archive in Settings > Profile, and the file is deleted with the activity or the account.
+With `KEEP_ACTIVITY_FILES=true`, the API also keeps the original file (FIT, GPX or TCX) of each newly imported activity in this bucket, about 150 KB per hour of activity. It is off by default, even with a bucket set up for images. Activities imported before are not fetched again, and an import never fails because of the bucket: the activity is saved without its file. Whoever can see an activity can download its original file from it, each user can download all of theirs as one ZIP archive in Settings > Profile, and the file is deleted with the activity or the account. To keep these files for a limited time, set `ACTIVITY_FILE_RETENTION_DAYS`: each night, the API deletes those imported more than that many days ago, for good. The activities stay, with everything read from their file. Setting it on an instance that already has files applies to them too. An activity imported again after that gets its file back, for as many days.
 
 Without Stripe, the instance sells nothing and limits nobody: no feature is reserved, and every account can coach any number of athletes.
 
