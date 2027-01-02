@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { Prisma, SportType } from '@openathlete/database';
-import { isClubStaff } from '@openathlete/shared';
+import { isClubStaff, strengthLogSchema } from '@openathlete/shared';
 
 import { formatZoned, zonedClock } from 'src/common/utils/time-zone';
 import { accessibleBy } from 'src/modules/auth/services/casl-prisma';
@@ -80,8 +80,47 @@ const activityOutput = z.object({
   feedback: z
     .array(z.object({ question: z.string(), answer: z.string() }))
     .describe("The athlete's answers after the activity"),
+  strength: z
+    .object({
+      sets: z.array(
+        z.object({
+          exercise: z.string(),
+          exerciseRef: z.string().optional(),
+          reps: z.number().optional(),
+          seconds: z.number().optional(),
+          loadKg: z.number().optional(),
+          skipped: z.literal(true).optional(),
+        }),
+      ),
+      amrapRounds: z
+        .array(z.number())
+        .optional()
+        .describe('Rounds done of each AMRAP block'),
+    })
+    .optional()
+    .describe('Strength: every set as done, in order, whatever was planned'),
   plannedSession: calendarItemSchema().optional(),
 });
+
+/** The sets an athlete logged in the session player; nothing without a log */
+function strengthFields(raw: unknown) {
+  const log = strengthLogSchema.safeParse(raw);
+  if (!log.success) return {};
+  const rounds = Object.values(log.data.amrapRounds);
+  return {
+    strength: {
+      sets: log.data.sets.map((set) => ({
+        exercise: set.name,
+        ...(set.exerciseRef && { exerciseRef: set.exerciseRef }),
+        ...(set.reps !== null && { reps: set.reps }),
+        ...(set.seconds !== null && { seconds: set.seconds }),
+        ...(set.load !== null && { loadKg: set.load }),
+        ...(set.skipped && { skipped: true as const }),
+      })),
+      ...(rounds.length > 0 && { amrapRounds: rounds }),
+    },
+  };
+}
 
 const series = (unit: string) =>
   z.array(z.number().nullable()).optional().describe(unit);
@@ -357,8 +396,8 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
     {
       title: 'Activity details',
       description: ctx.healthFree
-        ? 'One done activity in full: metrics, laps and the planned session it fulfilled.'
-        : "One done activity in full: metrics, laps, the athlete's feedback answers (feelings, pain, notes) and the planned session it fulfilled.",
+        ? 'One done activity in full: metrics, laps, the strength sets done and the planned session it fulfilled.'
+        : "One done activity in full: metrics, laps, the strength sets done, the athlete's feedback answers (feelings, pain, notes) and the planned session it fulfilled.",
       inputSchema: {
         eventId: z.number().int().describe('eventId of the activity'),
       },
@@ -378,6 +417,7 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
             where: { eventActivityId: event.activity.eventActivityId },
             select: {
               segments: { orderBy: { orderIndex: 'asc' } },
+              strengthLog: true,
               feedbackQuestions: {
                 where: { answerText: { not: null } },
                 orderBy: { activityFeedbackQuestionId: 'asc' },
@@ -434,6 +474,7 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
               answer: entry.answerText ?? '',
             }),
           ),
+          ...strengthFields(details.strengthLog),
           ...(planned && {
             plannedSession: toCalendarItem(
               planned,

@@ -50,11 +50,14 @@ function setup(
       event: {
         findFirst: jest.fn().mockResolvedValue({
           eventId: 7,
+          type: 'ACTIVITY',
+          name: 'Evening session',
           startDate: new Date('2026-11-29T10:54:00Z'),
           activity,
         }),
       },
       eventActivity: { findUniqueOrThrow },
+      trainingZone: { findMany: jest.fn().mockResolvedValue([]) },
     },
     abilities: { getFor: jest.fn().mockResolvedValue({}) },
   };
@@ -78,6 +81,64 @@ const run = {
   provider: 'GARMIN',
   deviceName: 'Forerunner 965',
 };
+
+describe('get_activity', () => {
+  it('gives the strength sets as done', async () => {
+    const { tools, findUniqueOrThrow } = setup({
+      ...run,
+      sport: 'STRENGTH',
+      movingTime: 1800,
+      segments: [],
+      trainingLoadEntries: [],
+    });
+    const set = { seconds: null, skipped: false };
+    findUniqueOrThrow.mockResolvedValue({
+      segments: [],
+      feedbackQuestions: [],
+      strengthLog: {
+        version: 1,
+        sets: [
+          {
+            ...set,
+            key: 'a',
+            exerciseRef: 'c:barbell-full-squat',
+            name: 'Squat',
+            reps: 8,
+            load: 60,
+          },
+          {
+            ...set,
+            key: 'b',
+            exerciseRef: null,
+            name: 'Plank',
+            reps: null,
+            load: null,
+            skipped: true,
+          },
+        ],
+        amrapRounds: { c: 4 },
+      },
+    });
+
+    const result = await tools.get_activity({ eventId: 7 });
+
+    expect(result.isError).toBeFalsy();
+    expect(result.structuredContent).toMatchObject({
+      strength: {
+        sets: [
+          {
+            exercise: 'Squat',
+            exerciseRef: 'c:barbell-full-squat',
+            reps: 8,
+            loadKg: 60,
+          },
+          { exercise: 'Plank', skipped: true },
+        ],
+        amrapRounds: [4],
+      },
+    });
+  });
+});
 
 describe('get_activity_streams', () => {
   it('returns the averaged streams in the units the other tools use', async () => {
