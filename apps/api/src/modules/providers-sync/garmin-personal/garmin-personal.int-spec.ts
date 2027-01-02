@@ -74,6 +74,7 @@ function activityZip(
   sport = 'cycling',
   fileType = 'activity',
   startIso = '2020-01-02T09:00:00Z',
+  elapsed = 2,
 ) {
   const sdk = process.getBuiltinModule('module').createRequire(__filename)(
     '@garmin/fitsdk',
@@ -96,7 +97,7 @@ function activityZip(
   encoder.onMesg(18, {
     startTime: start,
     timestamp: start + 2,
-    totalElapsedTime: 2,
+    totalElapsedTime: elapsed,
     totalTimerTime: 2,
     totalDistance: 6,
     totalAscent: 0,
@@ -1381,6 +1382,59 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
     expect(await run()).toMatchObject({ matched: 1, filtered: 0 });
     expect(await personalActivities()).toBe(1);
   });
+  it('quarantines a decoded invalid recording only for the current FIT rules', async () => {
+    await service.connect(DELETED_USER_ID, dto);
+    client.download.mockResolvedValueOnce(
+      activityZip('cycling', 'activity', '2020-01-02T09:00:00Z', 8 * 86400),
+    );
+    expect(await run()).toMatchObject({ failed: 1, imported: 0 });
+    const incident =
+      await prisma.garminPersonalImportIncident.findFirstOrThrow();
+    expect(incident).toMatchObject({ reason: 'fit_invalid', occurrences: 1 });
+    expect(incident.quarantineVersion).toBeGreaterThan(0);
+    expect(await (await send('/incidents')).json()).toMatchObject({
+      incidents: [{ quarantined: true }],
+    });
+    expect(await run()).toMatchObject({ failed: 1, imported: 0 });
+    expect(client.download).toHaveBeenCalledTimes(1);
+    expect(
+      await prisma.garminPersonalImportIncident.findFirstOrThrow(),
+    ).toEqual(incident);
+    expect(await prisma.garminPersonalItem.count()).toBe(0);
+
+    // A later parser version can reconsider the same provider ID.
+    await prisma.garminPersonalImportIncident.update({
+      where: { id: incident.id },
+      data: { quarantineVersion: incident.quarantineVersion! - 1 },
+    });
+    expect(await run()).toMatchObject({ failed: 0, imported: 1 });
+    expect(client.download).toHaveBeenCalledTimes(2);
+    expect(await personalActivities()).toBe(1);
+    expect(await (await send('/incidents')).json()).toMatchObject({
+      incidents: [{ quarantined: false, resolvedAt: expect.any(String) }],
+    });
+  });
+
+  it('keeps clock-dependent validation errors retryable', async () => {
+    await service.connect(DELETED_USER_ID, dto);
+    client.download.mockResolvedValueOnce(
+      activityZip(
+        'cycling',
+        'activity',
+        new Date(Date.now() + 3600000).toISOString(),
+      ),
+    );
+    expect(await run()).toMatchObject({ failed: 1 });
+    expect(
+      await prisma.garminPersonalImportIncident.findFirstOrThrow(),
+    ).toMatchObject({
+      reason: 'fit_invalid',
+      quarantineVersion: null,
+    });
+    expect(await run()).toMatchObject({ imported: 1 });
+    expect(client.download).toHaveBeenCalledTimes(2);
+  });
+
   it('persists sanitized per-activity incidents across imports and resolves them when a later import succeeds', async () => {
     await service.connect(DELETED_USER_ID, dto);
     client.download
@@ -1393,6 +1447,7 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       externalId: '987654',
       stage: 'parse',
       reason: 'invalid_response',
+      quarantineVersion: null,
       occurrences: 1,
       resolvedAt: null,
     });

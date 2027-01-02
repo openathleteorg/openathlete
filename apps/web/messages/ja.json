@@ -2807,6 +2807,7 @@
   "garmin_incident_not_found": "Garminから取得できないアクティビティ",
   "garmin_incident_unavailable": "サービスは一時的に利用できません",
   "garmin_incident_invalid_response": "プロバイダーの応答またはアーカイブが無効です",
+  "garmin_incident_quarantined": "FIT 検証ルールの更新待ち",
   "garmin_incident_fit_invalid": "FITの検証に失敗しました",
   "garmin_incident_fit_not_activity": "アクティビティファイルではありません",
   "garmin_incident_fit_multisport_unsupported": "マルチスポーツFITには対応していません",

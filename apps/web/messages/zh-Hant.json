@@ -2884,6 +2884,7 @@
   "garmin_incident_not_found": "Garmin 無法提供此活動",
   "garmin_incident_unavailable": "服務暫時無法使用",
   "garmin_incident_invalid_response": "供應商的回應或封存檔無效",
+  "garmin_incident_quarantined": "等待 FIT 驗證規則更新",
   "garmin_incident_fit_invalid": "FIT 驗證失敗",
   "garmin_incident_fit_not_activity": "檔案不是活動",
   "garmin_incident_fit_multisport_unsupported": "不支援多項運動的 FIT 檔案",

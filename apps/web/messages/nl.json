@@ -2827,6 +2827,7 @@
   "garmin_incident_not_found": "Activiteit niet beschikbaar bij Garmin",
   "garmin_incident_unavailable": "Dienst tijdelijk niet beschikbaar",
   "garmin_incident_invalid_response": "Ongeldig providerantwoord of archief",
+  "garmin_incident_quarantined": "Wacht op bijgewerkte FIT-validatieregels",
   "garmin_incident_fit_invalid": "FIT-validatie mislukt",
   "garmin_incident_fit_not_activity": "Het bestand is geen activiteit",
   "garmin_incident_fit_multisport_unsupported": "Multisport-FIT wordt niet ondersteund",

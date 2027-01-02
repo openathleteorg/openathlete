@@ -442,6 +442,7 @@ export class AccountExportService {
                 windowEnd: true,
                 stage: true,
                 reason: true,
+                quarantineVersion: true,
                 occurrences: true,
                 firstSeenAt: true,
                 lastSeenAt: true,

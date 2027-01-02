@@ -174,7 +174,7 @@ describe('Garmin Personal settings', () => {
     api.incidents.mockImplementation(async (page: number) => ({
       incidents:
         page === 1
-          ? [item]
+          ? [item, { ...item, id: 3, externalId: '789', quarantined: true }]
           : [
               {
                 ...item,
@@ -191,6 +191,7 @@ describe('Garmin Personal settings', () => {
     await render();
     expect(api.incidents).toHaveBeenCalledWith(1);
     expect(element.textContent).toContain('Synthetic ride');
+    expect(element.textContent).toContain('garmin_incident_quarantined');
     expect(element.textContent).toContain('garmin_incident_fit_invalid');
     expect(element.textContent).toContain('garmin_incident_unresolved');
     api.retryIncident.mockResolvedValue({ queued: false });

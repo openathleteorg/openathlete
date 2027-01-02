@@ -2908,6 +2908,7 @@
   "garmin_incident_not_found": "Activité indisponible sur Garmin",
   "garmin_incident_unavailable": "Service temporairement indisponible",
   "garmin_incident_invalid_response": "Réponse ou archive du fournisseur invalide",
+  "garmin_incident_quarantined": "En attente de nouvelles règles de validation FIT",
   "garmin_incident_fit_invalid": "Échec de validation FIT",
   "garmin_incident_fit_not_activity": "Le fichier n’est pas une activité",
   "garmin_incident_fit_multisport_unsupported": "FIT multisport non pris en charge",

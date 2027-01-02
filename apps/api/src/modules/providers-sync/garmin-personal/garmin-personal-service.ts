@@ -51,6 +51,7 @@ import {
   PersonalCredentials,
 } from './garmin-personal-client';
 import {
+  PERSONAL_FIT_RULE_VERSION,
   PersonalActivityImportFailure,
   canRetryIncident,
   personalActivityIncident,
@@ -623,6 +624,9 @@ export class GarminPersonalService {
         windowEnd: row.windowEnd.toISOString().slice(0, 10),
         firstSeenAt: row.firstSeenAt.toISOString(),
         lastSeenAt: row.lastSeenAt.toISOString(),
+        quarantined:
+          row.resolvedAt === null &&
+          row.quarantineVersion === PERSONAL_FIT_RULE_VERSION,
         resolvedAt: row.resolvedAt?.toISOString() ?? null,
       });
       return parsed.success ? [parsed.data] : [];
@@ -643,6 +647,30 @@ export class GarminPersonalService {
     }
   }
 
+  private async quarantinedActivities(
+    connectionId: number,
+    externalIds: string[],
+  ) {
+    const blocked = new Set<string>();
+    if (!externalIds.length) return blocked;
+    // One lookup per page. If diagnostics are unavailable, let imports proceed.
+    await this.bestEffort(async () => {
+      const incidents = await this.prisma.garminPersonalImportIncident.findMany(
+        {
+          where: {
+            connectionId,
+            externalId: { in: externalIds },
+            resolvedAt: null,
+            quarantineVersion: PERSONAL_FIT_RULE_VERSION,
+          },
+          select: { externalId: true },
+        },
+      );
+      for (const incident of incidents) blocked.add(incident.externalId);
+    });
+    return blocked;
+  }
+
   private async recordIncident(
     c: GarminPersonalConnection,
     activity: { activityId: string; activityName?: string },
@@ -650,6 +678,7 @@ export class GarminPersonalService {
     incident: {
       stage: GarminPersonalIncidentStage;
       reason: GarminPersonalIncidentReason;
+      quarantineVersion?: number;
     },
     occurrence: boolean,
   ) {
@@ -667,6 +696,7 @@ export class GarminPersonalService {
           windowStart: new Date(`${window.startDate}T00:00:00Z`),
           windowEnd: new Date(`${window.endDate}T00:00:00Z`),
           ...incident,
+          quarantineVersion: incident.quarantineVersion ?? null,
           lastSeenAt: new Date(),
           resolvedAt: null,
         };
@@ -842,11 +872,21 @@ export class GarminPersonalService {
     }
     let bytes: Buffer;
     let fit: ReturnType<typeof prepareManualFit>;
+    let validationRejected = false;
     try {
       bytes = extractPersonalFit(archive);
-      fit = prepareManualFit(
-        await new FitParserStrategy().parse(Uint8Array.from(bytes).buffer),
+      const parsed = await new FitParserStrategy().parse(
+        Uint8Array.from(bytes).buffer,
       );
+      const start = parsed.fit?.sessions[0]?.startTime;
+      // The validator also rejects sessions ending in the future. Let those
+      // become eligible as time passes, even without a parser update.
+      validationRejected =
+        !!parsed.fit &&
+        !parsed.fit.decodeErrors &&
+        (!(start instanceof Date) ||
+          start.getTime() <= Date.now() - 7 * 86400000);
+      fit = prepareManualFit(parsed);
     } catch (error) {
       // Only explicit policy rejections are permanent. Corrupt/truncated files,
       // failed downloads, parse errors and database errors remain retryable.
@@ -863,7 +903,11 @@ export class GarminPersonalService {
           created: false,
         };
       }
-      throw new PersonalActivityImportFailure('parse', error);
+      throw new PersonalActivityImportFailure(
+        'parse',
+        error,
+        validationRejected,
+      );
     }
     // The sport is known once the file is read. The receipt keeps the next
     // syncs from downloading it again while the filter stays the same
@@ -1051,7 +1095,15 @@ export class GarminPersonalService {
                 start,
               ),
             );
+            const blocked = await this.quarantinedActivities(
+              c.id,
+              activities.map((activity) => activity.activityId),
+            );
             for (const activity of activities) {
+              if (blocked.has(activity.activityId)) {
+                result.failed++;
+                continue;
+              }
               await persist();
               let incident: ReturnType<typeof personalActivityIncident> = null;
               let occurrence = true;

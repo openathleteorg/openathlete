@@ -28,14 +28,19 @@ export class PersonalActivityImportFailure extends Error {
   constructor(
     readonly stage: 'download' | 'parse',
     readonly original: unknown,
+    readonly validationRejected = false,
   ) {
     super('Garmin Personal activity import failed');
   }
 }
 
+// Increment when a FIT parser or validation change can recover rejected recordings.
+export const PERSONAL_FIT_RULE_VERSION = 1;
+
 export function personalActivityIncident(error: unknown): {
   stage: GarminPersonalIncidentStage;
   reason: GarminPersonalIncidentReason;
+  quarantineVersion?: number;
 } | null {
   const stage =
     error instanceof PersonalActivityImportFailure ? error.stage : 'store';
@@ -51,7 +56,14 @@ export function personalActivityIncident(error: unknown): {
     original instanceof BadRequestException &&
     original.message === 'FIT_INVALID'
   )
-    return { stage, reason: 'fit_invalid' };
+    return {
+      stage,
+      reason: 'fit_invalid',
+      ...(error instanceof PersonalActivityImportFailure &&
+      error.validationRejected
+        ? { quarantineVersion: PERSONAL_FIT_RULE_VERSION }
+        : {}),
+    };
   return {
     stage,
     reason:
