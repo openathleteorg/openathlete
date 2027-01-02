@@ -90,6 +90,8 @@ export interface RangeStats {
   averagePower?: number;
   maxPower?: number;
   averageCadence?: number;
+  /** Nm, over the samples with a cadence */
+  averageTorque?: number;
   elevationGainM?: number;
   elevationLossM?: number;
 }
@@ -186,6 +188,7 @@ export function computeRangeStats(
     end,
     (value) => value > 0,
   );
+  stats.averageTorque = timeWeightedMean(stream.torque, time, start, end);
   if (stream.altitude?.length) {
     const { gain, loss } = elevationChange(stream.altitude, start, end);
     stats.elevationGainM = gain;

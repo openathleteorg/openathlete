@@ -111,6 +111,14 @@ describe('computeRangeStats', () => {
     expect(stats.distanceM).toBeUndefined();
   });
 
+  it('averages torque over the samples that have one', () => {
+    const stats = computeRangeStats(
+      { time: [0, 10, 20, 30], torque: [30, null, 50, 50] },
+      [0, 3],
+    )!;
+    expect(stats.averageTorque).toBe(40);
+  });
+
   it('ignores altitude noise below a metre', () => {
     const stats = computeRangeStats(
       { time: [0, 1, 2, 3, 4], altitude: [100, 100.4, 99.8, 100.3, 103] },

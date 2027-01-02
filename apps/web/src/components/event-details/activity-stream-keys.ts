@@ -32,4 +32,5 @@ export const ACTIVITY_STREAM_KEYS = [
   'leftRightBalance',
   'dfaAlpha1',
   'wbal',
+  'torque',
 ];

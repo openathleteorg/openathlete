@@ -123,6 +123,12 @@ export function SelectionStats({ stream, sport, domain, xAxis, onClear }: P) {
             }`}
           />
         )}
+        {stats.averageTorque !== undefined && (
+          <Figure
+            label={m.average_torque()}
+            value={`${Math.round(stats.averageTorque)} Nm`}
+          />
+        )}
         {config.showElevation && stats.elevationGainM !== undefined && (
           <Figure
             label={m.elevation_gain()}

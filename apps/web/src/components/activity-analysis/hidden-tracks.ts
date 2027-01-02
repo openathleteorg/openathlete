@@ -7,7 +7,7 @@ const DEFAULT_HIDDEN: TrackKey[] = ['temperature', 'stepLength'];
  * Tracks that came after athletes had saved what they hide: a saved list
  * cannot name them, so they stay hidden until one is saved as shown.
  */
-const OPT_IN_TRACKS: TrackKey[] = ['leftRightBalance'];
+const OPT_IN_TRACKS: TrackKey[] = ['leftRightBalance', 'torque'];
 const savedKey = (track: TrackKey) =>
   OPT_IN_TRACKS.includes(track) ? `shown:${track}` : track;
 

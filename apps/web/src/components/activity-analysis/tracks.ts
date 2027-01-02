@@ -13,6 +13,7 @@ export type TrackKey =
   | 'gap'
   | 'power'
   | 'wbal'
+  | 'torque'
   | 'heartrate'
   | 'altitude'
   | 'cadence'
@@ -73,6 +74,7 @@ export function sportTrackOrder(sport: SPORT_TYPE): TrackKey[] {
       'altitude',
       'cadence',
       'leftRightBalance',
+      'torque',
       'temperature',
     ];
   if (sport === SPORT_TYPE.ROWING || sport === SPORT_TYPE.VIRTUAL_ROW)
@@ -198,6 +200,7 @@ export function buildChartRows(
       : undefined,
     power: stream.watts,
     wbal: stream.wbal,
+    torque: stream.torque,
     heartrate: stream.heartrate?.map((v) => (v > 0 ? v : null)),
     altitude: stream.altitude,
     cadence: stream.cadence?.map((v) => (v === null ? null : v * factor)),

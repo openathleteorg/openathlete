@@ -37,6 +37,7 @@ const TRACK_COLORS: Record<TrackKey, string> = {
   gap: '#8b5cf6',
   power: '#f59e0b',
   wbal: '#06b6d4',
+  torque: '#a16207',
   heartrate: '#ef4444',
   altitude: '#10b981',
   cadence: '#ec4899',

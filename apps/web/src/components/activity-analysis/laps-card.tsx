@@ -143,6 +143,7 @@ export function LapsCard({ event, options }: P) {
     heartrate: has((row) => row.stats.averageHeartrate),
     power: has((row) => row.stats.averagePower),
     cadence: config.showCadence && has((row) => row.stats.averageCadence),
+    torque: has((row) => row.stats.averageTorque),
     elevation: config.showElevation && has((row) => row.stats.elevationGainM),
     target: source === 'plan' && rows.some((row) => row.target),
     climb: source === 'climbs',
@@ -273,6 +274,13 @@ export function LapsCard({ event, options }: P) {
             : '–'}
         </TableCell>
       )}
+      {columns.torque && (
+        <TableCell className="text-right">
+          {stats.averageTorque !== undefined
+            ? Math.round(stats.averageTorque)
+            : '–'}
+        </TableCell>
+      )}
       {columns.elevation && (
         <TableCell className="text-right">
           {stats.elevationGainM !== undefined
@@ -382,6 +390,11 @@ export function LapsCard({ event, options }: P) {
                 )}
                 {columns.cadence && (
                   <TableHead className="text-right">{m.cadence()}</TableHead>
+                )}
+                {columns.torque && (
+                  <TableHead className="text-right">
+                    {m.torque()} (Nm)
+                  </TableHead>
                 )}
                 {columns.elevation && (
                   <TableHead className="text-right">

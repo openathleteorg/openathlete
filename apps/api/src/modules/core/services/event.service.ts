@@ -41,6 +41,7 @@ import {
   readRecordingMetadata,
   startOfDay,
   supportsCyclingAnalysis,
+  torqueStream,
   updateWorkoutSchema,
   wbalStream,
 } from '@openathlete/shared';
@@ -1766,10 +1767,21 @@ export class EventService {
       }
     }
 
+    // Torque on the fly too: derived from `watts` and `cadence`, never stored
+    const torque =
+      selectedStreams.includes('torque') &&
+      sport !== undefined &&
+      supportsCyclingAnalysis(sport, 'torque') &&
+      watts &&
+      stream.cadence
+        ? torqueStream(watts, stream.cadence)
+        : null;
+
     const compressedStreams: Partial<ActivityStream> = {};
 
     for (const key of selectedStreams) {
-      const streamValue = key === 'wbal' ? wbal : stream[key];
+      const streamValue =
+        key === 'wbal' ? wbal : key === 'torque' ? torque : stream[key];
       if (!streamValue) {
         continue;
       }
