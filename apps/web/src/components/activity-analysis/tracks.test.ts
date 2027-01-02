@@ -134,6 +134,14 @@ describe('buildChartRows', () => {
     expect(rows.map((row) => row.heartrate)).toEqual([140, null, 142]);
   });
 
+  it('draws gaps where the pedals recorded no balance', () => {
+    const ride = { time: [0, 1, 2], leftRightBalance: [49, null, 51] };
+    const { rows, tracks } = buildChartRows(ride, SPORT_TYPE.CYCLING, 'time');
+    expect(tracks).toEqual(['leftRightBalance']);
+    expect(rows.map((row) => row.leftRightBalance)).toEqual([49, null, 51]);
+    expect(buildChartRows(ride, SPORT_TYPE.RUNNING, 'time').tracks).toEqual([]);
+  });
+
   it('is empty without a time stream', () => {
     expect(buildChartRows(undefined, SPORT_TYPE.RUNNING, 'time')).toEqual({
       rows: [],

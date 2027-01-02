@@ -24,6 +24,7 @@ const NULLABLE_SENSOR_CHANNELS = new Set([
   'verticalRatio',
   'respiration',
   'stanceTime',
+  'leftRightBalance',
   'dfaAlpha1',
 ]);
 

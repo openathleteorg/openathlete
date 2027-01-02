@@ -26,6 +26,8 @@ export interface ActivityStream {
   respiration?: (number | null)[];
   /** Ground contact time in ms; null where the watch recorded none (walking) */
   stanceTime?: (number | null)[];
+  /** Right leg's share of the power in %; null where the pedals recorded none (coasting) */
+  leftRightBalance?: (number | null)[];
   /** DFA alpha-1 (aerobic stability) per record, computed natively from the Garmin HRV RR intervals. Null where not computable. */
   dfaAlpha1?: (number | null)[];
   /** W'bal (J), computed on the fly from `watts` + the athlete's CP/W'. Never stored. */
@@ -55,5 +57,6 @@ export interface CompressedActivityStream {
   verticalRatio?: CompressedActivityStreamUnit[];
   respiration?: CompressedActivityStreamUnit[];
   stanceTime?: CompressedActivityStreamUnit[];
+  leftRightBalance?: CompressedActivityStreamUnit[];
   dfaAlpha1?: CompressedActivityStreamUnit[];
 }

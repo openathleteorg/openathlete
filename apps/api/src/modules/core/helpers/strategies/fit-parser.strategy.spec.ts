@@ -114,6 +114,7 @@ type Dynamics = {
   stepLength?: number;
   enhancedRespirationRate?: number;
   stanceTime?: number;
+  leftRightBalance?: number;
 };
 
 /** Values of a real run, so the numbers keep their order of size. */
@@ -265,6 +266,48 @@ describe('FitParserStrategy running dynamics', () => {
     expect(stream.respiration).toBeUndefined();
     expect(stream.stanceTime).toBeUndefined();
     expect(stream.heartrate).toEqual([140, 141, 142]);
+  });
+});
+
+describe('FitParserStrategy left/right balance', () => {
+  const RIGHT = 0x80;
+  const parse = async (balances: (number | undefined)[]) =>
+    new FitParserStrategy().parse(
+      dynamicsFitFile(
+        balances.map((leftRightBalance) =>
+          leftRightBalance === undefined ? undefined : { leftRightBalance },
+        ),
+      ),
+    );
+
+  it("stores the right leg's share", async () => {
+    const { stream } = await parse([RIGHT + 50, RIGHT + 47, RIGHT + 100]);
+    expect(stream.leftRightBalance).toEqual([50, 47, 100]);
+  });
+
+  it('reads the bare right flag as 0 % right', async () => {
+    const { stream } = await parse([RIGHT, RIGHT + 50]);
+    expect(stream.leftRightBalance).toEqual([0, 50]);
+  });
+
+  it('keeps even a one-second gap open', async () => {
+    const parsed = await parse([RIGHT + 48, undefined, RIGHT + 52]);
+    expect(parsed.stream.leftRightBalance).toEqual([48, null, 52]);
+    // The import accepts the null and keeps the channel
+    const { details } = prepareManualFit(parsed);
+    expect(details.incomplete).toBe(false);
+    expect(details.stream.leftRightBalance).toEqual([48, null, 52]);
+  });
+
+  it('leaves out a share of an unknown side or above 100 %', async () => {
+    const { stream } = await parse([50, RIGHT + 101, RIGHT + 49]);
+    expect(stream.leftRightBalance).toEqual([null, null, 49]);
+    expect((await parse([50, 51])).stream.leftRightBalance).toBeUndefined();
+  });
+
+  it('leaves the channel out when the file carries none', async () => {
+    const { stream } = await parse([undefined, undefined]);
+    expect(stream.leftRightBalance).toBeUndefined();
   });
 });
 

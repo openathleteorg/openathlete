@@ -656,6 +656,7 @@
   "short_elevation_gain": "Hm",
   "elevation_loss": "Höhenmeter bergab",
   "ground_contact_time": "Bodenkontaktzeit",
+  "left_right_balance": "Links-rechts-Balance",
   "altitude": "Höhe",
   "pace": "Pace",
   "per_km": "/ km",
