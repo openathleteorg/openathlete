@@ -85,6 +85,18 @@ describe('detectIntervals', () => {
     }
   });
 
+  it('keeps an interval whole through a short dropout of the sensor', () => {
+    // 10 min at 150 W, 2 × (5 min at 300 W, 5 min at 150 W), 20 s missing
+    const t = time(30 * 60);
+    const power = t.map((s) => {
+      if (s >= 740 && s < 760) return null;
+      return s >= 600 && (s - 600) % 600 < 300 ? 300 : 150;
+    });
+    expect(detectIntervals(power, t)).toHaveLength(2);
+    const [first] = detectIntervals(power, t);
+    expect(t[first.end] - t[first.start]).toBeGreaterThan(270);
+  });
+
   it('finds nothing in a steady effort, nor in one long change of pace', () => {
     const t = time(3600);
     const steady = t.map((_, i) => 200 + ((i * 37) % 21) - 10);

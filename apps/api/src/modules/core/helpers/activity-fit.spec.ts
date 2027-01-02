@@ -94,6 +94,26 @@ describe('activityToFit', () => {
     });
   });
 
+  it('leaves missing power and cadence out of the records', () => {
+    const records = decode(
+      activityToFit(ride, {
+        ...stream,
+        watts: [200, null, 0, 215, 220, 210],
+        cadence: [88, 89, 0, null, 90, 89],
+      })!,
+    ).recordMesgs;
+    expect(records.map((r: { power?: number }) => r.power)).toEqual([
+      200,
+      undefined,
+      0,
+      215,
+      220,
+      210,
+    ]);
+    expect(records[3].cadence).toBeUndefined();
+    expect(records[2].cadence).toBe(0);
+  });
+
   it('keeps the totals the importer reads through an export and a re-import', async () => {
     const totals = {
       ...ride,
