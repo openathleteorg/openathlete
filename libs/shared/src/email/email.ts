@@ -73,6 +73,7 @@ const emailSubjects: {
   'athlete-waiting': Record<EmailLanguage, string>;
   'athlete-joined': Record<EmailLanguage, string>;
   'connect-nudge': Record<EmailLanguage, string>;
+  'ai-access-request': Record<EmailLanguage, string>;
   'signup-notification': Record<EmailLanguage, string>;
   'club-invitation': Record<EmailLanguage, string>;
   'coach-search-request': Record<EmailLanguage, string>;
@@ -232,6 +233,16 @@ const emailSubjects: {
     PL: 'Twój trener czeka na Twoje treningi',
     NL: 'Je coach wacht op je trainingen',
   },
+  'ai-access-request': {
+    ES: 'Tu entrenador te pide acceso para su asistente de IA',
+    FR: 'Votre coach demande un accès pour son assistant IA',
+    EN: 'Your coach asks for access for their AI assistant',
+    IT: 'Il tuo coach chiede un accesso per il suo assistente IA',
+    PT_BR: 'Seu treinador pede acesso para o assistente de IA dele',
+    DE: 'Dein Coach bittet um Zugriff für seinen KI-Assistenten',
+    PL: 'Twój trener prosi o dostęp dla swojego asystenta AI',
+    NL: 'Je coach vraagt toegang voor zijn AI-assistent',
+  },
   'athlete-waiting': {
     ES: 'Un atleta espera para unirse a ti',
     FR: 'Un athlète attend de vous rejoindre',
@@ -326,6 +337,11 @@ export const emailLibrary = {
       name?: string;
       url: string;
     },
+  },
+  'ai-access-request': {
+    defaultSubject: emailSubjects['ai-access-request'],
+    /** To an athlete: the coach who asks, and the settings where they decide */
+    props: {} as { coachName: string; url: string },
   },
   'athlete-waiting': {
     defaultSubject: emailSubjects['athlete-waiting'],

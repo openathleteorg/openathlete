@@ -12,6 +12,7 @@ import { EventController } from './controllers';
 import { ActivityDuplicatesController } from './controllers/activity-duplicates.controller';
 import { ActivityFeedbackController } from './controllers/activity-feedback.controller';
 import { AthleteController } from './controllers/athlete.controller';
+import { CoachAiAccessController } from './controllers/coach-ai-access.controller';
 import { CoachNoteController } from './controllers/coach-note.controller';
 import { CoachRouteController } from './controllers/coach-route.controller';
 import { CoachController } from './controllers/coach.controller';
@@ -53,6 +54,7 @@ import { AthleteService } from './services/athlete.service';
 import { CalendarFeedService } from './services/calendar-feed.service';
 import { CalendarWeatherScheduler } from './services/calendar-weather.scheduler';
 import { CalendarWeatherService } from './services/calendar-weather.service';
+import { CoachAiAccessService } from './services/coach-ai-access.service';
 import { CoachGettingStartedService } from './services/coach-getting-started.service';
 import { CoachNoteService } from './services/coach-note.service';
 import { CoachRouteService } from './services/coach-route.service';
@@ -126,6 +128,7 @@ import { YearReviewService } from './services/year-review.service';
     EventTemplateFolderController,
     AthleteController,
     CoachController,
+    CoachAiAccessController,
     StatisticsController,
     YearReviewController,
     RecordController,
@@ -161,6 +164,7 @@ import { YearReviewService } from './services/year-review.service';
     CoachService,
     CoachGettingStartedService,
     ConnectNudgeService,
+    CoachAiAccessService,
     DemoAthleteService,
     AthleteCalendarExportService,
     StatisticsService,
