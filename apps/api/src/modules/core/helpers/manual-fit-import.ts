@@ -135,7 +135,10 @@ export function splitFitSessions(
       const stream: ActivityParseResult['stream'] = {};
       for (const [key, values] of Object.entries(parsed.stream)) {
         if (!Array.isArray(values) || values.length !== time.length) continue;
-        (stream as Record<string, unknown[]>)[key] = values.slice(a, b);
+        const part = values.slice(a, b);
+        // A sensor worn for another discipline only: not a channel of this one
+        if (part.length && part.every((value) => value === null)) continue;
+        (stream as Record<string, unknown[]>)[key] = part;
       }
       stream.time = time.slice(a, b).map((t) => t - from);
       // Cumulative over the whole file: each part starts from zero

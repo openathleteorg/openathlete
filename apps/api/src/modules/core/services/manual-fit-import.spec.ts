@@ -494,6 +494,10 @@ describe('FIT files that are not plain recordings', () => {
           time: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
           distance: [0, 10, 20, 30, 35, 100, 200, 300, 305, 310, 320],
           heartrate: [100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110],
+          // On the bike only
+          watts: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((t) =>
+            t >= 5 && t <= 7 ? 200 : null,
+          ),
         },
         segments: [
           { startTimeSeconds: 0, endTimeSeconds: 4, orderIndex: 0 },
@@ -520,7 +524,9 @@ describe('FIT files that are not plain recordings', () => {
         time: [0, 1, 2],
         distance: [0, 100, 200],
         heartrate: [105, 106, 107],
+        watts: [200, 200, 200],
       });
+      expect(swim.stream).not.toHaveProperty('watts');
       expect(bike.segments).toEqual([
         { startTimeSeconds: 0, endTimeSeconds: 3, orderIndex: 0 },
       ]);
