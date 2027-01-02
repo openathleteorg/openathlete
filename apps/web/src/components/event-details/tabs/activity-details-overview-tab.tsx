@@ -401,17 +401,16 @@ export function ActivityDetailsOverviewTab({
 
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-      {fullDomain ? (
-        <ActivityDetailsSelectionProvider
-          fullDomain={fullDomain}
-          xAxis={xAxis}
-          onXAxisChange={setXAxisChoice}
-        >
-          {content}
-        </ActivityDetailsSelectionProvider>
-      ) : (
-        content
-      )}
+      {/* There before the streams too: added later, it would start the whole
+          page again, and drop a section being moved */}
+      <ActivityDetailsSelectionProvider
+        key={event.eventId}
+        fullDomain={fullDomain}
+        xAxis={xAxis}
+        onXAxisChange={setXAxisChoice}
+      >
+        {content}
+      </ActivityDetailsSelectionProvider>
     </div>
   );
 }

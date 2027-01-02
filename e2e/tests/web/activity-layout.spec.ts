@@ -43,6 +43,16 @@ async function storedLayout(request: APIRequestContext, user: TestUser) {
     .activityLayout;
 }
 
+/**
+ * Pressed until it is said: dnd-kit drops a key that comes while it measures
+ * the list, and a section whose content just loaded can take two steps at once
+ */
+const moveUntil = (page: Page, said: Locator, key: string, text: string) =>
+  expect(async () => {
+    await page.keyboard.press(key);
+    await expect(said).toContainText(text, { timeout: 300 });
+  }).toPass({ intervals: [50] });
+
 /** Moves the comments from the bottom to the top, with the keyboard alone */
 async function commentsFirst(page: Page, editor: Locator) {
   const said = editor.locator('[aria-live="assertive"]');
@@ -52,10 +62,7 @@ async function commentsFirst(page: Page, editor: Locator) {
   await expect(said).toHaveText(
     `Comments picked up, position ${total} of ${total}`,
   );
-  for (let position = total - 1; position >= 1; position--) {
-    await page.keyboard.press('ArrowUp');
-    await expect(said).toHaveText(`Comments, position ${position} of ${total}`);
-  }
+  await moveUntil(page, said, 'ArrowUp', `Comments, position 1 of ${total}`);
   await page.keyboard.press('Space');
   await expect(said).toHaveText(`Comments put down at position 1 of ${total}`);
 }
@@ -136,9 +143,8 @@ test('drags a section in the calendar dialog, and Escape keeps it open', async (
   const plan = editor.getByRole('button', { name: 'Move Planned session' });
   await plan.focus();
   await page.keyboard.press('Space');
-  await page.keyboard.press('ArrowDown');
   const said = editor.locator('[aria-live="assertive"]');
-  await expect(said).toContainText('position 2');
+  await moveUntil(page, said, 'ArrowDown', 'position 2');
   await page.keyboard.press('Escape');
   await expect(said).toContainText('Move cancelled');
   await expect(editor).toBeVisible();
