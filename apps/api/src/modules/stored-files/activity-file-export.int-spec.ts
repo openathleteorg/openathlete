@@ -215,6 +215,9 @@ describe('ActivityFileExportService (PostgreSQL)', () => {
     setFlagsFromString('--expose_gc');
     const gc = runInNewContext('gc') as () => void;
     const held = () => {
+      // V8 frees the buffers in the background: on a busy machine, the first
+      // pass still counts them, and only the second waits for them to be gone
+      gc();
       gc();
       return process.memoryUsage().arrayBuffers;
     };
