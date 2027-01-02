@@ -1,8 +1,10 @@
 import { MetricType } from '@openathlete/database';
 
+import { buildSleepNight } from '../../core/helpers/sleep-night';
 import {
   mapSuuntoActivitySamples,
   mapSuuntoDailyStatistics,
+  mapSuuntoNights,
   mapSuuntoRecovery,
   mapSuuntoSleep,
   suuntoLocalDay,
@@ -331,6 +333,106 @@ describe('mapSuuntoSleep', () => {
     expect(
       metrics.some((m) => m.type === MetricType.SLEEP_LIGHT_DURATION),
     ).toBe(false);
+  });
+});
+
+describe('mapSuuntoNights', () => {
+  const HOUR = 3_600_000;
+  const iso = (time: number) =>
+    new Date(time + HOUR).toISOString().replace('Z', '+01:00');
+  const bedtime = Date.parse('2027-01-01T22:22:00.000+01:00');
+  const from = bedtime - 24 * HOUR;
+
+  const sleep = (start: number, hours: number, data = {}) => ({
+    timestamp: iso(start),
+    entryData: {
+      SleepId: start,
+      BedtimeStart: iso(start),
+      BedtimeEnd: iso(start + hours * HOUR),
+      Duration: hours * 3600,
+      DeepSleepDuration: 3900,
+      LightSleepDuration: 15000,
+      REMSleepDuration: 4980,
+      SleepOnsetLatencyDuration: 900,
+      WakeAfterSleepOnsetDuration: 420,
+      SleepQualityScore: 85,
+      IsNap: false,
+      ...data,
+    },
+  });
+  /** One value every ten minutes, from an hour before bedtime */
+  const samples = Array.from({ length: 80 }, (_, index) => ({
+    timestamp: iso(bedtime - HOUR + index * 600_000),
+    entryData: { HR: index === 30 ? 48 : 60 },
+  }));
+
+  it('draws the heart rate of the night, with the stage totals beside it', () => {
+    const [night, ...others] = mapSuuntoNights(
+      [sleep(bedtime, 8)],
+      samples,
+      from,
+    );
+
+    expect(others).toEqual([]);
+    expect(night).toMatchObject({
+      day: '2027-01-02',
+      startAt: new Date(bedtime),
+      endAt: new Date(bedtime + 8 * HOUR),
+      utcOffsetMinutes: 60,
+      summary: {
+        deepSeconds: 3900,
+        lightSeconds: 15000,
+        remSeconds: 4980,
+        awakeSeconds: 1320,
+        spo2Avg: null,
+        score: 85,
+      },
+    });
+    const series = buildSleepNight(night);
+    expect(series.heartRate).toHaveLength(48);
+    expect(series.hrMin).toBe(48);
+    expect(series.hrMinAt).toEqual(new Date(bedtime + 4 * HOUR));
+    expect(series.hrCoverage).toBe(8 * 3600);
+    expect(series.stages).toBeNull();
+  });
+
+  it('keeps the last version of a night sent again after each sync', () => {
+    const nights = mapSuuntoNights(
+      [
+        sleep(bedtime, 7, { SleepId: 1, SleepQualityScore: 82 }),
+        sleep(bedtime, 10, { SleepId: 1 }),
+        sleep(bedtime, 10, { SleepId: 1 }),
+      ],
+      samples,
+      from,
+    );
+
+    expect(nights).toHaveLength(1);
+    expect(nights[0].endAt).toEqual(new Date(bedtime + 10 * HOUR));
+    expect(nights[0].summary?.score).toBe(85);
+  });
+
+  it('joins the segments of a night and leaves naps out', () => {
+    const nights = mapSuuntoNights(
+      [
+        sleep(bedtime, 3),
+        sleep(bedtime + 4 * HOUR, 4),
+        sleep(bedtime + 15 * HOUR, 1, { IsNap: true }),
+      ],
+      samples,
+      from,
+    );
+
+    expect(nights).toHaveLength(1);
+    expect(nights[0].startAt).toEqual(new Date(bedtime));
+    expect(nights[0].endAt).toEqual(new Date(bedtime + 8 * HOUR));
+    expect(nights[0].summary?.deepSeconds).toBe(7800);
+  });
+
+  it('leaves out a night the request cuts, whose curve would be partial', () => {
+    expect(
+      mapSuuntoNights([sleep(bedtime, 8)], samples, bedtime + HOUR),
+    ).toEqual([]);
   });
 });
 

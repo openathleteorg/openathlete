@@ -1,10 +1,13 @@
 import { MetricType } from '@openathlete/database';
 
+import type { TimedValue } from '../../core/helpers/sleep-night';
+import type { SleepNightWrite } from '../../core/services/sleep-night.service';
 import type {
   SuuntoAggregatedActivityData,
   SuuntoDailyActivityEntry,
   SuuntoRecoveryEntry,
   SuuntoSleepEntry,
+  SuuntoSleepEntryData,
 } from '../../core/types/connector';
 
 export interface SuuntoMetricRecord {
@@ -278,6 +281,39 @@ function distinctSleepSegments(
   return entries.filter((entry) => kept.has(entry));
 }
 
+/** What the segments of one night add up to, in seconds, and its score */
+function sleepTotals(sleeps: SuuntoSleepEntryData[]) {
+  const sum = (pick: (d: SuuntoSleepEntryData) => number | undefined) => {
+    const values = sleeps.map(pick).filter(finite);
+    return values.length > 0
+      ? values.reduce((total, v) => total + v, 0)
+      : undefined;
+  };
+  // The score of the main segment
+  const main = [...sleeps].sort(
+    (a, b) => (b.Duration ?? 0) - (a.Duration ?? 0),
+  )[0];
+  const score = main?.SleepQualityScore;
+  return {
+    sum,
+    deep: sum((d) => d.DeepSleepDuration),
+    light: sum((d) => d.LightSleepDuration),
+    rem: sum((d) => d.REMSleepDuration),
+    awake: sum((d) =>
+      [
+        d.SleepOnsetLatencyDuration,
+        d.WakeAfterSleepOnsetDuration,
+        d.WakeBeforeOffBedDuration,
+      ].some(finite)
+        ? (d.SleepOnsetLatencyDuration ?? 0) +
+          (d.WakeAfterSleepOnsetDuration ?? 0) +
+          (d.WakeBeforeOffBedDuration ?? 0)
+        : undefined,
+    ),
+    score: finite(score) && score > 0 ? score : undefined,
+  };
+}
+
 /**
  * Sleep, on the day the athlete wakes up, as Garmin dates it. A night can
  * be split into several segments, which add up; naps count apart, so they
@@ -304,29 +340,10 @@ export function mapSuuntoSleep(
     }
     if (sleeps.length === 0) continue;
 
-    const sum = (pick: (d: (typeof data)[number]) => number | undefined) => {
-      const values = sleeps.map(pick).filter(finite);
-      return values.length > 0
-        ? values.reduce((total, v) => total + v, 0)
-        : undefined;
-    };
+    const { sum, deep, light, rem, awake, score } = sleepTotals(sleeps);
     const hours = (seconds?: number) =>
       seconds === undefined ? undefined : round(seconds / 3600);
 
-    const deep = sum((d) => d.DeepSleepDuration);
-    const light = sum((d) => d.LightSleepDuration);
-    const rem = sum((d) => d.REMSleepDuration);
-    const awake = sum((d) =>
-      [
-        d.SleepOnsetLatencyDuration,
-        d.WakeAfterSleepOnsetDuration,
-        d.WakeBeforeOffBedDuration,
-      ].some(finite)
-        ? (d.SleepOnsetLatencyDuration ?? 0) +
-          (d.WakeAfterSleepOnsetDuration ?? 0) +
-          (d.WakeBeforeOffBedDuration ?? 0)
-        : undefined,
-    );
     // Duration includes the time awake in bed: sleep is the stages, when the
     // watch stages the whole night. Older watches (Suunto 9 Baro...) send
     // only deep sleep, which is a part of the night, not all of it: without
@@ -344,13 +361,7 @@ export function mapSuuntoSleep(
     push(metrics, MetricType.SLEEP_REM_DURATION, day, hours(rem));
     push(metrics, MetricType.SLEEP_AWAKE_DURATION, day, hours(awake));
 
-    // The score of the main segment
-    const main = [...sleeps].sort(
-      (a, b) => (b.Duration ?? 0) - (a.Duration ?? 0),
-    )[0];
-    if (finite(main.SleepQualityScore) && main.SleepQualityScore > 0) {
-      push(metrics, MetricType.SLEEP_SCORE, day, main.SleepQualityScore);
-    }
+    push(metrics, MetricType.SLEEP_SCORE, day, score);
 
     // The night's lowest heart rate is the resting HR, as Garmin, Polar and
     // Coros send it: TRIMP needs one, and Suunto has no resting HR of its own
@@ -382,6 +393,77 @@ export function mapSuuntoSleep(
     }
   }
   return metrics;
+}
+
+/** Suunto averages the 24/7 heart rate over ten minutes */
+const HEART_RATE_STEP_SECONDS = 600;
+
+/**
+ * The nights with their heart rate curve, drawn from the 24/7 samples.
+ * Suunto tells how long each sleep stage lasted but not when it came: the
+ * stages go to the summary. A night split into segments runs from the first
+ * bedtime to the last wake-up; naps are left out.
+ */
+export function mapSuuntoNights(
+  entries: SuuntoSleepEntry[],
+  samples: SuuntoDailyActivityEntry[],
+  /** Start of the request, in epoch milliseconds */
+  from: number,
+): SleepNightWrite[] {
+  const heartRate = samples.flatMap((sample): TimedValue[] => {
+    const time = Date.parse(sample.timestamp);
+    const bpm = sample.entryData?.HR;
+    return Number.isFinite(time) && finite(bpm) ? [[time / 1000, bpm]] : [];
+  });
+  const sleeps = entries.filter((entry) => !entry.entryData?.IsNap);
+
+  const nights: SleepNightWrite[] = [];
+  for (const [day, segments] of groupByDay(
+    distinctSleepSegments(sleeps),
+    wakeDay,
+  )) {
+    const intervals = segments
+      .map(bedInterval)
+      .filter((interval) => interval !== null);
+    if (!intervals.length) continue;
+    const start = Math.min(...intervals.map(([bedtime]) => bedtime));
+    const end = Math.max(...intervals.map(([, wakeUp]) => wakeUp));
+    // The samples begin at "from": this night would lose the start of a
+    // curve an earlier sync saved whole
+    if (start < from) continue;
+
+    const { deep, light, rem, awake, score } = sleepTotals(
+      segments.map((segment) => segment.entryData ?? {}),
+    );
+    nights.push({
+      day,
+      startAt: new Date(start),
+      endAt: new Date(end),
+      utcOffsetMinutes:
+        offsetMinutes(
+          segments[0].entryData?.BedtimeStart ?? segments[0].timestamp,
+        ) ?? 0,
+      heartRate,
+      heartRateStepSeconds: HEART_RATE_STEP_SECONDS,
+      summary: {
+        deepSeconds: deep ?? null,
+        lightSeconds: light ?? null,
+        remSeconds: rem ?? null,
+        awakeSeconds: awake ?? null,
+        deepPercentage: null,
+        lightPercentage: null,
+        remPercentage: null,
+        spo2Avg: null,
+        spo2Min: null,
+        spo2Max: null,
+        respirationAvg: null,
+        respirationMin: null,
+        respirationMax: null,
+        score: score ?? null,
+      },
+    });
+  }
+  return nights;
 }
 
 /**
