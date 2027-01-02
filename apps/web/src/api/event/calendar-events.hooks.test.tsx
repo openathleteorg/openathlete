@@ -45,17 +45,17 @@ it('reuses months within a visit and reads fresh events when reopening or switch
   client.setQueryData(other, []);
   const container = document.createElement('div');
   let root = createRoot(container);
-  function Probe({ athleteId }: { athleteId: number }) {
-    const { data } = useCalendarEventsQuery(true, athleteId, start, end, {
+  function Probe({ athleteId, until }: { athleteId: number; until: Date }) {
+    const { data } = useCalendarEventsQuery(true, athleteId, start, until, {
       cacheByMonth: true,
     });
     return <span>{data?.map((e) => e.eventId).join(',') ?? 'pending'}</span>;
   }
-  const mount = async (athleteId: number, expected: string) => {
+  const mount = async (athleteId: number, expected: string, until = end) => {
     await act(async () =>
       root.render(
         <QueryClientProvider client={client}>
-          <Probe athleteId={athleteId} />
+          <Probe athleteId={athleteId} until={until} />
         </QueryClientProvider>,
       ),
     );
@@ -71,6 +71,24 @@ it('reuses months within a visit and reads fresh events when reopening or switch
     await mount(2, '');
     await mount(1, '3');
     expect(read).toHaveBeenCalledTimes(4);
+
+    const december = new Date(2026, 11, 1);
+    const decemberEnd = new Date(2027, 0, 1, 0, 0, 0, -1);
+    let resolveDecember!: (events: Event[]) => void;
+    read.mockReturnValueOnce(
+      new Promise<Event[]>((resolve) => {
+        resolveDecember = resolve;
+      }),
+    );
+    await mount(1, '3', decemberEnd);
+    expect(read).toHaveBeenLastCalledWith(true, 1, december, decemberEnd, true);
+    await act(async () => {
+      resolveDecember([
+        { ...event(4), startDate: december, endDate: decemberEnd },
+      ]);
+    });
+    await vi.waitFor(() => expect(container.textContent).toBe('3,4'));
+    expect(read).toHaveBeenCalledTimes(5);
   } finally {
     await act(async () => root.unmount());
     client.clear();
