@@ -83,6 +83,19 @@ describe('calendar feed (PostgreSQL)', () => {
     expect(await feeds.getOrCreateToken(otherAthlete)).not.toBe(token);
   });
 
+  it('leaves the token out of every athlete row, alone or included', async () => {
+    await feeds.getOrCreateToken(athlete);
+    const row = await prisma.athlete.findUniqueOrThrow({
+      where: { athleteId: DELETED_ATHLETE_ID },
+    });
+    const user = await prisma.user.findUniqueOrThrow({
+      where: { userId: DELETED_USER_ID },
+      include: { athlete: true },
+    });
+    expect(row).not.toHaveProperty('calendarFeedToken');
+    expect(user.athlete).not.toHaveProperty('calendarFeedToken');
+  });
+
   it('agrees on one token when two first requests race', async () => {
     const [first, second] = await Promise.all([
       feeds.getOrCreateToken(athlete),

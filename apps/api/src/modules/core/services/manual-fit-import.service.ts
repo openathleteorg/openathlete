@@ -12,7 +12,6 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import {
   type ActivityFileFormat,
-  Athlete,
   ConnectorProvider,
   Prisma,
 } from '@openathlete/database';
@@ -23,7 +22,10 @@ import { ActivityFileService } from 'src/modules/stored-files/activity-file.serv
 
 import { CoachActivityNoticeEvent } from '../../../events/coach-activity-notice.event';
 import { AuthUser } from '../../auth/decorators/user.decorator';
-import { PrismaService } from '../../prisma/services/prisma.service';
+import {
+  type AthleteRow,
+  PrismaService,
+} from '../../prisma/services/prisma.service';
 import { QueueService } from '../../queue/queue.service';
 import {
   compressActivityStream,
@@ -305,7 +307,7 @@ export class ManualFitImportService {
    * same file again, as history.
    */
   private async save(
-    athlete: Athlete,
+    athlete: AthleteRow,
     fit: PreparedActivity,
     file: ManualFitFile,
     name: string,

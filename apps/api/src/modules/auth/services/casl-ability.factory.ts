@@ -7,7 +7,6 @@ import {
   AgentMessage,
   AgentMessageBlock,
   AgentThread,
-  Athlete,
   AthleteMetric,
   Cycle,
   Event,
@@ -19,6 +18,8 @@ import {
 } from '@openathlete/database';
 import { CLUB_COACH_ROLES, CLUB_STAFF_ROLES } from '@openathlete/shared';
 
+import type { AthleteRow } from 'src/modules/prisma/services/prisma.service';
+
 import { AuthUser } from '../decorators/user.decorator';
 import { PrismaQuery, createPrismaAbility } from './casl-prisma';
 
@@ -26,7 +27,7 @@ export type CRUD = 'manage' | 'create' | 'read' | 'update' | 'delete';
 
 export type Subjects = CASLSubjects<{
   User: User;
-  Athlete: Athlete;
+  Athlete: AthleteRow;
   AthleteMetric: AthleteMetric;
   Event: Event;
   Cycle: Cycle;
