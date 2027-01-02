@@ -1,6 +1,7 @@
 import { SPORT_TYPE } from '@openathlete/shared';
 
-import { activityToFit, fitFileName, toFitSport } from './activity-fit';
+import { fitFileName } from './activity-file-name';
+import { activityToFit, toFitSport } from './activity-fit';
 import { fitSport, prepareManualFit } from './manual-fit-import';
 import { FitParserStrategy } from './strategies/fit-parser.strategy';
 
