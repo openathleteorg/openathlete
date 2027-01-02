@@ -1020,19 +1020,18 @@ export class GarminPersonalService {
           const window = windows[position];
           for (let start = 0; start < 1000; start += 100) {
             await persist();
-            const retry = job.retryIncidentId
-              ? await this.retryActivities(c.id, job.retryIncidentId)
-              : null;
-            const activities =
-              retry ??
-              (await request(() =>
-                this.client.activities(
-                  credentials,
-                  window.startDate,
-                  window.endDate,
-                  start,
-                ),
-              ));
+            const incidentId = job.retryIncidentId;
+            const readPage = incidentId
+              ? () => this.retryActivities(c.id, incidentId)
+              : request;
+            const activities = await readPage(() =>
+              this.client.activities(
+                credentials,
+                window.startDate,
+                window.endDate,
+                start,
+              ),
+            );
             for (const activity of activities) {
               await persist();
               let incident: ReturnType<typeof personalActivityIncident> = null;
