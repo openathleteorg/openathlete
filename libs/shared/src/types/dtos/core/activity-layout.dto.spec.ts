@@ -17,7 +17,7 @@ describe('readActivityLayout', () => {
     expect(readActivityLayout(order)).toEqual(order);
   });
 
-  it('drops unknown and repeated sections', () => {
+  it('ignores unknown and repeated sections', () => {
     const rest = ACTIVITY_LAYOUT_SECTIONS.filter((s) => s !== 'comments');
     expect(
       readActivityLayout(['comments', 'fromTheFuture', ...rest, 'comments']),
@@ -35,5 +35,12 @@ describe('readActivityLayout', () => {
     expect(order[0]).toBe('comments');
     expect(order[order.indexOf('charts') + 1]).toBe('laps');
     expect(order).toHaveLength(ACTIVITY_LAYOUT_SECTIONS.length);
+  });
+
+  it('finds the default place of any section added since', () => {
+    ACTIVITY_LAYOUT_SECTIONS.forEach((added, index) => {
+      const stored = ACTIVITY_LAYOUT_SECTIONS.filter((s) => s !== added);
+      expect(readActivityLayout(stored).indexOf(added)).toBe(index);
+    });
   });
 });

@@ -15,8 +15,8 @@ vi.mock('@/paraglide/messages', () => ({
   m: new Proxy(
     {},
     {
-      get: (_target, key) => (params?: { section?: string }) =>
-        params?.section ? `${String(key)}:${params.section}` : String(key),
+      get: (_target, key) => (params?: Record<string, string | number>) =>
+        [String(key), ...Object.values(params ?? {})].join(':'),
     },
   ),
 }));
@@ -87,16 +87,25 @@ describe('ActivityLayoutEditor', () => {
     expect(row('laps').querySelector('[inert]')?.textContent).toBe('laps');
   });
 
+  const press = async (code: string) => {
+    await act(async () => {
+      (document.activeElement ?? document.body).dispatchEvent(
+        new KeyboardEvent('keydown', {
+          code,
+          key: code,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      // dnd-kit listens for the next keys a tick later
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+  };
+  const announced = () =>
+    container.querySelector('[aria-live="assertive"]')?.textContent;
+  const total = order.length;
+
   it('moves a section with the keyboard', async () => {
-    const press = async (code: string) => {
-      await act(async () => {
-        (document.activeElement ?? document.body).dispatchEvent(
-          new KeyboardEvent('keydown', { code, bubbles: true }),
-        );
-        // dnd-kit listens for the next keys a tick later
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      });
-    };
     row('comments').querySelector('button')!.focus();
     await press('Space');
     await press('ArrowUp');
@@ -107,9 +116,63 @@ describe('ActivityLayoutEditor', () => {
     expect(next).toHaveLength(order.length);
   });
 
+  it('says each step of a move to screen readers', async () => {
+    const handle = row('comments').querySelector('button')!;
+    expect(
+      document.getElementById(handle.getAttribute('aria-describedby')!)
+        ?.textContent,
+    ).toBe('activity_layout_instructions');
+    expect(handle.hasAttribute('aria-roledescription')).toBe(false);
+
+    handle.focus();
+    await press('Space');
+    expect(announced()).toBe(
+      `activity_layout_picked_up:event_comments_title:${total}:${total}`,
+    );
+    await press('ArrowUp');
+    expect(announced()).toBe(
+      `activity_layout_moved:event_comments_title:${total - 1}:${total}`,
+    );
+    await press('Space');
+    expect(announced()).toBe(
+      `activity_layout_dropped:event_comments_title:${total - 1}:${total}`,
+    );
+  });
+
+  it('gives up a move with Escape, without closing the dialog around', async () => {
+    // A dialog listens as Radix does, on the document before dnd-kit, and
+    // closes unless the event is prevented by then
+    const closes = vi.fn();
+    const dialog = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) closes();
+    };
+    document.addEventListener('keydown', dialog, true);
+    row('comments').querySelector('button')!.focus();
+    await press('Space');
+    await press('ArrowUp');
+    await press('Escape');
+    expect(announced()).toBe(
+      `activity_layout_cancelled:event_comments_title:${total}:${total}`,
+    );
+    expect(onChange).not.toHaveBeenCalled();
+    expect(closes).not.toHaveBeenCalled();
+    await press('Escape');
+    expect(closes).toHaveBeenCalledOnce();
+    document.removeEventListener('keydown', dialog, true);
+  });
+
+  it('takes the focus from the button that opened it', () => {
+    expect(document.activeElement).toBe(
+      container.querySelector('[data-activity-layout-editor]'),
+    );
+  });
+
   it('goes back to the default order, and closes', () => {
     const [reset, done] = [...container.querySelectorAll('button')];
     act(() => reset.click());
+    expect(container.querySelector('span[role="status"]')?.textContent).toBe(
+      'activity_layout_reset_done',
+    );
     act(() => done.click());
     expect(onReset).toHaveBeenCalledOnce();
     expect(onDone).toHaveBeenCalledOnce();

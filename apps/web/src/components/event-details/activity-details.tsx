@@ -7,7 +7,7 @@ import {
 import { useIsMobile } from '@/hooks/use-mobile';
 import { m } from '@/paraglide/messages';
 import { LayoutList } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { ActivityEvent } from '@openathlete/shared';
 
@@ -39,6 +39,14 @@ export function ActivityDetails({ event, comments }: P) {
   );
   const [tab, setTab] = useState('overview');
   const [arranging, setArranging] = useState(false);
+  // The list closes with its "Done" button: the keyboard goes back to the
+  // button that opened it
+  const arrangeRef = useRef<HTMLButtonElement>(null);
+  const wasArranging = useRef(false);
+  useEffect(() => {
+    if (wasArranging.current && !arranging) arrangeRef.current?.focus();
+    wasArranging.current = arranging;
+  }, [arranging]);
   const isMyActivity = athlete?.athleteId === event.athleteId;
   const { data: stream } = useGetEventStreamQuery(
     event.eventId,
@@ -114,6 +122,7 @@ export function ActivityDetails({ event, comments }: P) {
             <div className="ml-auto flex flex-wrap justify-end gap-2">
               {tab === 'overview' && !arranging && (
                 <Button
+                  ref={arrangeRef}
                   variant="outline"
                   size="sm"
                   onClick={() => setArranging(true)}
