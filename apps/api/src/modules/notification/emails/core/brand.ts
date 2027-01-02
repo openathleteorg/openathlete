@@ -14,9 +14,6 @@ export const brand = {
   tile: '#f2f3f8',
   link: '#1f7fd1',
   logoColors: ['#6ec1fc', '#d078f7', '#ff8c5c', '#4cffa9'],
-  // Mark of the logo, for light backgrounds
-  logoUrl: 'https://openathlete.org/logo_dark.png',
-  siteUrl: 'https://openathlete.org',
   // Fonts every mail client has: web fonts would call a third party
   font: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
 } as const;
