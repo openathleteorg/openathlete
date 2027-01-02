@@ -240,5 +240,6 @@ describe('ActivityFileExportService (PostgreSQL)', () => {
 
     expect(reads).toBe(20);
     expect(levels[1] - levels[0]).toBeLessThan(5 * SIZE);
-  });
+    // Four full collections of the heap a hundred suites share: seconds on CI
+  }, 30_000);
 });
