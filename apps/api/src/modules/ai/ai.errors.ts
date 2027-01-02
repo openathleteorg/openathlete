@@ -1,6 +1,6 @@
 import { HttpException, HttpStatus } from '@nestjs/common';
 
-import { AiErrorCode, AiTask } from '@openathlete/shared';
+import { AiErrorCode, AiInsightErrorCode, AiTask } from '@openathlete/shared';
 
 /**
  * Which model failed, for the message and for measuring failures by cause.
@@ -17,7 +17,7 @@ export interface AiFailureDetail {
 /** Body of AI errors: the web app switches on `code`. */
 function body(
   status: HttpStatus,
-  code: AiErrorCode,
+  code: AiErrorCode | AiInsightErrorCode,
   message: string,
   detail?: AiFailureDetail,
 ) {
@@ -63,6 +63,20 @@ export class AiConsentRequiredException extends HttpException {
         HttpStatus.FORBIDDEN,
         AiErrorCode.CONSENT_REQUIRED,
         'Allow your data to be sent to the AI provider in Settings > AI to use this feature',
+      ),
+      HttpStatus.FORBIDDEN,
+    );
+  }
+}
+
+/** Someone else asks for AI on an athlete's data, which the athlete has not allowed. */
+export class AiAthleteConsentRequiredException extends HttpException {
+  constructor() {
+    super(
+      body(
+        HttpStatus.FORBIDDEN,
+        AiInsightErrorCode.ATHLETE_CONSENT_REQUIRED,
+        'This athlete has not allowed their data to be sent to AI providers',
       ),
       HttpStatus.FORBIDDEN,
     );

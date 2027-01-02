@@ -36,12 +36,6 @@ export interface InsightSubject {
   feature: Feature;
   /** Set when the user works as this athlete's coach: a coach tool */
   coachOf?: number;
-  /**
-   * The insight reads the athlete's own words (messages, feelings,
-   * injuries) for someone else: the athlete must have allowed their data
-   * to go to AI providers too
-   */
-  athleteConsent?: boolean;
   /** A kept result older than this no longer describes its subject */
   changedAt?: Date;
 }

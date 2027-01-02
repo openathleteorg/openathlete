@@ -63,6 +63,8 @@ interface Setup {
   quotaExhausted?: number[];
   /** Users who have not allowed their data to be sent to AI providers */
   notConsented?: number[];
+  /** The athlete (user 1) is a coach's demo athlete */
+  demo?: boolean;
 }
 
 function setup({
@@ -74,6 +76,7 @@ function setup({
   coaches = [],
   quotaExhausted = [],
   notConsented = [],
+  demo = false,
 }: Setup = {}) {
   const prisma = {
     user: {
@@ -101,6 +104,11 @@ function setup({
       findUnique: jest.fn().mockResolvedValue({
         userId: 1,
         coachAthletes: coaches.map((userId) => ({ userId })),
+        user: {
+          userId: 1,
+          aiDataSharingConsentAt: notConsented.includes(1) ? null : new Date(),
+          demoOwnerId: demo ? 2 : null,
+        },
       }),
     },
   };
@@ -206,6 +214,26 @@ describe('AiModelResolverService', () => {
 
       expect(resolved).toMatchObject({ source: 'own_key' });
       expect(resolved.config.apiKey).toBe('sk-mine');
+    });
+
+    it("needs the athlete's permission when a coach asks", async () => {
+      const preferences = [
+        preference(2, AiTask.DEFAULT, 'openai', 'gpt-5-mini', 'sk-coach'),
+      ];
+      const ask = (options: Setup) =>
+        setup({ preferences, ...options }).resolver.resolveForUser(
+          AiTask.EVENT_GENERATION,
+          2,
+          { athleteId: 9 },
+        );
+      await expect(ask({ notConsented: [1] })).rejects.toMatchObject({
+        response: { code: 'AI_ATHLETE_CONSENT_REQUIRED' },
+      });
+      await expect(ask({})).resolves.toMatchObject({ userId: 2 });
+      // A demo athlete has no data of theirs to protect
+      await expect(
+        ask({ notConsented: [1], demo: true }),
+      ).resolves.toMatchObject({ userId: 2 });
     });
 
     it('builds an OpenAI-compatible config for custom endpoints', async () => {

@@ -47,6 +47,13 @@ export function aiErrorAnalytics(error: unknown) {
 
 /** A user-facing explanation of an AI failure, or null for other errors. */
 export function aiErrorMessage(errorOrCode: unknown): string | null {
+  if (
+    isAxiosError(errorOrCode) &&
+    errorOrCode.response?.data?.code ===
+      AiInsightErrorCode.ATHLETE_CONSENT_REQUIRED
+  ) {
+    return m.ai_insight_error_athlete_consent();
+  }
   const code =
     typeof errorOrCode === 'string' &&
     Object.values(AiErrorCode).includes(errorOrCode as AiErrorCode)

@@ -86,7 +86,6 @@ export class ReplyDraftBuilder implements InsightBuilder {
       subjectKey: `event:${event.eventId}`,
       feature: Feature.AI_REPLY_DRAFT,
       coachOf: athlete.athleteId,
-      athleteConsent: true,
       changedAt: new Date(
         Math.max(event.updatedAt.getTime(), lastMessage?.getTime() ?? 0),
       ),
