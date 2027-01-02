@@ -225,10 +225,11 @@ describe('Garmin Personal scheduling', () => {
         },
       }),
     );
-    expect(healthEnqueue).toHaveBeenCalledWith(1, {
-      startDate: '2025-12-31',
-      endDate: '2026-01-01',
-    });
+    expect(healthEnqueue).toHaveBeenCalledWith(
+      1,
+      { startDate: '2025-12-31', endDate: '2026-01-01' },
+      'hourly',
+    );
     expect(enqueue.mock.calls).toEqual([
       [1, { startDate: '2025-12-27', endDate: '2026-01-02' }, true],
       [2, { startDate: '2025-12-27', endDate: '2026-01-02' }, true],

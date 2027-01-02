@@ -2908,6 +2908,7 @@
   "garmin_personal_metrics_hint": "使用所选范围的最后 28 天。手动输入会保留；缺少或不支持的数据会分开报告。",
   "garmin_personal_metrics_title": "每日健康数据",
   "garmin_personal_metrics_recalculating": "正在更新训练负荷和统计…",
+  "garmin_personal_metrics_already_running": "健康数据正在导入中。所选日期未加入队列。请在当前导入完成后重试。",
   "garmin_personal_metrics_failed": "无法开始或读取每日健康数据导入。请重试。",
   "garmin_personal_metrics_progress": "{state} · 已处理 {done} / {total} 天",
   "garmin_personal_metrics_result": "新增：{imported}。更新：{updated}。保留：{preserved}。无可用值的查询：{missing}。失败天数：{failed}。",

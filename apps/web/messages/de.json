@@ -2932,6 +2932,7 @@
   "garmin_personal_metrics_hint": "Verwendet die letzten 28 Tage des gewählten Zeitraums. Manuelle Einträge bleiben erhalten; fehlende oder nicht unterstützte Daten werden gesondert angezeigt.",
   "garmin_personal_metrics_title": "Tägliche Gesundheitsdaten",
   "garmin_personal_metrics_recalculating": "Trainingsbelastung und Statistiken werden aktualisiert…",
+  "garmin_personal_metrics_already_running": "Ein Import von Gesundheitsdaten läuft bereits. Die ausgewählten Tage wurden nicht in die Warteschlange gestellt. Versuche es nach Abschluss des Imports erneut.",
   "garmin_personal_metrics_failed": "Der Import der täglichen Gesundheitsdaten konnte nicht gestartet oder abgerufen werden. Versuche es erneut.",
   "garmin_personal_metrics_progress": "{state} · {done} von {total} Tagen verarbeitet",
   "garmin_personal_metrics_result": "Neu: {imported}. Aktualisiert: {updated}. Beibehalten: {preserved}. Abfragen ohne nutzbare Werte: {missing}. Fehlgeschlagene Tage: {failed}.",

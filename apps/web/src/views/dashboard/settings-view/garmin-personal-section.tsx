@@ -90,7 +90,8 @@ function PersonalConnection({
   );
   const syncMetrics = useMutation({
     mutationFn: GarminPersonalAPI.syncMetrics,
-    onSuccess: () => {
+    onSuccess: ({ queued }) => {
+      if (!queued) toast.error(m.garmin_personal_metrics_already_running());
       void cache.invalidateQueries({ queryKey: metricsKey });
     },
     onError: () => toast.error(m.garmin_personal_metrics_failed()),

@@ -2912,6 +2912,7 @@
   "garmin_personal_metrics_hint": "Uses the last 28 days of the selected range. Manual entries are kept; missing or unsupported data is reported separately.",
   "garmin_personal_metrics_title": "Daily wellness",
   "garmin_personal_metrics_recalculating": "Updating training load and statistics…",
+  "garmin_personal_metrics_already_running": "A wellness import is already in progress. The selected dates were not queued. Try again when it finishes.",
   "garmin_personal_metrics_failed": "Could not start or read the daily wellness import. Try again.",
   "garmin_personal_metrics_progress": "{state} · {done} of {total} days processed",
   "garmin_personal_metrics_result": "New: {imported}. Updated: {updated}. Preserved: {preserved}. Queries without usable values: {missing}. Failed days: {failed}.",

@@ -40,6 +40,10 @@ model GarminPersonalMetricDay {
   error        String?
   result       Json?
   queuedAt     DateTime                 @map("queued_at")
+  /// Zero until dispatched. Existing rows already have a BullMQ job.
+  dispatches   Int                      @default(1)
+  failures     Int                      @default(0)
+  cooldowns    Int                      @default(0)
   leaseId      String?                  @map("lease_id")
   leaseUntil   DateTime?                @map("lease_until")
   updatedAt    DateTime                 @updatedAt @map("updated_at")

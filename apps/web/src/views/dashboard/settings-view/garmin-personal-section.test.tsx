@@ -312,9 +312,13 @@ describe('Garmin Personal settings', () => {
       'garmin_personal_key_required',
     );
   });
-  it.each([true, false])(
-    'uses the same historical range for enabled imports (activities=%s)',
-    async (activities) => {
+  it.each([
+    [true, true],
+    [false, true],
+    [true, false],
+  ])(
+    'requests wellness independently (activities=%s, wellness queued=%s)',
+    async (activities, queued) => {
       api.status.mockResolvedValue({
         ...disconnected,
         connected: true,
@@ -340,7 +344,7 @@ describe('Garmin Personal settings', () => {
       });
       // A failed activity request must still allow the independent wellness import.
       api.sync.mockRejectedValue(new Error('Activity queue unavailable'));
-      api.syncMetrics.mockResolvedValue({ queued: true });
+      api.syncMetrics.mockResolvedValue({ queued });
       await render();
       await fill(
         element.querySelector<HTMLInputElement>('#garmin-personal-start')!,
@@ -356,6 +360,10 @@ describe('Garmin Personal settings', () => {
         { startDate: '2020-01-01', endDate: '2020-01-02' },
         expect.anything(),
       );
+      if (!queued)
+        expect(toast.error).toHaveBeenCalledWith(
+          'garmin_personal_metrics_already_running',
+        );
       if (activities)
         expect(api.sync).toHaveBeenCalledWith(
           { startDate: '2020-01-01', endDate: '2020-01-02' },

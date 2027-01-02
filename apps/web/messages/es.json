@@ -2932,6 +2932,7 @@
   "garmin_personal_metrics_hint": "Usa los últimos 28 días del rango seleccionado. Se conservan las entradas manuales; los datos ausentes o no compatibles se indican por separado.",
   "garmin_personal_metrics_title": "Bienestar diario",
   "garmin_personal_metrics_recalculating": "Actualizando la carga y las estadísticas…",
+  "garmin_personal_metrics_already_running": "Ya hay una importación de bienestar en curso. Las fechas seleccionadas no se han encolado. Inténtalo cuando termine.",
   "garmin_personal_metrics_failed": "No se pudo iniciar o consultar la importación de bienestar diario. Inténtalo de nuevo.",
   "garmin_personal_metrics_progress": "{state} · {done} de {total} días procesados",
   "garmin_personal_metrics_result": "Nuevos: {imported}. Actualizados: {updated}. Conservados: {preserved}. Consultas de bienestar sin datos: {missing}. Días fallidos: {failed}.",
