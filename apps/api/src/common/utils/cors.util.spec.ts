@@ -52,6 +52,8 @@ describe('public CORS paths', () => {
   it("keeps the app's routes, consent included, on its own origins", () => {
     for (const url of [
       '/mcp/connections',
+      '/mcp/coaches',
+      '/mcp/coaches/12',
       '/mcp/tokens',
       '/mcp/info',
       '/mcpx',
