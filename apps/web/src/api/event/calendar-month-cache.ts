@@ -69,48 +69,94 @@ export function calendarMonthKey(
   ] as const;
 }
 
-/** Use the same event invalidation prefix as the existing calendar list. */
-export async function fetchCalendarMonths({
-  cache,
-  isCoach,
-  athleteId,
-  range,
-  projection,
-  signal,
-  fetchEvents,
-}: {
+interface CalendarRequest {
   cache: QueryClient;
   isCoach?: boolean;
   athleteId?: number;
   range: Range;
   projection?: string;
-  signal: AbortSignal;
-  fetchEvents: (range: Range) => Promise<Event[]>;
-}): Promise<Event[]> {
+}
+
+function readCalendarMonths({
+  cache,
+  isCoach,
+  athleteId,
+  range,
+  projection,
+}: CalendarRequest) {
   const months = calendarMonths(range);
   const keys = months.map((month) =>
     calendarMonthKey(isCoach, athleteId, month, projection),
   );
   const now = Date.now();
-  const missing = months.map((_, index) => {
-    const state = cache.getQueryState<Event[]>(keys[index]);
-    return (
+  const cached = keys.map((key) => {
+    const state = cache.getQueryState<Event[]>(key);
+    if (
       !state?.data ||
       state.isInvalidated ||
       now - state.dataUpdatedAt >= MONTH_STALE_TIME
-    );
+    ) {
+      return undefined;
+    }
+    return state.data;
   });
+
+  return { months, keys, cached };
+}
+
+export function cachedCalendarEvents(request: CalendarRequest) {
+  const { cached } = readCalendarMonths(request);
+  const lists = cached.filter((events) => events !== undefined);
+  if (!lists.length) return undefined;
+  return mergeCalendarEvents(lists, request.range, request.athleteId);
+}
+
+/** Use the same event invalidation prefix as the existing calendar list. */
+export async function fetchCalendarMonths({
+  signal,
+  fetchEvents,
+  onVisible,
+  ...request
+}: CalendarRequest & {
+  signal: AbortSignal;
+  fetchEvents: (range: Range) => Promise<Event[]>;
+  onVisible?: (events: Event[]) => void;
+}): Promise<Event[]> {
+  const { cache, range, athleteId } = request;
+  const { months, keys, cached } = readCalendarMonths(request);
+
+  // Desktop ranges include the visible month and one neighbour on each side.
+  // A jump can miss all three, even when the previous range was still loading.
+  if (
+    onVisible &&
+    months.length === 3 &&
+    !cached[1] &&
+    (!cached[0] || !cached[2])
+  ) {
+    const visible = await fetchEvents(months[1]);
+    signal.throwIfAborted();
+    cached[1] = visible;
+    cache.setQueryData(keys[1], visible);
+    onVisible(
+      mergeCalendarEvents(
+        cached.filter((list) => list !== undefined),
+        range,
+        athleteId,
+      ),
+    );
+  }
 
   // Fetch consecutive missing months together. The first visit still needs
   // only one range request; a neighbouring month typically needs one new month.
   const groups: Array<{ first: number; last: number }> = [];
-  missing.forEach((isMissing, index) => {
-    if (!isMissing) return;
+  cached.forEach((events, index) => {
+    if (events) return;
     const last = groups.at(-1);
     if (last && last.last === index - 1) last.last = index;
     else groups.push({ first: index, last: index });
   });
 
+  signal.throwIfAborted();
   const loaded = await Promise.all(
     groups.map(async ({ first, last }) => ({
       first,
