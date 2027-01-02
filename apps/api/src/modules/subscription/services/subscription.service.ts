@@ -1472,7 +1472,40 @@ export class SubscriptionService {
       throw new ConflictException('ALREADY_SUPPORTER');
     }
 
+    // Signed before Apple took it back: what the row holds since stays
+    if (
+      transaction.revocationDate === undefined &&
+      subscription.appleRefundedPurchaseAt &&
+      new Date(transaction.purchaseDate ?? 0) <=
+        subscription.appleRefundedPurchaseAt
+    ) {
+      return subscription;
+    }
+    await this.noteAppleRefund(subscription, transaction);
     return this.applyAppleTransaction(subscription, transaction, null);
+  }
+
+  /**
+   * Remembers which purchase Apple took back, whoever bills the row now, and
+   * forgets it when Apple reverses the refund.
+   */
+  private async noteAppleRefund(
+    { subscriptionId, appleRefundedPurchaseAt: known }: Subscription,
+    transaction: JWSTransactionDecodedPayload,
+  ): Promise<void> {
+    const purchasedAt = new Date(transaction.purchaseDate ?? 0);
+    const refunded = transaction.revocationDate !== undefined;
+    if (
+      refunded
+        ? known && known >= purchasedAt
+        : known?.getTime() !== purchasedAt.getTime()
+    ) {
+      return;
+    }
+    await this.prisma.subscription.update({
+      where: { subscriptionId },
+      data: { appleRefundedPurchaseAt: refunded ? purchasedAt : null },
+    });
   }
 
   /**
@@ -1495,6 +1528,7 @@ export class SubscriptionService {
           })
         : null);
     if (!subscription) return null;
+    await this.noteAppleRefund(subscription, transaction);
     if (
       this.billedByAnotherStore(subscription, BillingProvider.apple) ||
       this.holdsCoachPlan(subscription)

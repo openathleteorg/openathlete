@@ -502,6 +502,26 @@ describe('keepsFounder', () => {
   });
 });
 
+describe('linkAppleTransaction', () => {
+  it('leaves a refunded purchase alone when the app sends it again', async () => {
+    const transaction = appleTransaction();
+    const stored = {
+      subscriptionId: 1,
+      userId: 7,
+      plan: 'SUPPORTER',
+      provider: 'apple',
+      status: 'canceled',
+      appleRefundedPurchaseAt: new Date(transaction.purchaseDate),
+    };
+    const { service, prisma } = setup({ stored });
+
+    await expect(
+      service.linkAppleTransaction(7, transaction as never),
+    ).resolves.toBe(stored);
+    expect(prisma.subscription.update).not.toHaveBeenCalled();
+  });
+});
+
 describe('appleSubscriptionFields', () => {
   const now = new Date('2026-10-08T12:00:00Z');
   const at = (iso: string) => new Date(iso).getTime();
