@@ -74,6 +74,22 @@ describe('mapWorkoutDtoToGarmin', () => {
     ]);
   });
 
+  it('sends strength sets and rests in the terms watches show exercises for', () => {
+    const { steps } = mapWorkoutDtoToGarmin(
+      workout([
+        step({ stepType: 'INTERVAL_ACTIVE', durationType: 'REPS' }),
+        step({ stepType: 'INTERVAL_REST', durationValue: 60 }),
+      ]),
+      SportType.STRENGTH,
+      'Session',
+      null,
+    ).segments[0];
+    expect(steps.map((s) => (s as GarminWorkoutStep).intensity)).toEqual([
+      'ACTIVE',
+      'REST',
+    ]);
+  });
+
   it('sends a zone target as the bounds of the athlete zone', () => {
     const garmin = firstStep(
       [step({ targets: [{ targetType: 'ZONE', targetValue: 42 }] })],
