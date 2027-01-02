@@ -719,6 +719,37 @@ enum ExerciseSide {
   @@map("exercise_side")
 }
 
+enum SwimStroke {
+  FREESTYLE
+  BACKSTROKE
+  BREASTSTROKE
+  BUTTERFLY
+  IM // individual medley
+  RIMO // individual medley in reverse order
+  MIXED
+  CHOICE // the swimmer's choice
+
+  @@map("swim_stroke")
+}
+
+enum SwimDrill {
+  KICK
+  PULL
+  DRILL // any other technique drill
+
+  @@map("swim_drill")
+}
+
+enum SwimEquipment {
+  FINS
+  KICKBOARD
+  PADDLES
+  PULL_BUOY
+  SNORKEL
+
+  @@map("swim_equipment")
+}
+
 enum WorkoutRepeatKind {
   REPEAT // plain repetitions, or the sets of one exercise
   SUPERSET

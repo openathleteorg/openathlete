@@ -244,6 +244,35 @@ describe('mapWorkoutDtoToGarmin', () => {
     expect(rest.durationType).toBe('FIXED_REST');
   });
 
+  it('gives the stroke, drill and equipment of a swimming step', () => {
+    const swim = step({
+      swimStroke: 'BREASTSTROKE',
+      swimDrill: 'KICK',
+      swimEquipment: 'PULL_BUOY',
+    });
+
+    expect(firstStep([swim], SportType.SWIMMING)).toMatchObject({
+      strokeType: 'BREASTSTROKE',
+      drillType: 'KICK',
+      equipmentType: 'SWIM_PULL_BUOY',
+    });
+    expect(firstStep([swim], SportType.RUNNING)).toMatchObject({
+      strokeType: null,
+      drillType: null,
+      equipmentType: null,
+    });
+  });
+
+  it('tells a technique drill in words', () => {
+    const garmin = firstStep(
+      [step({ name: 'Catch-up', swimDrill: 'DRILL' })],
+      SportType.SWIMMING,
+    );
+
+    expect(garmin.drillType).toBeNull();
+    expect(garmin.description).toMatch(/^Catch-up.*Drill/);
+  });
+
   it('keeps targets Garmin cannot follow in the step description', () => {
     const garmin = firstStep([
       step({

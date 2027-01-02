@@ -4,6 +4,9 @@ import {
   CreateWorkoutStepDto,
   EXERCISE_SIDE,
   SPORT_TYPE,
+  SWIM_DRILL,
+  SWIM_EQUIPMENT,
+  SWIM_STROKE,
   SetWork,
   StrengthBlock,
   StrengthExercise,
@@ -307,6 +310,15 @@ const stepFields = (mode: Mode, makeTarget: MakeTarget) => ({
     .describe('Seconds, X explosive: "3-1-X-0"')
     .optional(),
   side: lenient(mode, z.nativeEnum(EXERCISE_SIDE), z.string()).optional(),
+  swimStroke: lenient(mode, z.nativeEnum(SWIM_STROKE), z.string())
+    .optional()
+    .describe('Swimming only; RIMO is a reverse IM'),
+  swimDrill: lenient(mode, z.nativeEnum(SWIM_DRILL), z.string())
+    .optional()
+    .describe('Swimming only, done in swimStroke'),
+  swimEquipment: lenient(mode, z.nativeEnum(SWIM_EQUIPMENT), z.string())
+    .optional()
+    .describe('Swimming only'),
   targets: capped(mode, z.array(makeTarget()), 3)
     .optional()
     .describe('Intensity: usually one target, e.g. a zone or a pace range'),
@@ -601,6 +613,9 @@ function toStoredStep(step: WorkoutStep): CreateWorkoutStepDto {
     ...(step.exerciseRef && { exerciseRef: step.exerciseRef }),
     ...(step.tempo && { tempo: step.tempo }),
     ...(step.side && { side: step.side }),
+    ...(step.swimStroke && { swimStroke: step.swimStroke }),
+    ...(step.swimDrill && { swimDrill: step.swimDrill }),
+    ...(step.swimEquipment && { swimEquipment: step.swimEquipment }),
     targets: (step.targets ?? []).map(toStoredTarget),
   };
 }
@@ -780,6 +795,9 @@ type StoredStep = {
   exerciseRef?: string | null;
   tempo?: string | null;
   side?: string | null;
+  swimStroke?: string | null;
+  swimDrill?: string | null;
+  swimEquipment?: string | null;
   targets: StoredStepTarget[];
   repeatBlock?: {
     repetitions: number;
@@ -889,6 +907,9 @@ function fromStoredStep(
     ...(step.exerciseRef && { exerciseRef: step.exerciseRef }),
     ...(step.tempo && { tempo: step.tempo }),
     ...(step.side && { side: step.side }),
+    ...(step.swimStroke && { swimStroke: step.swimStroke }),
+    ...(step.swimDrill && { swimDrill: step.swimDrill }),
+    ...(step.swimEquipment && { swimEquipment: step.swimEquipment }),
     ...(targets.length && { targets }),
   };
 }

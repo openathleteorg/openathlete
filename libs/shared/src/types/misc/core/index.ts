@@ -19,5 +19,6 @@ export * from './normalization-factor.enum';
 export * from './injury-status.enum';
 export * from './menstrual.enum';
 export * from './exercise-side.enum';
+export * from './swim-step.enum';
 export * from './workout-repeat-kind.enum';
 export * from './plan-anchor.enum';

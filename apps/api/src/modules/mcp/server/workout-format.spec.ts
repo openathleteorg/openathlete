@@ -5,6 +5,9 @@ import {
   WORKOUT_REPEAT_KIND as KIND,
   SPORT_TYPE,
   WORKOUT_STEP_TYPE as STEP,
+  SWIM_DRILL,
+  SWIM_EQUIPMENT,
+  SWIM_STROKE,
   StrengthBlock,
   WORKOUT_TARGET_TYPE as TARGET,
   createWorkoutSchema,
@@ -61,6 +64,26 @@ describe('agent workout format', () => {
     expect(paceToSpeed('4:00')).toBeCloseTo(1000 / 240);
     expect(speedToPace(1000 / 275)).toBe('4:35');
     expect(speedToPace(paceToSpeed('10:05'))).toBe('10:05');
+  });
+
+  it('keeps the stroke, drill and equipment of a swimming step', () => {
+    const swim: Workout = [
+      {
+        kind: 'steady',
+        distanceMeters: 100,
+        swimStroke: SWIM_STROKE.BACKSTROKE,
+        swimDrill: SWIM_DRILL.KICK,
+        swimEquipment: SWIM_EQUIPMENT.FINS,
+      },
+    ];
+    const stored = toStoredWorkout(swim);
+
+    expect(stored[0]).toMatchObject({
+      swimStroke: 'BACKSTROKE',
+      swimDrill: 'KICK',
+      swimEquipment: 'FINS',
+    });
+    expect(fromStoredWorkout(rows(stored))[0]).toMatchObject(swim[0]);
   });
 
   it('builds a workout the API accepts, with readable units stored as the app expects', () => {
@@ -280,6 +303,9 @@ function row(step: CreateWorkoutStepDto, index = 0): Row {
     exerciseRef: step.exerciseRef ?? null,
     tempo: step.tempo ?? null,
     side: step.side ?? null,
+    swimStroke: step.swimStroke ?? null,
+    swimDrill: step.swimDrill ?? null,
+    swimEquipment: step.swimEquipment ?? null,
     createdAt: new Date(),
     targets: (step.targets ?? [])
       .map((target, i) => ({
