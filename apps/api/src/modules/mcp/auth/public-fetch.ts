@@ -95,6 +95,12 @@ export function fetchPublicJson(
     if (url.protocol !== 'https:') {
       return reject(new Error('Only https URLs are fetched'));
     }
+    // Node never looks up an address written as such: check it here. URL
+    // normalises the other spellings (decimal, hexadecimal, short forms)
+    const host = url.hostname.replace(/^\[|\]$/g, '');
+    if (isIP(host) && !isPublicAddress(host)) {
+      return reject(new Error(`${host} is not a public address`));
+    }
     const req = request(
       url,
       {

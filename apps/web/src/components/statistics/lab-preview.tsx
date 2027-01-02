@@ -42,7 +42,7 @@ function display(teaser: Teaser, sport: SPORT_TYPE, units: Units) {
       }
       const speedUnit = units.speedUnit(SPORT_CONFIG[sport].speedUnit);
       return {
-        value: formatSpeed(teaser.value, speedUnit),
+        value: formatSpeed(teaser.value, speedUnit, getLocale()),
         unit: formatSpeedUnit(speedUnit),
       };
     }

@@ -36,6 +36,8 @@ export const accountFixtureSql = [
   `INSERT INTO menstrual_day_log (athlete_id, date, flow, updated_at) VALUES (2001, '2026-01-02', 'HEAVY', ${now}), (2002, '2026-01-12', 'LIGHT', ${now})`,
   `INSERT INTO menstrual_day_symptom (menstrual_day_log_id, symptom, severity) SELECT menstrual_day_log_id, CASE athlete_id WHEN 2001 THEN 'CRAMPS' ELSE 'HEADACHE' END, 2 FROM menstrual_day_log`,
   `INSERT INTO menstrual_share (athlete_id, coach_user_id) VALUES (2001, 1002), (2002, 1001)`,
+  // Both let the other's AI assistants use their data
+  `INSERT INTO mcp_coach_access (athlete_id, coach_user_id) VALUES (2001, 1002), (2002, 1001)`,
 
   // Coaching relationships and invitations, in both directions
   `INSERT INTO coach_athlete (user_id, athlete_id, updated_at) VALUES (1002, 2001, ${now}), (1001, 2002, ${now})`,

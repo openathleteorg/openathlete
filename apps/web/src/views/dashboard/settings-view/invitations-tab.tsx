@@ -7,13 +7,15 @@ import {
   useAcceptInvitationMutation as useCoachAcceptInvitationMutation,
   useGetPendingInvitationsQuery as useCoachGetPendingInvitationsQuery,
   useRejectInvitationMutation as useCoachRejectInvitationMutation,
+  useConfirmInvitationEmailMutation,
 } from '@/api/coach';
 import { PaywallDialog } from '@/components/paywall';
 import { Button } from '@/components/ui/button';
 import { useUserRoles } from '@/contexts/auth';
 import { m } from '@/paraglide/messages';
 import { athleteLimitOf } from '@/utils/coach-plans';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import {
@@ -115,6 +117,21 @@ export function InvitationsTab() {
       enabled: isCoach,
     });
 
+  // The link of the invitation email proves the coach reads that mailbox
+  const [searchParams] = useSearchParams();
+  const emailToken = searchParams.get('coach-invitation');
+  const { mutate: confirmEmail, isPending: isConfirming } =
+    useConfirmInvitationEmailMutation();
+  useEffect(() => {
+    if (emailToken) confirmEmail(emailToken);
+  }, [emailToken, confirmEmail]);
+  const unconfirmed = coachInvitations?.find(
+    (invitation) => invitation.emailUnconfirmed,
+  );
+  const answerable = coachInvitations?.filter(
+    (invitation) => !invitation.emailUnconfirmed,
+  );
+
   const [limitReached, setLimitReached] = useState(false);
   const acceptCoachInvitation = useCoachAcceptInvitationMutation({
     onSuccess: () => {
@@ -136,7 +153,8 @@ export function InvitationsTab() {
     },
   });
 
-  const isLoading = athleteInvitationsLoading || coachInvitationsLoading;
+  const isLoading =
+    athleteInvitationsLoading || coachInvitationsLoading || isConfirming;
   const hasInvitations =
     (athleteInvitations && athleteInvitations.length > 0) ||
     (coachInvitations && coachInvitations.length > 0);
@@ -175,18 +193,31 @@ export function InvitationsTab() {
           title={m.invitations_from_athletes()}
           description={m.invitations_from_athletes_description()}
         >
-          <InvitationRows
-            invitations={coachInvitations.map((invitation) => ({
-              id: invitation.coachInvitationId,
-              name: `${invitation.athleteUser.firstName} ${invitation.athleteUser.lastName}`,
-              email: invitation.athleteUser.email,
-            }))}
-            isPending={
-              acceptCoachInvitation.isPending || rejectCoachInvitation.isPending
-            }
-            onAccept={(id) => acceptCoachInvitation.mutate(id)}
-            onReject={(id) => rejectCoachInvitation.mutate(id)}
-          />
+          {unconfirmed && (
+            <SettingsPanel>
+              <SettingsRow
+                title={m.coach_invitation_confirm_title()}
+                description={m.coach_invitation_confirm_body({
+                  email: unconfirmed.email,
+                })}
+              />
+            </SettingsPanel>
+          )}
+          {answerable && answerable.length > 0 && (
+            <InvitationRows
+              invitations={answerable.map((invitation) => ({
+                id: invitation.coachInvitationId,
+                name: `${invitation.athleteUser.firstName} ${invitation.athleteUser.lastName}`,
+                email: invitation.athleteUser.email,
+              }))}
+              isPending={
+                acceptCoachInvitation.isPending ||
+                rejectCoachInvitation.isPending
+              }
+              onAccept={(id) => acceptCoachInvitation.mutate(id)}
+              onReject={(id) => rejectCoachInvitation.mutate(id)}
+            />
+          )}
         </SettingsSection>
       )}
       <PaywallDialog

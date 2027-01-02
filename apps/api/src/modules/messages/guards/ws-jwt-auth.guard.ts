@@ -9,7 +9,10 @@ import {
 import { JsonWebTokenError, JwtService, TokenExpiredError } from '@nestjs/jwt';
 import { WsException } from '@nestjs/websockets';
 
-import { isRevokedByPasswordReset } from 'src/modules/auth/services/auth.service';
+import {
+  isRevokedByPasswordReset,
+  isSessionToken,
+} from 'src/modules/auth/services/auth.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 @Injectable()
@@ -31,12 +34,18 @@ export class WsJwtAuthGuard implements CanActivate {
         throw new WsException('Unauthorized: No token provided');
       }
 
-      let payload: { userId: number; email: string; iat?: number };
+      let payload: {
+        userId: number;
+        email: string;
+        iat?: number;
+        exp?: number;
+      };
       try {
         payload = await this.jwtService.verifyAsync<{
           userId: number;
           email: string;
           iat?: number;
+          exp?: number;
         }>(token);
       } catch (jwtError: unknown) {
         if (jwtError instanceof TokenExpiredError) {
@@ -60,6 +69,10 @@ export class WsJwtAuthGuard implements CanActivate {
           );
           throw new WsException('Unauthorized: Invalid token');
         }
+        throw new WsException('Unauthorized: Invalid token');
+      }
+
+      if (!isSessionToken(payload, 'access')) {
         throw new WsException('Unauthorized: Invalid token');
       }
 

@@ -25,6 +25,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../ui/dialog';
+import { useWorkoutTimeZone } from './use-workout-time-zone';
 
 export function WorkoutZwoDownload({ event }: { event: Event }) {
   const [open, setOpen] = useState(false);
@@ -38,6 +39,10 @@ export function WorkoutZwoDownload({ event }: { event: Event }) {
     : m.workout_zwo_download();
   const eligible = canExportWorkoutZwo(event);
   const lookup = eligible && open && !tooLarge;
+  const { timeZone, pending: timeZonePending } = useWorkoutTimeZone(
+    event.athleteId,
+    lookup,
+  );
   const { data: zones, isPending: zonesPending } = useGetTrainingZones(
     event.athleteId ?? 0,
     { enabled: lookup && event.athleteId != null },
@@ -47,7 +52,8 @@ export function WorkoutZwoDownload({ event }: { event: Event }) {
     { enabled: lookup },
   );
   const ftp = metrics?.FTP_CYCLING?.value;
-  const loading = lookup && event.athleteId != null && zonesPending;
+  const loading =
+    timeZonePending || (lookup && event.athleteId != null && zonesPending);
   const preview = useMemo(() => {
     if (!eligible) return {};
     try {
@@ -64,7 +70,7 @@ export function WorkoutZwoDownload({ event }: { event: Event }) {
     if (!preview.result || loading || exporting) return;
     setExporting(true);
     try {
-      const name = workoutZwoFileName(event);
+      const name = workoutZwoFileName(event, timeZone);
       const blob = new Blob([preview.result.xml], {
         type: 'application/xml;charset=utf-8',
       });

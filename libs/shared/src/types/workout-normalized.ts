@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { zoneReferenceSchema } from './dtos/core/workout.dto';
+import { swimStepFields, zoneReferenceSchema } from './dtos/core/workout.dto';
 import {
   WORKOUT_DURATION_TYPE,
   WORKOUT_STEP_TYPE,
@@ -32,6 +32,7 @@ export const normalizedWorkoutStepSchema = z.object({
   durationType: z.nativeEnum(WORKOUT_DURATION_TYPE),
   durationValue: z.number().nullable().optional(),
   durationTarget: z.number().nullable().optional(),
+  ...swimStepFields,
   targets: z.array(normalizedWorkoutStepTargetSchema).default([]),
 });
 

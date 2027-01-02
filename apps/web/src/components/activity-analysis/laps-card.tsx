@@ -1,5 +1,6 @@
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
+import { getLocale } from '@/paraglide/runtime';
 import { cn } from '@/utils/shadcn';
 import { getStepTypeLabel } from '@/utils/workout/formatters';
 import { Square, SquareCheck } from 'lucide-react';
@@ -39,6 +40,7 @@ import {
 } from './laps';
 import { stepComplianceDot, stepComplianceLabel } from './laps-options';
 import { RangeStats, indexRange, xSeries } from './stream-range';
+import { useHiddenTracks } from './use-hidden-tracks';
 
 interface P {
   event: ActivityEvent;
@@ -106,6 +108,7 @@ function LapBars({
  */
 export function LapsCard({ event, options }: P) {
   const units = useUnits();
+  const { hidden } = useHiddenTracks(event.sport);
   const config = getSportConfig(event.sport);
   const speedUnit = units.speedUnit(config.speedUnit);
   const { domain, setDomain, fullDomain, xAxis } =
@@ -142,16 +145,18 @@ export function LapsCard({ event, options }: P) {
     heartrate: has((row) => row.stats.averageHeartrate),
     power: has((row) => row.stats.averagePower),
     cadence: config.showCadence && has((row) => row.stats.averageCadence),
+    // Off until asked for, like its chart
+    torque: !hidden.includes('torque') && has((row) => row.stats.averageTorque),
     elevation: config.showElevation && has((row) => row.stats.elevationGainM),
     target: source === 'plan' && rows.some((row) => row.target),
     climb: source === 'climbs',
   };
 
   const speed = (value: number) =>
-    `${formatSpeed(value, speedUnit)} ${formatSpeedUnit(speedUnit)}`;
+    `${formatSpeed(value, speedUnit, getLocale())} ${formatSpeedUnit(speedUnit)}`;
   const formatTarget = ({ metric, min, max }: ResolvedTarget) => {
     const one = (value: number) => {
-      if (metric === 'speed') return formatSpeed(value, speedUnit);
+      if (metric === 'speed') return formatSpeed(value, speedUnit, getLocale());
       return `${Math.round(value)}`;
     };
     const unit =
@@ -176,7 +181,7 @@ export function LapsCard({ event, options }: P) {
   const formatActual = (row: LapRow) => {
     if (!row.target || row.actual === undefined) return null;
     if (row.target.metric === 'speed')
-      return formatSpeed(row.actual, speedUnit);
+      return formatSpeed(row.actual, speedUnit, getLocale());
     return `${Math.round(row.actual)}`;
   };
 
@@ -269,6 +274,13 @@ export function LapsCard({ event, options }: P) {
         <TableCell className="text-right">
           {stats.averageCadence !== undefined
             ? Math.round(stats.averageCadence * options.cadenceFactor)
+            : '–'}
+        </TableCell>
+      )}
+      {columns.torque && (
+        <TableCell className="text-right">
+          {stats.averageTorque !== undefined
+            ? Math.round(stats.averageTorque)
             : '–'}
         </TableCell>
       )}
@@ -381,6 +393,11 @@ export function LapsCard({ event, options }: P) {
                 )}
                 {columns.cadence && (
                   <TableHead className="text-right">{m.cadence()}</TableHead>
+                )}
+                {columns.torque && (
+                  <TableHead className="text-right">
+                    {m.torque()} (Nm)
+                  </TableHead>
                 )}
                 {columns.elevation && (
                   <TableHead className="text-right">

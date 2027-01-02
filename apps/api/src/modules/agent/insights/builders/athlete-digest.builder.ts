@@ -80,7 +80,6 @@ export class AthleteDigestBuilder implements InsightBuilder {
       subjectKey: `athlete:${athlete.athleteId}`,
       feature: Feature.AI_ATHLETE_DIGEST,
       coachOf: athlete.athleteId,
-      athleteConsent: true,
     };
   }
 

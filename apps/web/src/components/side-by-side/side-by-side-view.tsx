@@ -130,7 +130,8 @@ export function SideBySideView() {
     idOf(params.get('left')),
     idOf(params.get('right')),
   );
-  const locked = access.isLocked(left, right);
+  const leftLocked = access.isLocked(left);
+  const rightLocked = access.isLocked(right);
   const requested = parseISO(params.get('week') ?? '');
   const mondayKey = dayKey(
     startOfWeek(isValid(requested) ? requested : new Date(), WEEK),
@@ -156,37 +157,37 @@ export function SideBySideView() {
   const leftQuery = useGetMyEventsQuery(true, left, from, to, {
     calendarSummary: true,
     // Without an athlete the query would return the whole squad
-    enabled: !locked && left !== undefined,
+    enabled: !leftLocked && left !== undefined,
   });
   const rightQuery = useGetMyEventsQuery(true, right, from, to, {
     calendarSummary: true,
-    enabled: !locked && right !== undefined,
+    enabled: !rightLocked && right !== undefined,
   });
   const leftCyclesQuery = useGetMyCyclesQuery(undefined, left, {
-    enabled: !locked && left !== undefined,
+    enabled: !leftLocked && left !== undefined,
   });
   const rightCyclesQuery = useGetMyCyclesQuery(undefined, right, {
-    enabled: !locked && right !== undefined,
+    enabled: !rightLocked && right !== undefined,
   });
   // The calendar refetches on arrival too: events change from other pages
   const { refetch: refetchLeft } = leftQuery;
   const { refetch: refetchRight } = rightQuery;
   useEffect(() => {
-    if (!locked && left !== undefined) void refetchLeft();
-  }, [locked, left, from, to, refetchLeft]);
+    if (!leftLocked && left !== undefined) void refetchLeft();
+  }, [leftLocked, left, from, to, refetchLeft]);
   useEffect(() => {
-    if (!locked && right !== undefined) void refetchRight();
-  }, [locked, right, from, to, refetchRight]);
+    if (!rightLocked && right !== undefined) void refetchRight();
+  }, [rightLocked, right, from, to, refetchRight]);
 
   // Periods too: the athlete may have fallen ill since
   const { refetch: refetchLeftCycles } = leftCyclesQuery;
   const { refetch: refetchRightCycles } = rightCyclesQuery;
   useEffect(() => {
-    if (!locked && left !== undefined) void refetchLeftCycles();
-  }, [locked, left, refetchLeftCycles]);
+    if (!leftLocked && left !== undefined) void refetchLeftCycles();
+  }, [leftLocked, left, refetchLeftCycles]);
   useEffect(() => {
-    if (!locked && right !== undefined) void refetchRightCycles();
-  }, [locked, right, refetchRightCycles]);
+    if (!rightLocked && right !== undefined) void refetchRightCycles();
+  }, [rightLocked, right, refetchRightCycles]);
 
   const leftEvents = leftQuery.data ?? NO_EVENTS;
   const rightEvents = rightQuery.data ?? NO_EVENTS;
@@ -242,6 +243,7 @@ export function SideBySideView() {
       events: leftEvents,
       days: leftDays,
       cycles: leftCycles,
+      locked: leftLocked,
     },
     {
       athlete: { athleteId: right, name: nameOf(right) },
@@ -251,6 +253,7 @@ export function SideBySideView() {
       events: rightEvents,
       days: rightDays,
       cycles: rightCycles,
+      locked: rightLocked,
     },
   ];
 
@@ -374,14 +377,14 @@ export function SideBySideView() {
               ))}
             </div>
 
-            {locked && (
+            {(leftLocked || rightLocked) && (
               <LockedPanel
                 feature={Feature.COACH_SIDE_BY_SIDE}
                 place="side_by_side"
                 className="m-4"
               />
             )}
-            {!locked &&
+            {!(leftLocked && rightLocked) &&
               weeks.map((days) => (
                 <Fragment key={dayKey(days[0])}>
                   <div
@@ -389,7 +392,9 @@ export function SideBySideView() {
                     data-board-totals
                   >
                     <span />
-                    {columns.map(({ param, events }) => {
+                    {columns.map(({ param, events, locked }) => {
+                      if (locked)
+                        return <span key={param} className="border-l" />;
                       const { duration } = summarizeWeek(
                         events.filter(({ startDate }) =>
                           isWithinInterval(startDate, {
@@ -435,16 +440,19 @@ export function SideBySideView() {
                         </span>
                       </div>
                       {columns.map(
-                        ({ param, athlete, days: byDay, cycles }) => (
-                          <BoardDay
-                            key={param}
-                            athlete={athlete}
-                            day={day}
-                            events={byDay.get(dayKey(day)) ?? NO_EVENTS}
-                            periods={unavailableOn(cycles, dayKey(day))}
-                            onAction={setAction}
-                          />
-                        ),
+                        ({ param, athlete, days: byDay, cycles, locked }) =>
+                          locked ? (
+                            <div key={param} className="border-l bg-muted/30" />
+                          ) : (
+                            <BoardDay
+                              key={param}
+                              athlete={athlete}
+                              day={day}
+                              events={byDay.get(dayKey(day)) ?? NO_EVENTS}
+                              periods={unavailableOn(cycles, dayKey(day))}
+                              onAction={setAction}
+                            />
+                          ),
                       )}
                     </div>
                   ))}

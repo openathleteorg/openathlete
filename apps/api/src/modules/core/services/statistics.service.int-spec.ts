@@ -1,6 +1,6 @@
 import { ForbiddenException } from '@nestjs/common';
 
-import { SPORT_TYPE } from '@openathlete/shared';
+import { SPORT_TYPE, statisticsDurabilitySchema } from '@openathlete/shared';
 
 import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
@@ -313,7 +313,7 @@ describe('StatisticsService (PostgreSQL)', () => {
 
   async function profile(
     eventId: number,
-    kind: 'GRADE' | 'SPEED' | 'DRIFT_PACE',
+    kind: 'GRADE' | 'SPEED' | 'DRIFT_PACE' | 'DRIFT_GROUND_CONTACT',
     bin: number,
     seconds: number,
     value: number,
@@ -325,6 +325,30 @@ describe('StatisticsService (PostgreSQL)', () => {
       data: { eventActivityId, kind, bin, seconds, value },
     });
   }
+
+  it('returns ground contact drift only to the clients that ask for it', async () => {
+    const run = await activity('contact', '2026-03-10T08:00:00Z');
+    await profile(run.eventId, 'DRIFT_PACE', 0, 3600, 5);
+    await profile(run.eventId, 'DRIFT_GROUND_CONTACT', 0, 3600, 10);
+    const query = { ...period, sport: SPORT_TYPE.RUNNING };
+    const pace = { kind: 'DRIFT_PACE', hours: 1, percent: 5 };
+    const contact = { kind: 'DRIFT_GROUND_CONTACT', hours: 1, percent: 10 };
+
+    // Apps released before this kind crash on it
+    const before = await service.getDurability(athlete, query);
+    expect(before.outings).toEqual([pace]);
+    expect(before.series.map(({ kind }) => kind)).not.toContain(
+      'DRIFT_GROUND_CONTACT',
+    );
+
+    const asked = await service.getDurability(athlete, {
+      ...query,
+      groundContact: true,
+    });
+    const { outings } = statisticsDurabilitySchema.parse(asked);
+    expect(outings).toHaveLength(2);
+    expect(outings).toEqual(expect.arrayContaining([pace, contact]));
+  });
 
   it('lists the efficiency of each run, oldest first', async () => {
     const later = await activity('later', '2026-03-20T08:00:00Z');

@@ -1,6 +1,7 @@
 import { useGetEventNormalizationQuery } from '@/api/event';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
+import { getLocale } from '@/paraglide/runtime';
 
 import {
   ActivityEvent,
@@ -52,7 +53,11 @@ export function ActivityNormalizationCard({ event }: { event: ActivityEvent }) {
         {typeof normalization.averageNormalizedSpeed === 'number' && (
           <div className="text-sm">
             <span className="font-medium">{m.normalized_speed()}:</span>{' '}
-            {formatSpeed(normalization.averageNormalizedSpeed, speedUnit)}{' '}
+            {formatSpeed(
+              normalization.averageNormalizedSpeed,
+              speedUnit,
+              getLocale(),
+            )}{' '}
             {formatSpeedUnit(speedUnit)}
           </div>
         )}

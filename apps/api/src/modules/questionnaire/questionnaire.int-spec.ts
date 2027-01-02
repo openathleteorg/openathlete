@@ -115,6 +115,7 @@ describe('questionnaires (PostgreSQL)', () => {
   let prisma: PrismaService;
   let events: EventService;
   let series: EventSeriesService;
+  let bulk: EventBulkService;
   let library: QuestionnaireService;
   let responses: QuestionnaireResponseService;
   let scheduler: QuestionnaireNotificationScheduler;
@@ -136,7 +137,7 @@ describe('questionnaires (PostgreSQL)', () => {
       { getParameters: jest.fn().mockResolvedValue(null) } as never,
       {} as never,
     );
-    const bulk = new EventBulkService(prisma, abilities, events);
+    bulk = new EventBulkService(prisma, abilities, events);
     series = new EventSeriesService(prisma, abilities, events, bulk);
     library = new QuestionnaireService(prisma);
     responses = new QuestionnaireResponseService(
@@ -365,6 +366,22 @@ describe('questionnaires (PostgreSQL)', () => {
       await expect(
         place(created, ATHLETE_A, MONDAY, otherCoach),
       ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('lets nobody else place it by copying the event', async () => {
+      const { eventId } = await place(
+        await library.create(coach, hooper),
+        ATHLETE_A,
+      );
+      const shift = { eventIds: [eventId], offsetDays: 7 };
+
+      await expect(
+        events.duplicateEvent(otherCoach, eventId),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      await expect(bulk.duplicate(otherCoach, shift)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      await expect(bulk.duplicate(coach, shift)).resolves.toHaveLength(1);
     });
 
     it('lets the club read what was placed for its athlete', async () => {
@@ -742,6 +759,31 @@ describe('questionnaires (PostgreSQL)', () => {
       expect(sendEmail.mock.calls[0][0].html).toContain(
         `https://app.example/dashboard/calendar?event=${placed.eventId}`,
       );
+    });
+
+    it('reminds an athlete of their own, in nobody’s name and without email', async () => {
+      const created = await library.create(athleteA, hooper);
+      const placed = await events.createEvent(athleteA, {
+        type: EVENT_TYPE.QUESTIONNAIRE,
+        questionnaireId: created.questionnaireId,
+        name: 'Hooper',
+        athleteId: ATHLETE_A,
+        startDate: MONDAY,
+        endDate: MONDAY,
+      });
+
+      await scheduler.notify(at(MONDAY, 0.1));
+
+      expect(sendPush).toHaveBeenCalledTimes(1);
+      expect(sendPush.mock.calls[0][0]).toMatchObject({
+        userId: 20,
+        title: 'Hooper',
+      });
+      expect(sendEmail).not.toHaveBeenCalled();
+      // Theirs to read, and nobody else's
+      await expect(
+        responses.getForEvent(coach, placed.eventId),
+      ).rejects.toBeInstanceOf(NotFoundException);
     });
 
     it('reminds a day later, and never once answered', async () => {

@@ -2,6 +2,7 @@ import { Server, Socket } from 'socket.io';
 import { z } from 'zod';
 
 import { Logger, OnModuleInit, UseGuards } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
 import {
   ConnectedSocket,
   MessageBody,
@@ -13,6 +14,7 @@ import {
 } from '@nestjs/websockets';
 
 import { corsOriginValidator } from 'src/common/utils/cors.util';
+import { CoachingEndedEvent } from 'src/events';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { WsJwtAuthGuard } from 'src/modules/messages/guards/ws-jwt-auth.guard';
 import { WsZodValidationPipe } from 'src/modules/messages/pipes/ws-zod-validation.pipe';
@@ -121,6 +123,8 @@ export class CalendarGateway
 
       // Join room for athlete-specific updates
       if (athlete) {
+        // So that every instance can find the user's sockets
+        client.join(`user:${user.userId}`);
         client.join(`athlete:${athlete.athleteId}`);
         client.emit('subscribed', athlete);
       } else {
@@ -134,6 +138,14 @@ export class CalendarGateway
       client.emit('error', {
         error: 'Failed to subscribe',
       });
+    }
+  }
+
+  /** The right to follow an athlete is checked on joining their room only */
+  @OnEvent(CoachingEndedEvent.SLUG)
+  leaveEndedCoaching({ payload }: CoachingEndedEvent) {
+    for (const { userId, athleteId } of payload.pairs) {
+      this.server?.in(`user:${userId}`).socketsLeave(`athlete:${athleteId}`);
     }
   }
 

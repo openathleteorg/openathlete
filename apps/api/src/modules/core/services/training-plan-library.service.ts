@@ -670,6 +670,7 @@ export class TrainingPlanLibraryService {
     planData: SEOPlanData,
     startDate: string,
     athleteId: number | undefined = user.athlete?.athleteId,
+    importId?: string,
   ) {
     if (!athleteId) throw new BadRequestException('Athlete ID is required');
     const website = this.fromWebsitePlan(planData);
@@ -688,6 +689,7 @@ export class TrainingPlanLibraryService {
         weekStartsOn: weekdayOfDateKey(startDate),
         conflictMode: TRAINING_PLAN_CONFLICT_MODE.KEEP,
       },
+      importId,
     );
   }
 

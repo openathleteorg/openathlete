@@ -43,7 +43,7 @@ export type CalendarContextType = {
   setFilter: Dispatch<SetStateAction<(event: Event) => boolean>>;
   athleteId?: number;
   allowCreate: boolean;
-  /** A coach looking at an athlete's calendar: they send questionnaires */
+  /** Questionnaires are sent to an athlete, or placed for oneself */
   canPlaceQuestionnaire: boolean;
   coloredBy: COLORED_BY | null;
   setColoredBy: (coloredBy: COLORED_BY | null) => void;

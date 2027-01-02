@@ -33,6 +33,7 @@ describe('invitation links (PostgreSQL)', () => {
     await prisma.$connect();
     const deps = [
       prisma,
+      // Answers every key: this instance sends emails
       { get: () => 'http://localhost' } as unknown as ConfigService<
         ApiEnvSchemaType,
         true
@@ -326,8 +327,25 @@ describe('invitation links (PostgreSQL)', () => {
         coachInvitations.acceptInvitation(stranger, coachInvitationId),
       ).rejects.toThrow('This invitation is not for you');
 
+      // Signed up with a password: nothing says they read this mailbox yet
+      expect(
+        await coachInvitations.getPendingInvitationsForCoach(coachUserId),
+      ).toMatchObject([
+        { emailUnconfirmed: true, athleteUser: { firstName: '', email: '' } },
+      ]);
+      await expect(
+        coachInvitations.acceptInvitation(coachUserId, coachInvitationId),
+      ).rejects.toMatchObject({
+        response: { code: 'COACH_EMAIL_UNCONFIRMED' },
+      });
+      await expect(
+        coachInvitations.confirmEmail(stranger, 'unused-coach-link'),
+      ).rejects.toThrow('Invitation not found');
+      await coachInvitations.confirmEmail(coachUserId, 'unused-coach-link');
+
       const pending =
         await coachInvitations.getPendingInvitationsForCoach(coachUserId);
+      expect(pending[0]).not.toHaveProperty('token');
       expect(pending.map((i) => i.coachInvitationId)).toEqual([
         coachInvitationId,
       ]);

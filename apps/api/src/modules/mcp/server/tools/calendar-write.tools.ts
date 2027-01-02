@@ -35,6 +35,7 @@ import {
 } from '../presenters';
 import {
   Workout,
+  reviewedWorkoutSchema,
   toStoredWorkout,
   workoutProblems,
   workoutSchema,
@@ -48,7 +49,7 @@ import { checkExercises, customExercisesOnce } from './exercise.tools';
 const DEFAULT_TIME = '12:00';
 const HOUR_MS = 3600 * 1000;
 
-const sessionFields = {
+const sessionFields = (healthFree: boolean) => ({
   name: z.string().min(1).max(100),
   sport: z
     .nativeEnum(SPORT_TYPE)
@@ -100,24 +101,25 @@ const sessionFields = {
     .describe(
       "Races only: the race's pages, https only. On update, replaces the list",
     ),
-  workoutSteps: workoutSchema
+  workoutSteps: (healthFree ? reviewedWorkoutSchema : workoutSchema)
     .optional()
     .describe(
       'Trainings only: the structured workout, sent to watches. Strength sessions read from get_session come as exercise and group items: send them back as read. New ones: exercise items with exerciseRef from list_exercises and sets of reps or seconds, loads in kg, rests in seconds',
     ),
-};
-
-const sessionInput = z.object({
-  type: z.enum(['training', 'race', 'note']).default('training'),
-  date: localDate(),
-  time: localTime()
-    .optional()
-    .describe(
-      'Start time shown in the calendar and editable by the athlete; omitted, the session starts at 12:00',
-    ),
-  ...sessionFields,
 });
-type SessionInput = z.infer<typeof sessionInput>;
+
+const sessionInput = (healthFree: boolean) =>
+  z.object({
+    type: z.enum(['training', 'race', 'note']).default('training'),
+    date: localDate(),
+    time: localTime()
+      .optional()
+      .describe(
+        'Start time shown in the calendar and editable by the athlete; omitted, the session starts at 12:00',
+      ),
+    ...sessionFields(healthFree),
+  });
+type SessionInput = z.infer<ReturnType<typeof sessionInput>>;
 
 const itemsOutput = z.object({
   count: z.number(),
@@ -179,7 +181,7 @@ function checkWorkout(
 }
 
 function plannedFields(
-  input: Partial<z.infer<z.ZodObject<typeof sessionFields>>>,
+  input: Partial<z.infer<z.ZodObject<ReturnType<typeof sessionFields>>>>,
   seconds: number | null | undefined,
 ) {
   return {
@@ -466,7 +468,7 @@ export const registerCalendarWriteTools: ToolRegistrar = (
         "Adds trainings (with structured workouts), races and notes to the athlete's calendar, up to 60 at once: a whole training block in one call. All are saved or none. Watches synced with OpenAthlete get the workouts of the coming days.",
       inputSchema: {
         athleteId: athleteIdInput,
-        sessions: z.array(sessionInput).min(1).max(60),
+        sessions: z.array(sessionInput(ctx.healthFree)).min(1).max(60),
       },
       outputSchema: itemsOutput,
       annotations: {
@@ -537,6 +539,7 @@ export const registerCalendarWriteTools: ToolRegistrar = (
       }),
   );
 
+  const fields = sessionFields(ctx.healthFree);
   registerTool(
     server,
     'update_session',
@@ -554,8 +557,8 @@ export const registerCalendarWriteTools: ToolRegistrar = (
           ),
         date: localDate().optional().describe('New date'),
         time: localTime().optional().describe('New start time'),
-        ...sessionFields,
-        name: sessionFields.name.optional(),
+        ...fields,
+        name: fields.name.optional(),
       },
       outputSchema: itemsOutput,
       annotations: {
@@ -755,84 +758,87 @@ export const registerCalendarWriteTools: ToolRegistrar = (
       }),
   );
 
-  registerTool(
-    server,
-    'copy_sessions_to_athletes',
-    {
-      title: 'Copy sessions to other athletes',
-      description:
-        "Copies planned sessions, races or notes of one athlete's calendar to other athletes the user coaches (list_athletes), e.g. a group: the first one lands on `date`, the others keep their days apart, at `time` or their own time, in each athlete's time zone. Each copy uses its athlete's own zones and thresholds. All or nothing. Returns, per athlete, what they lack (a threshold for percentage targets, zones) or already have those days, and a batchId the user can undo in the app.",
-      inputSchema: {
-        eventIds: z
-          .array(z.number().int())
-          .min(1)
-          .max(PLAN_FOR_ATHLETES_MAX_EVENTS)
-          .describe('Sessions of one calendar, from get_calendar'),
-        athleteIds: z
-          .array(z.number().int())
-          .min(1)
-          .max(PLAN_FOR_ATHLETES_MAX_ATHLETES)
-          .describe('Athletes to copy to'),
-        date: localDate().describe('Day the first session lands on'),
-        time: localTime()
-          .optional()
-          .describe('Start time for every session; absent, each keeps its own'),
-      },
-      outputSchema: z.object({
-        batchId: z.string(),
-        created: z.number(),
-        athletes: z.array(
-          z.object({
-            athleteId: z.number(),
-            name: z.string(),
-            missingMetrics: z.array(z.string()),
-            missingZones: z.boolean(),
-            sameDayEvents: z.number(),
-            unavailable: z.array(z.string()),
-          }),
-        ),
-      }),
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: false,
-        openWorldHint: false,
-      },
-    },
-    ({ eventIds, athleteIds, date, time }) =>
-      run(
-        z.object({
+  if (ctx.offersCoachTools)
+    registerTool(
+      server,
+      'copy_sessions_to_athletes',
+      {
+        title: 'Copy sessions to other athletes',
+        description:
+          "Copies planned sessions, races or notes of one athlete's calendar to other athletes the user coaches (list_athletes), e.g. a group: the first one lands on `date`, the others keep their days apart, at `time` or their own time, in each athlete's time zone. Each copy uses its athlete's own zones and thresholds. All or nothing. Returns, per athlete, what they lack (a threshold for percentage targets, zones) or already have those days, and a batchId the user can undo in the app.",
+        inputSchema: {
+          eventIds: z
+            .array(z.number().int())
+            .min(1)
+            .max(PLAN_FOR_ATHLETES_MAX_EVENTS)
+            .describe('Sessions of one calendar, from get_calendar'),
+          athleteIds: z
+            .array(z.number().int())
+            .min(1)
+            .max(PLAN_FOR_ATHLETES_MAX_ATHLETES)
+            .describe('Athletes to copy to'),
+          date: localDate().describe('Day the first session lands on'),
+          time: localTime()
+            .optional()
+            .describe(
+              'Start time for every session; absent, each keeps its own',
+            ),
+        },
+        outputSchema: z.object({
           batchId: z.string(),
           created: z.number(),
-          athletes: z.array(z.any()),
+          athletes: z.array(
+            z.object({
+              athleteId: z.number(),
+              name: z.string(),
+              missingMetrics: z.array(z.string()),
+              missingZones: z.boolean(),
+              sameDayEvents: z.number(),
+              unavailable: z.array(z.string()),
+            }),
+          ),
         }),
-        async () => {
-          const { scope } = await editable(eventIds, 'update');
-          const dto = {
-            source: { kind: 'events' as const, eventIds },
-            athleteIds,
-            date,
-            ...(time && { time }),
-            timeZone: scope.timeZone,
-          };
-          const preview = await deps.batch.preview(ctx.user, dto);
-          const { batchId, eventIds: created } = await deps.batch.plan(
-            ctx.user,
-            dto,
-          );
-          return {
-            batchId,
-            created: created.length,
-            athletes: preview.athletes.map(
-              ({ firstName, lastName, ...row }) => ({
-                ...row,
-                name: `${firstName} ${lastName}`.trim(),
-              }),
-            ),
-          };
+        annotations: {
+          readOnlyHint: false,
+          destructiveHint: false,
+          idempotentHint: false,
+          openWorldHint: false,
         },
-      ),
-  );
+      },
+      ({ eventIds, athleteIds, date, time }) =>
+        run(
+          z.object({
+            batchId: z.string(),
+            created: z.number(),
+            athletes: z.array(z.any()),
+          }),
+          async () => {
+            const { scope } = await editable(eventIds, 'update');
+            const dto = {
+              source: { kind: 'events' as const, eventIds },
+              athleteIds,
+              date,
+              ...(time && { time }),
+              timeZone: scope.timeZone,
+            };
+            const preview = await deps.batch.preview(ctx.user, dto);
+            const { batchId, eventIds: created } = await deps.batch.plan(
+              ctx.user,
+              dto,
+            );
+            return {
+              batchId,
+              created: created.length,
+              athletes: preview.athletes.map(
+                ({ firstName, lastName, ...row }) => ({
+                  ...row,
+                  name: `${firstName} ${lastName}`.trim(),
+                }),
+              ),
+            };
+          },
+        ),
+    );
 
   registerTool(
     server,

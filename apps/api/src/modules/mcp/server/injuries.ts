@@ -9,11 +9,15 @@ import { painOutOf10 } from '@openathlete/shared';
  */
 // A fresh schema per call: a shared instance becomes a relative $ref in the
 // JSON schema, which some MCP clients do not resolve
-export const injurySchema = () =>
+export const injurySchema = (mentionsWriteTools = true) =>
   z.object({
     injuryId: z
       .number()
-      .describe('Use as injuryId in update_injury and delete_injury'),
+      .describe(
+        mentionsWriteTools
+          ? 'Use as injuryId in update_injury and delete_injury'
+          : 'Id of the entry',
+      ),
     location: z.string(),
     painScore: z.number().describe('0-10'),
     status: z.string(),
@@ -21,7 +25,8 @@ export const injurySchema = () =>
     context: z.string(),
   });
 
-export const injuriesSchema = () => z.array(injurySchema());
+export const injuriesSchema = (mentionsWriteTools: boolean) =>
+  z.array(injurySchema(mentionsWriteTools));
 
 type StoredInjury = {
   athleteInjuryId: number;

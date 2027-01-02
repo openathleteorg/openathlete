@@ -3,10 +3,13 @@ import { ConfigService } from '@nestjs/config';
 
 import type { ApiEnvSchemaType } from '@openathlete/shared';
 
+import { peppersOf } from 'src/common/security/peppers';
+
 import { SubscriptionModule } from '../subscription/subscription.module';
 import { AiSettingsController } from './controllers/ai-settings.controller';
 import { mastraModelRegistry } from './model-registry';
 import { AiCredentialCipher } from './services/ai-credential-cipher';
+import { AiCredentialRotationService } from './services/ai-credential-rotation.service';
 import {
   AI_CREDENTIAL_CIPHER,
   AI_ENV,
@@ -31,6 +34,7 @@ import { AiService } from './services/ai.service';
     AiService,
     AiSettingsService,
     AiUsageService,
+    AiCredentialRotationService,
     { provide: MODEL_REGISTRY, useValue: mastraModelRegistry },
     // Instance keys of any provider (ANTHROPIC_API_KEY...) are read as-is
     { provide: AI_ENV, useValue: process.env },
@@ -38,7 +42,7 @@ import { AiService } from './services/ai.service';
       provide: AI_CREDENTIAL_CIPHER,
       inject: [ConfigService],
       useFactory: (config: ConfigService<ApiEnvSchemaType, true>) =>
-        new AiCredentialCipher(config.getOrThrow('HASH_PEPPER')),
+        new AiCredentialCipher(peppersOf(config)),
     },
   ],
   exports: [AiModelResolverService, AiService],

@@ -26,6 +26,10 @@ const COPY = {
   longRun: ["statistics_long_runs", "long_run"],
   cardiacCost: ["statistics_cost_title", "cost"],
   drift: ["statistics_durability_title", "drift"],
+  groundContactDrift: [
+    "statistics_drift_ground_contact",
+    "ground_contact_drift",
+  ],
   recordCoherence: ["statistics_coherence_title", "coherence"],
   racePrediction: ["statistics_predictions_title", "prediction"],
   hrvTrend: ["statistics_recovery_hrv", "hrv"],

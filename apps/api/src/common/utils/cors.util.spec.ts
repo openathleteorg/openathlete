@@ -37,6 +37,7 @@ describe('public CORS paths', () => {
     for (const url of [
       '/mcp',
       '/mcp?x=1',
+      '/mcp/files/a-signed-link',
       '/oauth/token',
       '/oauth/register',
       '/oauth/revoke',

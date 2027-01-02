@@ -1,35 +1,6 @@
 import { getLocale } from '@/paraglide/runtime';
 
-/*
- * Figures of the review in the athlete's language. Grouping uses a plain
- * no-break space: the narrow one some locales use vanishes at display sizes.
- */
-
-const plainSpaces = (text: string) => text.replace(/\u202f/g, '\u00a0');
-
-const numberFormats = new Map<number, Intl.NumberFormat>();
-
-export function formatNumber(value: number, decimals = 0): string {
-  let format = numberFormats.get(decimals);
-  if (!format) {
-    format = new Intl.NumberFormat(getLocale(), {
-      minimumFractionDigits: decimals,
-      maximumFractionDigits: decimals,
-    });
-    numberFormats.set(decimals, format);
-  }
-  return plainSpaces(format.format(value));
-}
-
-/** A share between 0 and 1, rounded to the unit: "45 %" or "45%" */
-export function formatPercent(share: number): string {
-  return plainSpaces(
-    new Intl.NumberFormat(getLocale(), {
-      style: 'percent',
-      maximumFractionDigits: 0,
-    }).format(share),
-  );
-}
+export { formatNumber, formatPercent } from '@/utils/number-format';
 
 export const kilometers = (meters: number) => Math.round(meters / 1000);
 

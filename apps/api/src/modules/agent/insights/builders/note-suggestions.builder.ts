@@ -55,7 +55,6 @@ export class NoteSuggestionsBuilder implements InsightBuilder {
       subjectKey: `athlete:${athlete.athleteId}`,
       feature: Feature.AI_NOTE_SUGGESTIONS,
       coachOf: athlete.athleteId,
-      athleteConsent: true,
     };
   }
 

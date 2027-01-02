@@ -3,6 +3,9 @@ import { z } from 'zod';
 import {
   EXERCISE_SIDE,
   METRIC_TYPE,
+  SWIM_DRILL,
+  SWIM_EQUIPMENT,
+  SWIM_STROKE,
   TRAINING_ZONE_TYPE,
   WORKOUT_DURATION_TYPE,
   WORKOUT_REPEAT_KIND,
@@ -26,6 +29,12 @@ const strengthStepFields = {
     .describe('Strength exercise: "c:<slug>" from the catalog'),
   tempo: tempoSchema.nullable().optional(),
   side: z.nativeEnum(EXERCISE_SIDE).nullable().optional(),
+};
+/** What a swimmer does in the step, beyond its length and pace */
+export const swimStepFields = {
+  swimStroke: z.nativeEnum(SWIM_STROKE).nullable().optional(),
+  swimDrill: z.nativeEnum(SWIM_DRILL).nullable().optional(),
+  swimEquipment: z.nativeEnum(SWIM_EQUIPMENT).nullable().optional(),
 };
 const repeatModeFields = {
   kind: z.nativeEnum(WORKOUT_REPEAT_KIND).optional(),
@@ -71,6 +80,7 @@ export const workoutStepSchema: z.ZodSchema = z.lazy(() =>
     durationValue: z.number().nullable().optional(),
     durationTarget: z.number().nullable().optional(),
     ...strengthStepFields,
+    ...swimStepFields,
     workoutId: z.number().optional(),
     repeatParentId: z.number().nullable().optional(),
     targets: z.array(workoutStepTargetSchema).default([]),
@@ -165,6 +175,7 @@ export const createWorkoutStepDtoSchema = z
       restTime: z.number().nullable().optional(),
       notes: z.string().nullable().optional(),
       ...strengthStepFields,
+      ...swimStepFields,
       targets: z.array(createWorkoutStepTargetSchema).default([]),
       // Recursive type for REPEAT steps that contain child steps
       childSteps: z
@@ -216,6 +227,9 @@ export type CreateWorkoutStepDto = {
   exerciseRef?: string | null;
   tempo?: string | null;
   side?: EXERCISE_SIDE | null;
+  swimStroke?: SWIM_STROKE | null;
+  swimDrill?: SWIM_DRILL | null;
+  swimEquipment?: SWIM_EQUIPMENT | null;
   targets?: CreateWorkoutStepTarget[];
   childSteps?: CreateWorkoutStepDto[];
   repeatBlock?: {

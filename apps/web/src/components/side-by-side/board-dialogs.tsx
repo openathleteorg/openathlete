@@ -7,7 +7,7 @@ import {
   isDialogEvent,
 } from '@/components/create-event-dialog';
 import { CreateEventFromTemplateDialog } from '@/components/create-event-from-template-dialog/create-event-from-template.dialog';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { Cycle, Event } from '@openathlete/shared';
 
@@ -50,6 +50,13 @@ export function BoardDialogs({
       ? events.find(({ eventId }) => eventId === action.eventId)
       : undefined;
 
+  // Deleted, or moved out of the weeks shown: without this its dialog would
+  // come back by itself once the coach pages to the week it is in
+  const gone = action.kind === 'open' && !event;
+  useEffect(() => {
+    if (gone) onClose();
+  }, [gone, onClose]);
+
   return (
     <CalendarContext.Provider value={context}>
       {action.kind === 'create' && (
@@ -81,6 +88,7 @@ export function BoardDialogs({
           open
           onClose={() => setEditing(false)}
           event={event}
+          onDeleted={onClose}
         />
       )}
     </CalendarContext.Provider>

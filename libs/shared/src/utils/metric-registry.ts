@@ -192,6 +192,24 @@ export const METRIC_REGISTRY = {
       },
     ],
   },
+  groundContactDrift: {
+    verdict: 'estimate',
+    formula: '(last third - first third) / first third, 60 min or more',
+    sources: [
+      {
+        label: 'Girard et al. 2013',
+        url: 'https://doi.org/10.1055/s-0032-1329958',
+      },
+      {
+        label: 'Smyth et al. 2022',
+        url: 'https://doi.org/10.1007/s40279-022-01680-5',
+      },
+      {
+        label: 'Coyle & González-Alonso 2001',
+        url: 'https://doi.org/10.1097/00003677-200104000-00009',
+      },
+    ],
+  },
   recordCoherence: {
     verdict: 'estimate',
     formula: 'T2 = T1 × (D2 / D1)^k, k 1.04-1.08 (to 1.15 for the marathon)',

@@ -229,4 +229,124 @@ describe('a plan in CSV', () => {
     ]);
     expect(files.sessions).toHaveLength(3);
   });
+
+  it("reads WHOOP's recovery and sleep by the day the athlete woke up", () => {
+    const cycles = [
+      'Cycle start time,Cycle end time,Cycle timezone,Recovery score %,Resting heart rate (bpm),Heart rate variability (ms),Skin temp (celsius),Blood oxygen %,Day Strain,Sleep onset,Wake onset,Sleep performance %,Asleep duration (min),Deep (SWS) duration (min)',
+      '2026-04-11 22:17:34,,UTC+04:00,86,49,80,34.22,93.96,,2026-04-11 22:17:34,2026-04-12 06:51:06,90,488,70',
+    ].join('\n');
+    const workouts = [
+      'Cycle start time,Cycle end time,Cycle timezone,Workout start time,Workout end time,Duration (min),Activity name,Activity Strain',
+      '2026-04-10 21:17:31,2026-04-11 22:17:34,UTC+04:00,2026-04-11 16:06:00,2026-04-11 16:20:59,14,Walking,5.0',
+    ].join('\n');
+    const journal = [
+      'Cycle start time,Cycle end time,Cycle timezone,Question text,Answered yes,Notes',
+      '2026-01-26 22:55:35,2026-01-27 22:03:08,UTC+04:00,Have any alcoholic drinks?,false,',
+    ].join('\n');
+    const whoop = readMigration(MigrationSource.FILES, [
+      file('physiological_cycles.csv', cycles),
+      file('workouts.csv', workouts),
+      file('journal_entries.csv', journal),
+    ]);
+    expect(whoop.metrics).toEqual(
+      expect.arrayContaining([
+        { type: MetricType.HR_REST, date: '2026-04-12', value: 49 },
+        { type: MetricType.RMSSD, date: '2026-04-12', value: 80 },
+        { type: MetricType.SLEEP_SPO2_AVG, date: '2026-04-12', value: 93.96 },
+        { type: MetricType.SLEEP_SCORE, date: '2026-04-12', value: 90 },
+        {
+          type: MetricType.SLEEP_DURATION,
+          date: '2026-04-12',
+          value: 488 / 60,
+        },
+      ]),
+    );
+    expect(whoop.metrics).toHaveLength(6);
+    expect(whoop.sessions).toEqual([]);
+    expect(whoop.unreadable).toEqual([]);
+    expect(whoop.warnings).toEqual([
+      { code: 'activity_without_file', where: 'workouts.csv:2' },
+    ]);
+  });
+
+  it("reads Garmin Connect's weigh-ins, a day row then its weigh-ins", () => {
+    const weighIns = readMigration(MigrationSource.FILES, [
+      file(
+        'Gewicht.csv',
+        [
+          '\uFEFFZeit,Gewicht,Veränderung,BMI,Körperfett,Skelettmuskelmasse,Knochenmasse,Körperwasser',
+          '"30 Dez 2026"',
+          "16:45,65.3 kg,'+0.3 kg,21.8,19.8 %,26.8 kg,3.2 kg,58.5 %",
+          '"25 Dez 2026"',
+          "18:41,66.4 kg,'+0.9 kg,22.2,19.9 %,27.0 kg,3.3 kg,58.5 %",
+          '10:59,65.5 kg,0.0 kg,21.9,--,--,--,--',
+        ].join('\n'),
+      ),
+      file(
+        'Weight.csv',
+        'Time,Weight,Change,BMI\n"Dec 2, 2026"\n07:10,150.0 lbs,,22\n',
+      ),
+    ]);
+    expect(weighIns.unreadable).toEqual([]);
+    const of = (date: string) =>
+      Object.fromEntries(
+        weighIns.metrics
+          .filter((m) => m.date === date)
+          .map((m) => [m.type, m.value]),
+      );
+    expect(of('2026-12-30')).toEqual({
+      WEIGHT: 65.3,
+      BMI: 21.8,
+      BODY_FAT: 19.8,
+      MUSCLE_MASS: 26.8,
+      BONE_MASS: 3.2,
+      BODY_WATER: 58.5,
+    });
+    // The day's last weigh-in comes first
+    expect(of('2026-12-25').WEIGHT).toBe(66.4);
+    expect(of('2026-12-02').WEIGHT).toBeCloseTo(68.04, 2);
+  });
+
+  it('plans the days of a calendar exported as .ics', () => {
+    const ics = [
+      'BEGIN:VCALENDAR',
+      'BEGIN:VEVENT',
+      'UID:20270101-day@plan',
+      'DTSTART;VALUE=DATE:20270101',
+      'SUMMARY:Run 3.10 mi — Easy run/walk',
+      'DESCRIPTION:Week 1\\nIntervals: 60 sec run / 30 sec walk\\, easy',
+      '  and conversational',
+      'CATEGORIES:RUNNING',
+      'END:VEVENT',
+      'BEGIN:VEVENT',
+      'UID:20270102-day@plan',
+      'DTSTART;VALUE=DATE:20270102',
+      'SUMMARY:Rest / gentle mobility',
+      'END:VEVENT',
+      'BEGIN:VEVENT',
+      'UID:20270104-strength@plan',
+      'DTSTART:20270104T183000',
+      'SUMMARY:Strength A – lower body',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+    const plan = readMigration(MigrationSource.FILES, [file('plan.ics', ics)]);
+    expect(plan.unreadable).toEqual([]);
+    expect(plan.sessions).toEqual([
+      expect.objectContaining({
+        externalId: 'ics:20270101-day@plan',
+        date: '2027-01-01',
+        time: null,
+        sport: SPORT_TYPE.RUNNING,
+        plannedDistance: 4989,
+        description:
+          'Week 1\nIntervals: 60 sec run / 30 sec walk, easy and conversational',
+      }),
+      expect.objectContaining({
+        date: '2027-01-04',
+        time: '18:30',
+        sport: SPORT_TYPE.STRENGTH,
+      }),
+    ]);
+  });
 });

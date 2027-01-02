@@ -18,6 +18,7 @@ import {
   formatDuration,
 } from '@openathlete/shared';
 
+import { describeSwim } from '../session-builder/swim-labels';
 import { DurationDisplay } from './duration-display';
 import { TargetBadge } from './target-badge';
 import { TypeIcon } from './type-icon';
@@ -79,6 +80,7 @@ export function WorkoutSummary({
 
   const renderStep = (step: WorkoutStepDto, index: number, isChild = false) => {
     const isRepeat = step.stepType === 'REPEAT' && step.repeatBlock;
+    const swim = describeSwim(step, sport);
 
     return (
       <div
@@ -120,6 +122,10 @@ export function WorkoutSummary({
                   metrics={metrics}
                   trainingZones={trainingZones}
                 />
+              )}
+
+              {swim && (
+                <span className="text-sm text-muted-foreground">{swim}</span>
               )}
 
               {step.targets && step.targets.length > 0 && (

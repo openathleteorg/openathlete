@@ -1,5 +1,8 @@
+import { Logger } from '@nestjs/common';
+
 import { ActivityImportedEvent } from 'src/events';
 
+import { InsufficientPowerCoverageError } from '../modules/core/helpers/training-load';
 import { TrainingLoadListener } from './training-load.listener';
 
 const ATHLETE_ID = 9;
@@ -73,6 +76,28 @@ describe('TrainingLoadListener', () => {
       EVENT_ID,
       'POWER_TSS',
     );
+  });
+
+  it('reports a ride with too little power as skipped, a failure as an error', async () => {
+    const error = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+    try {
+      const { listener, trainingLoadService } = setup();
+      const fail = (reason: Error) =>
+        trainingLoadService.calculateActivityLoad.mockImplementation(
+          (_user: unknown, _eventId: unknown, type: string) =>
+            type === 'POWER_TSS' ? Promise.reject(reason) : Promise.resolve(),
+        );
+
+      fail(new InsufficientPowerCoverageError(0.5));
+      await listener.handleActivityImport(imported());
+      expect(error).not.toHaveBeenCalled();
+
+      fail(new Error('database down'));
+      await listener.handleActivityImport(imported());
+      expect(error).toHaveBeenCalledTimes(1);
+    } finally {
+      error.mockRestore();
+    }
   });
 
   it('does not score POWER_TSS without a device watts stream', async () => {

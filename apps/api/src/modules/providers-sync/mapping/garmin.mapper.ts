@@ -5,7 +5,11 @@ import type {
   WorkoutDto,
   WorkoutStepDto,
 } from '@openathlete/shared';
-import { GARMIN_EXERCISES, WORKOUT_STEP_TYPE } from '@openathlete/shared';
+import {
+  GARMIN_EXERCISES,
+  SWIM_DRILL,
+  WORKOUT_STEP_TYPE,
+} from '@openathlete/shared';
 
 import {
   GarminMetrics,
@@ -69,6 +73,8 @@ function mapStep(
   sport: SportType,
   context: GarminMappingContext,
 ): GarminWorkoutStep {
+  const garminSport = mapSportToGarmin(sport);
+  const isSwimming = garminSport === 'LAP_SWIMMING';
   const intensity = mapStepTypeToGarminIntensity(step.stepType, sport);
   const duration = mapDurationToGarmin(
     step.durationType,
@@ -87,8 +93,12 @@ function mapStep(
   const weightValue =
     mapped.find((target) => target.weightValue !== null)?.weightValue ?? null;
 
+  // Garmin names kicks and pulls only: any other drill is told in words
+  const otherDrill = isSwimming && step.swimDrill === SWIM_DRILL.DRILL;
+
   const description = [
     step.notes || step.name,
+    otherDrill ? 'Drill' : null,
     duration.note,
     ...mapped.map((target) => target.note),
   ]
@@ -113,11 +123,12 @@ function mapStep(
     secondaryTargetValueLow: primary?.secondaryTargetValueLow ?? null,
     secondaryTargetValueHigh: primary?.secondaryTargetValueHigh ?? null,
     secondaryTargetValueType: null,
-    strokeType: null,
-    drillType: null,
-    equipmentType: null,
+    strokeType: (isSwimming && step.swimStroke) || null,
+    drillType: (isSwimming && !otherDrill && step.swimDrill) || null,
+    equipmentType:
+      isSwimming && step.swimEquipment ? `SWIM_${step.swimEquipment}` : null,
     // Exercises only exist in workouts of the sports that have them
-    ...(EXERCISE_SPORTS.has(mapSportToGarmin(sport))
+    ...(EXERCISE_SPORTS.has(garminSport)
       ? garminExercise(step.exerciseRef)
       : { exerciseCategory: null, exerciseName: null }),
     weightValue,

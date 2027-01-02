@@ -5,9 +5,8 @@ import { FinderProvider } from '@/contexts/finder';
 import { SpaceConsumer, SpaceProvider } from '@/contexts/space';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { PageActionsProvider } from '@/hooks/use-page-actions';
-import { usePendingClubJoin } from '@/hooks/use-pending-club-join';
-import { usePendingCoachJoin } from '@/hooks/use-pending-coach-join';
 import { m } from '@/paraglide/messages';
+import { pendingJoinPath } from '@/utils/pending-join';
 import {
   DndContext,
   DragOverlay,
@@ -18,6 +17,8 @@ import {
   useSensors,
 } from '@dnd-kit/core';
 import { Calendar, FileText, Folder, StickyNote } from 'lucide-react';
+import { useState } from 'react';
+import { Navigate } from 'react-router-dom';
 
 import { EVENT_TYPE, Event } from '@openathlete/shared';
 
@@ -215,9 +216,10 @@ function LayoutContent({ children }: P) {
 }
 
 export function DashboardLayout({ children }: P) {
-  // A join link opened before signing in, onboarding included
-  usePendingCoachJoin();
-  usePendingClubJoin();
+  // A join link opened before signing in, onboarding included: nothing else
+  // mounts first, as the onboarding reads what it was opened with only once
+  const [joinPath] = useState(pendingJoinPath);
+  if (joinPath) return <Navigate to={joinPath} replace />;
   return (
     <SpaceProvider>
       <SidebarProvider>

@@ -63,6 +63,9 @@ function normalizeStepForCreate(
     exerciseRef: step.exerciseRef ?? null,
     tempo: step.tempo ?? null,
     side: step.side ?? null,
+    swimStroke: step.swimStroke ?? null,
+    swimDrill: step.swimDrill ?? null,
+    swimEquipment: step.swimEquipment ?? null,
     targets: (step.targets || []).map((t: Partial<WorkoutStepTargetDto>) =>
       normalizeTarget(t),
     ),
@@ -152,6 +155,9 @@ function mapStepToPrismaCreate(step: CreateWorkoutStepDto, index?: number) {
     exerciseRef: step.exerciseRef ?? null,
     tempo: step.tempo ?? null,
     side: step.side ?? null,
+    swimStroke: step.swimStroke ?? null,
+    swimDrill: step.swimDrill ?? null,
+    swimEquipment: step.swimEquipment ?? null,
     targets: {
       create: (step.targets || [])
         .map(mapTargetToPrismaCreate)
@@ -231,6 +237,9 @@ function mapPrismaStepToDto(
     exerciseRef: step.exerciseRef ?? null,
     tempo: step.tempo ?? null,
     side: step.side ?? null,
+    swimStroke: step.swimStroke ?? null,
+    swimDrill: step.swimDrill ?? null,
+    swimEquipment: step.swimEquipment ?? null,
     workoutId: step.workoutId ?? undefined,
     repeatParentId: step.repeatParentId ?? undefined,
     targets: (step.targets || []).map(mapPrismaTargetToDto),
@@ -317,6 +326,11 @@ function flattenStep(
     durationType: step.durationType,
     durationValue: step.durationValue ?? null,
     durationTarget: step.durationTarget ?? null,
+    // Only when set: the exports' hash covers them, and a null would resend
+    // every workout already on a watch
+    ...(step.swimStroke && { swimStroke: step.swimStroke }),
+    ...(step.swimDrill && { swimDrill: step.swimDrill }),
+    ...(step.swimEquipment && { swimEquipment: step.swimEquipment }),
     targets,
   };
 

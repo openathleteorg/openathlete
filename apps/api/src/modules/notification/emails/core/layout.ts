@@ -136,6 +136,15 @@ export function renderEmail({
     )
     .join('');
 
+  // The instance's own app serves the logo: opening an email from a
+  // self-hosted instance calls nothing of ours
+  const appUrl = escapeAttribute(
+    (process.env.APP_URL ?? '').replace(/\/+$/, ''),
+  );
+  const name = `<span style="display:inline-block;vertical-align:middle;font-size:16px;line-height:32px;font-weight:600;letter-spacing:-0.01em;color:${brand.ink};">OpenAthlete</span>`;
+  const header = appUrl
+    ? `<a href="${appUrl}" style="text-decoration:none;"><img src="${appUrl}/logo_dark.png" alt="" width="32" height="32" style="display:inline-block;vertical-align:middle;margin-right:8px;border:0;outline:none;" />${name}</a>`
+    : name;
   const band = brand.logoColors
     .map(
       (color) =>
@@ -148,9 +157,7 @@ export function renderEmail({
             <tr><td style="padding:0;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tr>${band}</tr></table></td></tr>
             <tr>
               <td style="padding:28px 36px 4px 36px;">
-                <a href="${brand.siteUrl}" style="text-decoration:none;">
-                  <img src="${brand.logoUrl}" alt="OpenAthlete" width="32" height="32" style="display:inline-block;vertical-align:middle;border:0;outline:none;" /><span style="display:inline-block;vertical-align:middle;margin-left:8px;font-size:16px;line-height:32px;font-weight:600;letter-spacing:-0.01em;color:${brand.ink};">OpenAthlete</span>
-                </a>
+                ${header}
               </td>
             </tr>
             <tr>
@@ -221,8 +228,8 @@ export function renderEmail({
  * `personalEmails` of GET /instance: EMAIL_SIGNATURE is set by the team that
  * writes the hosted instance's emails.
  * shortcut: reads the environment directly rather than through ConfigService,
- * since 35 templates call renderEmail; pass a flag down if a second setting
- * ever decides the footer.
+ * as the logo's APP_URL, since 35 templates call renderEmail; pass the
+ * settings down if a third one is ever needed.
  */
 function showsProjectAccounts() {
   return Boolean(process.env.EMAIL_SIGNATURE?.trim());

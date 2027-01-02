@@ -169,4 +169,25 @@ describe('readWorkoutFiles', () => {
       { file: 'workout.json', reason: 'unsupported_type' },
     ]);
   });
+
+  it('plans a workout file named with its day on that day', () => {
+    const bundle = readWorkoutFiles([
+      { path: 'jan.zip/2027-01-04_Easy.zwo', bytes: Buffer.from(ZWO('Easy')) },
+      { path: 'jan.zip/2027-01-11_Easy.zwo', bytes: Buffer.from(ZWO('Easy')) },
+      {
+        path: 'Nolio - 45--Recovery - 2027 01 02.zwo',
+        bytes: Buffer.from(ZWO('Recovery')),
+      },
+      { path: 'sst_2027-13-40.zwo', bytes: Buffer.from(ZWO('SST')) },
+    ]);
+    expect(bundle.sessions.map((s) => [s.date, s.name])).toEqual([
+      ['2027-01-04', 'Easy'],
+      ['2027-01-11', 'Easy'],
+      ['2027-01-02', 'Recovery'],
+    ]);
+    // The same workout on two days is two sessions
+    expect(new Set(bundle.sessions.map((s) => s.externalId)).size).toBe(3);
+    expect(bundle.templates.map((t) => t.name)).toEqual(['SST']);
+    expect(bundle.folders).toEqual([]);
+  });
 });

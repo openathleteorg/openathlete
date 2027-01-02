@@ -29,6 +29,7 @@ import { Throttle } from '@nestjs/throttler';
 import { InvitationStatus } from '@openathlete/database';
 import {
   CoachGettingStartedDto,
+  ConfirmCoachEmailDto,
   DemoAthleteDto,
   Feature,
   MetricThresholdDto,
@@ -36,6 +37,7 @@ import {
   MetricThresholdsQueryDto,
   SetMetricThresholdsDto,
   SkipGettingStartedStepDto,
+  confirmCoachEmailDtoSchema,
   metricThresholdParamsSchema,
   metricThresholdsQuerySchema,
   setMetricThresholdsDtoSchema,
@@ -445,6 +447,26 @@ export class CoachController {
     return this.coachInvitationService.getPendingInvitationsForCoach(
       user.userId,
     );
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
+  @Throttle(RATE_LIMITS.accountLookup)
+  @Post('invitations/confirm-email')
+  @HttpCode(204)
+  @ApiOperation({
+    summary: 'Confirm your email with the link of a coach invitation',
+    description:
+      'The token of the invitation email proves that the signed-in coach reads the mailbox it was sent to: they can then see and answer the invitations sent to their address.',
+  })
+  @ApiResponse({ status: 204, description: 'Email address confirmed' })
+  @ApiResponse({ status: 404, description: 'Unknown or answered invitation' })
+  confirmInvitationEmail(
+    @JwtUser() user: AuthUser,
+    @Body(new ZodValidationPipe(confirmCoachEmailDtoSchema))
+    body: ConfirmCoachEmailDto,
+  ) {
+    return this.coachInvitationService.confirmEmail(user.userId, body.token);
   }
 
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)

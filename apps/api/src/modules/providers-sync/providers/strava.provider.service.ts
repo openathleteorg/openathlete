@@ -61,6 +61,7 @@ export function hasStravaWriteScope(scopes: string | null | undefined) {
 const STRAVA_RATE_LIMIT_RETRY_MS = 15 * 60 * 1000;
 const STREAM_RETRY_DELAYS_MS = [2_000, 10_000];
 const EXPIRY_MARGIN_MS = 5 * 60 * 1000;
+const SUBSCRIPTION_RECHECK_MS = 60 * 1000;
 
 function tokenExpiry(token: OAuthTokenResponse): Date | null {
   return token.expires_in
@@ -779,6 +780,76 @@ export class StravaProviderService
   }
 
   /**
+   * Give the connection back to Strava, which counts an athlete against the
+   * limit of our app until it is told. Its failures never block: an access
+   * already taken back there answers an error too.
+   */
+  async disconnect(account: ProviderAccount): Promise<void> {
+    try {
+      // Strava ends the access of the whole app, another account included
+      const shared = await this.prisma.providerAccount.findFirst({
+        where: {
+          provider: ConnectorProvider.STRAVA,
+          externalUserId: account.externalUserId,
+          status: 'active',
+          NOT: { providerAccountId: account.providerAccountId },
+        },
+        select: { providerAccountId: true },
+      });
+      if (shared) return;
+      const accessToken = await this.getValidAccessToken(account);
+      await axios.post(
+        'https://www.strava.com/oauth/deauthorize',
+        new URLSearchParams({ access_token: accessToken }),
+        { timeout: 15_000 },
+      );
+      await this.prisma.providerAccount.update({
+        where: { providerAccountId: account.providerAccountId },
+        data: { accessToken: '', refreshToken: null, expiresAt: null },
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Failed to deauthorize Strava account ${account.providerAccountId}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  private subscriptionId?: Promise<number | null>;
+  private subscriptionReadAt = 0;
+
+  /**
+   * Strava signs nothing: a notification is known by the id of our app's
+   * subscription, read from Strava once and again when another id comes in.
+   * While Strava cannot say, the notification goes through, as nothing in it
+   * is used before the activity is read from Strava.
+   */
+  private async isOurSubscription(received: unknown): Promise<boolean> {
+    const known = await this.subscriptionId?.catch(() => undefined);
+    if (known != null && known === Number(received)) return true;
+    if (Date.now() - this.subscriptionReadAt > SUBSCRIPTION_RECHECK_MS) {
+      this.subscriptionReadAt = Date.now();
+      this.subscriptionId = axios
+        .get<{ id: number }[]>(
+          'https://www.strava.com/api/v3/push_subscriptions',
+          {
+            params: {
+              client_id: this.oauthConfig.clientId,
+              client_secret: this.oauthConfig.clientSecret,
+            },
+            timeout: 10_000,
+          },
+        )
+        .then(({ data }) => data[0]?.id ?? null);
+    }
+    try {
+      return (await this.subscriptionId) === Number(received);
+    } catch {
+      this.logger.warn('Strava did not give the webhook subscription');
+      return true;
+    }
+  }
+
+  /**
    * Handle Strava webhook
    */
   async handleWebhook(payload: {
@@ -787,6 +858,7 @@ export class StravaProviderService
     // Writing a description sends an update back: only creations import,
     // updates only fill an effort rated after the upload
     aspect_type: 'create' | 'update' | 'delete';
+    subscription_id?: number;
   }): Promise<void> {
     this.logger.log(
       `Handling Strava webhook: objectId=${payload.object_id}, ownerId=${payload.owner_id}, aspectType=${payload.aspect_type}`,
@@ -803,6 +875,11 @@ export class StravaProviderService
         this.logger.warn(
           `Invalid Strava webhook object_id: ${String(payload.object_id)}`,
         );
+        return;
+      }
+
+      if (!(await this.isOurSubscription(payload.subscription_id))) {
+        this.logger.warn('Strava webhook of another subscription, ignored');
         return;
       }
 
@@ -862,6 +939,13 @@ export class StravaProviderService
 
       const activity = await this.fetchActivityDetails(account, activityId);
       if (!activity) return;
+      // A public activity of someone else can be read with any token
+      if (activity.athlete?.id !== payload.owner_id) {
+        this.logger.warn(
+          `Strava activity ${activityId} is not one of athlete ${payload.owner_id}, ignored`,
+        );
+        return;
+      }
 
       const endDate = new Date(activity.start_date);
       endDate.setSeconds(endDate.getSeconds() + activity.elapsed_time);

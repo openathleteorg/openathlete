@@ -1,0 +1,1 @@
+ALTER TYPE "activity_profile_kind" ADD VALUE IF NOT EXISTS 'DRIFT_GROUND_CONTACT';

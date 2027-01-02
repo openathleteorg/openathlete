@@ -32,4 +32,14 @@ export class FileCleanupScheduler {
       this.logger.error('Activity file cleanup failed', error);
     }
   }
+
+  /** Idempotent too */
+  @Cron('45 3 * * *', { timeZone: 'UTC' })
+  async deleteExpiredActivityFiles() {
+    try {
+      await this.activityFiles.deleteExpired();
+    } catch (error) {
+      this.logger.error('Activity file retention failed', error);
+    }
+  }
 }

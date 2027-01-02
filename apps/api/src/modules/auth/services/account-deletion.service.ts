@@ -3,7 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import { ClubRole, Prisma } from '@openathlete/database';
 
-import { AccountDeletingEvent } from 'src/events';
+import { AccountDeletingEvent, CoachingEndedEvent } from 'src/events';
 import { AnalyticsService } from 'src/modules/analytics/analytics.service';
 import {
   handOverClubLibrary,
@@ -167,13 +167,19 @@ export class AccountDeletionService {
       new AccountDeletingEvent({ userId, athleteId }),
     );
 
-    await this.prisma.$transaction(
+    const endedCoaching = await this.prisma.$transaction(
       async (tx) => {
         // First, as it changes what the user owns: clubs pass to an admin
         // or go (their library back to its authors), and what the user put
         // in other clubs' libraries stays there. Memberships, group seats
         // and their own groups cascade with the user.
-        await releaseOwnedClubs(tx, userId);
+        const ended = await releaseOwnedClubs(tx, userId);
+        ended.push(
+          ...(await tx.coachAthlete.findMany({
+            where: { userId },
+            select: { userId: true, athleteId: true },
+          })),
+        );
         await handOverClubLibrary(tx, userId);
 
         // Before the activities: each one would otherwise clear its records
@@ -216,8 +222,13 @@ export class AccountDeletionService {
         await tx.messageThread.deleteMany({
           where: { participants: { none: {} } },
         });
+        return ended;
       },
       { timeout: 60_000 },
+    );
+    this.eventEmitter?.emit(
+      CoachingEndedEvent.SLUG,
+      new CoachingEndedEvent({ pairs: endedCoaching }),
     );
 
     // Not worth undoing a deletion for: the plan still runs, and the new
@@ -328,6 +339,7 @@ export class AccountDeletionService {
     await tx.menstrualDayLog.deleteMany({ where: ofAthlete });
     await tx.menstrualPeriod.deleteMany({ where: ofAthlete });
     await tx.menstrualSettings.deleteMany({ where: ofAthlete });
+    await tx.mcpCoachAccess.deleteMany({ where: ofAthlete });
     // Metrics, sleep nights, availability, training plans and load
     // calculations cascade
   }
@@ -350,6 +362,7 @@ export class AccountDeletionService {
     await tx.coachAthlete.deleteMany({ where: { userId } });
     // Cascades too; what athletes shared with the user as their coach
     await tx.menstrualShare.deleteMany({ where: { coachUserId: userId } });
+    await tx.mcpCoachAccess.deleteMany({ where: { coachUserId: userId } });
     // Cascades too; said here so the list of what goes stays complete
     await tx.lifecycleEmail.deleteMany({ where: { userId } });
     // Cascades too; the request sent to the hosted instance's team

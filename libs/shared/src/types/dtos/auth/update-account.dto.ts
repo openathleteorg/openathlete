@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { isTimeZone } from '../../../utils/date';
 import { accentThemeSchema } from '../../accent-themes';
+import { activityLayoutSchema } from '../core/activity-layout.dto';
 import { calendarDisplaySchema } from '../core/calendar-display.dto';
 import { coachDashboardSettingsSchema } from '../core/coach-dashboard-settings.dto';
 import { hiddenActivityTracksSchema } from '../core/hidden-activity-tracks.dto';
@@ -24,6 +25,8 @@ export const updateAccountDtoSchema = trainingProfileSchema.extend({
   coachDashboard: coachDashboardSettingsSchema.optional(),
   /** Tracks hidden from activity charts, per sport */
   hiddenActivityTracks: hiddenActivityTracksSchema.optional(),
+  /** Order of the sections of an activity; empty: the default */
+  activityLayout: activityLayoutSchema.optional(),
   /** Onboarding tips and alerts about the account, by email */
   emailTips: z.boolean().optional(),
   /** Monthly recap by email */

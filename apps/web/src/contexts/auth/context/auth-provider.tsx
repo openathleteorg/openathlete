@@ -12,7 +12,10 @@ import {
   setItem,
 } from '@/utils/local-storage';
 import { rememberForOffline, restoreOffline } from '@/utils/offline-snapshot';
-import { initializePushNotifications } from '@/utils/push-notifications';
+import {
+  initializePushNotifications,
+  unregisterPushNotifications,
+} from '@/utils/push-notifications';
 import { queryClient } from '@/utils/query-client';
 import { saveTimeZone } from '@/utils/time-zone';
 import posthog from 'posthog-js';
@@ -170,6 +173,7 @@ export function AuthProvider({ children }: Props) {
   const logout = useCallback((navigate?: (path: string) => void) => {
     posthog.capture('user_logged_out');
     posthog.reset();
+    unregisterPushNotifications();
     clear();
     // The cache outlives an in-app logout. The next account to sign in on
     // this tab would get this one's data, including the profile that tells

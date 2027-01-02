@@ -4,6 +4,7 @@ import { Separator } from '@/components/ui/separator';
 import { WorkoutGraph } from '@/components/workout/workout-graph';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
+import { getLocale } from '@/paraglide/runtime';
 import { Fragment } from 'react/jsx-runtime';
 
 import {
@@ -90,7 +91,7 @@ function ActivityTooltipContent({ event }: { event: ActivityEvent }) {
           <div className="flex justify-between items-center text-xs">
             <span className="text-muted-foreground">{m.average_speed()}</span>
             <span className="font-medium">
-              {formatSpeed(event.averageSpeed, speedUnit)}{' '}
+              {formatSpeed(event.averageSpeed, speedUnit, getLocale())}{' '}
               {formatSpeedUnit(speedUnit)}
             </span>
           </div>

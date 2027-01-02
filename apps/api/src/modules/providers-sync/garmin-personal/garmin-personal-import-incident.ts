@@ -7,10 +7,34 @@ import type {
 
 import { GarminPersonalError } from './garmin-personal-client';
 
+// Increment when a FIT parser or validation change can recover rejected recordings.
+export const PERSONAL_FIT_RULE_VERSION = 1;
+
+export function canRetryIncident(incident: {
+  resolvedAt: Date | null;
+  stage: string;
+  reason: string;
+  quarantineVersion: number | null;
+}) {
+  return (
+    !incident.resolvedAt &&
+    // The same rules would reject the same file again
+    incident.quarantineVersion !== PERSONAL_FIT_RULE_VERSION &&
+    ['download', 'parse', 'store', 'processing'].includes(incident.stage) &&
+    ![
+      'fit_not_activity',
+      'fit_multisport_unsupported',
+      'fit_limit',
+      'matching_review',
+    ].includes(incident.reason)
+  );
+}
+
 export class PersonalActivityImportFailure extends Error {
   constructor(
     readonly stage: 'download' | 'parse',
     readonly original: unknown,
+    readonly validationRejected = false,
   ) {
     super('Garmin Personal activity import failed');
   }
@@ -19,6 +43,7 @@ export class PersonalActivityImportFailure extends Error {
 export function personalActivityIncident(error: unknown): {
   stage: GarminPersonalIncidentStage;
   reason: GarminPersonalIncidentReason;
+  quarantineVersion?: number;
 } | null {
   const stage =
     error instanceof PersonalActivityImportFailure ? error.stage : 'store';
@@ -34,7 +59,14 @@ export function personalActivityIncident(error: unknown): {
     original instanceof BadRequestException &&
     original.message === 'FIT_INVALID'
   )
-    return { stage, reason: 'fit_invalid' };
+    return {
+      stage,
+      reason: 'fit_invalid',
+      ...(error instanceof PersonalActivityImportFailure &&
+      error.validationRejected
+        ? { quarantineVersion: PERSONAL_FIT_RULE_VERSION }
+        : {}),
+    };
   return {
     stage,
     reason:

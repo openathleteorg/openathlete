@@ -74,6 +74,22 @@ describe('mapWorkoutDtoToGarmin', () => {
     ]);
   });
 
+  it('sends strength sets and rests in the terms watches show exercises for', () => {
+    const { steps } = mapWorkoutDtoToGarmin(
+      workout([
+        step({ stepType: 'INTERVAL_ACTIVE', durationType: 'REPS' }),
+        step({ stepType: 'INTERVAL_REST', durationValue: 60 }),
+      ]),
+      SportType.STRENGTH,
+      'Session',
+      null,
+    ).segments[0];
+    expect(steps.map((s) => (s as GarminWorkoutStep).intensity)).toEqual([
+      'ACTIVE',
+      'REST',
+    ]);
+  });
+
   it('sends a zone target as the bounds of the athlete zone', () => {
     const garmin = firstStep(
       [step({ targets: [{ targetType: 'ZONE', targetValue: 42 }] })],
@@ -226,6 +242,35 @@ describe('mapWorkoutDtoToGarmin', () => {
       swim.secondaryTargetValueHigh,
     ]).toEqual([1, 1.2]);
     expect(rest.durationType).toBe('FIXED_REST');
+  });
+
+  it('gives the stroke, drill and equipment of a swimming step', () => {
+    const swim = step({
+      swimStroke: 'BREASTSTROKE',
+      swimDrill: 'KICK',
+      swimEquipment: 'PULL_BUOY',
+    });
+
+    expect(firstStep([swim], SportType.SWIMMING)).toMatchObject({
+      strokeType: 'BREASTSTROKE',
+      drillType: 'KICK',
+      equipmentType: 'SWIM_PULL_BUOY',
+    });
+    expect(firstStep([swim], SportType.RUNNING)).toMatchObject({
+      strokeType: null,
+      drillType: null,
+      equipmentType: null,
+    });
+  });
+
+  it('tells a technique drill in words', () => {
+    const garmin = firstStep(
+      [step({ name: 'Catch-up', swimDrill: 'DRILL' })],
+      SportType.SWIMMING,
+    );
+
+    expect(garmin.drillType).toBeNull();
+    expect(garmin.description).toMatch(/^Catch-up.*Drill/);
   });
 
   it('keeps targets Garmin cannot follow in the step description', () => {

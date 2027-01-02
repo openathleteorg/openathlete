@@ -7,7 +7,10 @@ import { ActivityImportedEvent } from 'src/events';
 import { streamChannels } from 'src/modules/core/helpers/stored-stream';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
-import { activityDayStart } from '../modules/core/helpers/training-load';
+import {
+  InsufficientPowerCoverageError,
+  activityDayStart,
+} from '../modules/core/helpers/training-load';
 import { TrainingLoadService } from '../modules/core/services/training-load.service';
 
 /**
@@ -188,6 +191,12 @@ export class TrainingLoadListener {
           } catch (error) {
             const message =
               error instanceof Error ? error.message : String(error);
+            if (error instanceof InsufficientPowerCoverageError) {
+              this.logger.debug(
+                `No POWER_TSS for activity ${eventActivityId}: ${message}`,
+              );
+              return;
+            }
             this.logger.error(
               `Failed to calculate POWER_TSS for activity ${eventActivityId}: ${message}`,
             );

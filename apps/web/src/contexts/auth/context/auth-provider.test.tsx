@@ -12,6 +12,7 @@ vi.mock('@/api/user', () => ({ UserAPI: api }));
 vi.mock('@/utils/push-notifications', () => ({
   initializePushNotifications: () => Promise.resolve(),
   sendPendingTokenIfAny: () => undefined,
+  unregisterPushNotifications: () => undefined,
 }));
 vi.mock('posthog-js', () => ({
   default: { identify: vi.fn(), capture: vi.fn(), reset: vi.fn() },

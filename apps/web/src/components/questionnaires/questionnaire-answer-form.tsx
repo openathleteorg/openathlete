@@ -25,6 +25,8 @@ import {
 
 interface P {
   form: QuestionnaireForm;
+  /** Placed by the athlete for themselves: no coach reads it */
+  forSelf?: boolean;
   onDone?: () => void;
 }
 
@@ -38,7 +40,7 @@ const answersInOneTap = (question: Question, value: AnswerInput) =>
  * The athlete answers, or changes their answers while they still may. The
  * same checks run here and in the API, so a refusal shows on its question.
  */
-export function QuestionnaireAnswerForm({ form, onDone }: P) {
+export function QuestionnaireAnswerForm({ form, forSelf, onDone }: P) {
   const { questions, occurrence } = form;
   const [values, setValues] = useState<Record<number, AnswerInput>>(() =>
     Object.fromEntries(
@@ -105,7 +107,7 @@ export function QuestionnaireAnswerForm({ form, onDone }: P) {
       {
         onSuccess: () => {
           toast.success(
-            editing
+            editing || forSelf
               ? m.questionnaire_answers_updated()
               : m.questionnaire_answers_sent(),
           );

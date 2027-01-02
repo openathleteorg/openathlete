@@ -16,6 +16,10 @@ export const GarminPersonalAPI = {
     client
       .get<GarminPersonalIncidents>(`${path}/incidents`, { params: { page } })
       .then((r) => r.data),
+  retryIncident: (id: number) =>
+    client
+      .post<GarminPersonalSyncResponse>(`${path}/incidents/${id}/retry`)
+      .then((r) => r.data),
   metricsStatus: () =>
     client
       .get<GarminPersonalMetricsStatus>(`${path}/metrics`)

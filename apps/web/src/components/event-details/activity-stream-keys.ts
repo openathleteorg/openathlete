@@ -29,6 +29,8 @@ export const ACTIVITY_STREAM_KEYS = [
   'stepLength',
   'respiration',
   'stanceTime',
+  'leftRightBalance',
   'dfaAlpha1',
   'wbal',
+  'torque',
 ];

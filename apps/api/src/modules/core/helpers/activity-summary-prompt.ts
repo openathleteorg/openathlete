@@ -58,7 +58,9 @@ export function analyseStream(stream: ActivityStream | null): StreamAnalysis {
   if (!stream || !time?.length) return { climbs: [] };
   const analysis: StreamAnalysis = { climbs: [] };
 
-  const power = stream.watts?.some((w) => w > 0) ? stream.watts : undefined;
+  const power = stream.watts?.some((w) => w !== null && w > 0)
+    ? stream.watts
+    : undefined;
   const speed = forwardSpeed(stream);
   const pace = stream.gap?.length ? stream.gap : speed;
   const output = power ?? pace;

@@ -275,3 +275,12 @@ test('browser-based MCP clients may call the endpoint from any origin', async ({
   });
   expect(app.headers()['access-control-allow-origin']).toBeUndefined();
 });
+
+test('refuses a file link the API did not sign', async ({ request }) => {
+  const response = await request.get(
+    `${MCP_URL}/files/1.1.${Date.now() + 60_000}.forged`,
+    { headers: apiHeaders() },
+  );
+  expect(response.status()).toBe(403);
+  expect((await response.json()).message).toContain('get_activity_file');
+});

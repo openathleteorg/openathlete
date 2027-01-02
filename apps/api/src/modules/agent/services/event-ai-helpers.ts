@@ -417,17 +417,34 @@ ${context}
 Adapt the intensity and volume to them: high fatigue, soreness, stress or poor sleep call for an easier session.`;
 }
 
+/** The metrics a target can refer to: weight, sleep and the like stay here */
+const TARGET_METRICS: ReadonlySet<string> = new Set([
+  METRIC_TYPE.HR_MAX,
+  METRIC_TYPE.HR_REST,
+  METRIC_TYPE.HR_THRESHOLD,
+  METRIC_TYPE.HR_RESERVE,
+  METRIC_TYPE.VMA,
+  METRIC_TYPE.PACE_THRESHOLD,
+  METRIC_TYPE.FTP_RUNNING,
+  METRIC_TYPE.FTP_CYCLING,
+  METRIC_TYPE.CRITICAL_POWER_RUNNING,
+  METRIC_TYPE.CRITICAL_POWER_CYCLING,
+]);
+
 /**
  * Build metrics context string for prompt
  */
 export function buildMetricsContext(
   latestMetrics: Record<METRIC_TYPE, number>,
 ): string {
-  if (Object.keys(latestMetrics).length === 0) {
+  const entries = Object.entries(latestMetrics).filter(([type]) =>
+    TARGET_METRICS.has(type),
+  );
+  if (entries.length === 0) {
     return 'No metrics available';
   }
 
-  const metricsList = Object.entries(latestMetrics)
+  const metricsList = entries
     .map(([type, value]) => `  ${type}: ${value}`)
     .join('\n');
 

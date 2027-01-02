@@ -33,7 +33,7 @@ const sourceOf = (activity: {
     ? garminSourceLabel(activity.deviceName)
     : null;
 
-/** The runs and rides of one athlete a route can be taken from */
+/** The runs, rides and ski sessions of one athlete a route can be taken from */
 @Injectable()
 export class RouteRunService {
   constructor(

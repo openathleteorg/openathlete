@@ -226,3 +226,38 @@ describe('normalizeWorkoutForExport', () => {
     });
   });
 });
+
+describe('swimming step fields', () => {
+  const swim = {
+    swimStroke: 'IM',
+    swimDrill: 'PULL',
+    swimEquipment: 'PADDLES',
+  };
+  const swimming = (fields: object) =>
+    ({
+      ...stored,
+      steps: [{ ...stored.steps[0], repeatBlock: null, ...fields }],
+    }) as never;
+
+  it('go from the database to a copy', () => {
+    const dto = mapPrismaWorkoutToDto(swimming(swim));
+    expect(dto.steps[0]).toMatchObject(swim);
+
+    const create = mapWorkoutDtoToPrisma(
+      normalizeWorkoutForCreate({ steps: dto.steps }),
+    ) as { steps: { create: object[] } };
+    expect(create.steps.create[0]).toMatchObject(swim);
+  });
+
+  it('change what is sent to a watch only when set', () => {
+    const sent = (fields: object) =>
+      normalizeWorkoutForExport({
+        sport: SPORT_TYPE.SWIMMING,
+        workout: mapPrismaWorkoutToDto(swimming(fields)),
+      }).steps[0];
+
+    expect(sent(swim)).toMatchObject(swim);
+    // Another key would change the hash and send every workout again
+    expect(Object.keys(sent({}))).not.toContain('swimStroke');
+  });
+});

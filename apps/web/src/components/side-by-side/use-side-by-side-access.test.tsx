@@ -42,19 +42,19 @@ describe('useSideBySideAccess', () => {
     mocks.athletes = [real(2), DEMO, real(3)];
   });
 
-  it('opens every pair without billing or with a Coach plan', () => {
+  it('opens every athlete without billing or with a Coach plan', () => {
     const access = read();
     expect(access).toMatchObject({ hidden: false, locked: false });
     expect(access.firstId).toBeUndefined();
-    expect(access.isLocked(2, 3)).toBe(false);
+    expect(access.isLocked(2)).toBe(false);
   });
 
-  it('opens only the pairs with the demo athlete when locked', () => {
+  it('opens only the demo athlete when locked', () => {
     mocks.feature.locked = true;
     const access = read();
     expect(access).toMatchObject({ locked: false, firstId: 1 });
-    expect(access.isLocked(2, 1)).toBe(false);
-    expect(access.isLocked(2, 3)).toBe(true);
+    expect(access.isLocked(1)).toBe(false);
+    expect(access.isLocked(2)).toBe(true);
   });
 
   it('opens nothing when locked without a demo athlete', () => {
@@ -62,9 +62,9 @@ describe('useSideBySideAccess', () => {
     mocks.athletes = [real(2), real(3)];
     const access = read();
     expect(access.locked).toBe(true);
-    expect(access.isLocked(2, 3)).toBe(true);
+    expect(access.isLocked(2)).toBe(true);
     // A missing side is not a missing demo athlete
-    expect(access.isLocked(2, undefined)).toBe(true);
+    expect(access.isLocked(undefined)).toBe(true);
   });
 
   it('stays out of sight with a single athlete, or where nothing is sold', () => {

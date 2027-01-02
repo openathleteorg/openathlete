@@ -101,6 +101,23 @@ export type GetStatisticsTrendsQueryDto = z.infer<
   typeof getStatisticsTrendsQuerySchema
 >;
 
+export const getStatisticsDurabilityQuerySchema = statisticsPeriodSchema
+  .required({ sport: true })
+  .extend({
+    /**
+     * 1 from the apps that know DRIFT_GROUND_CONTACT: those released before
+     * it crash on a kind they have no label for
+     */
+    groundContact: z
+      .string()
+      .transform((value) => value === '1')
+      .optional(),
+  })
+  .refine(orderedPeriod, orderedPeriodError);
+export type GetStatisticsDurabilityQueryDto = z.infer<
+  typeof getStatisticsDurabilityQuerySchema
+>;
+
 export const getStatisticsFiltersQuerySchema = z.object({
   athleteId: z.coerce.number().int().positive(),
 });
@@ -403,14 +420,24 @@ export const statisticsDurabilitySchema = z.object({
   /** How much the output dropped and the heart rate rose, by outing length */
   series: z.array(
     z.object({
-      kind: z.enum(['DRIFT_PACE', 'DRIFT_POWER', 'DRIFT_HEARTRATE']),
+      kind: z.enum([
+        'DRIFT_PACE',
+        'DRIFT_POWER',
+        'DRIFT_HEARTRATE',
+        'DRIFT_GROUND_CONTACT',
+      ]),
       classes: z.array(quantilesSchema.extend({ fromHours: z.number() })),
     }),
   ),
   /** Every outing, for the cloud */
   outings: z.array(
     z.object({
-      kind: z.enum(['DRIFT_PACE', 'DRIFT_POWER', 'DRIFT_HEARTRATE']),
+      kind: z.enum([
+        'DRIFT_PACE',
+        'DRIFT_POWER',
+        'DRIFT_HEARTRATE',
+        'DRIFT_GROUND_CONTACT',
+      ]),
       hours: z.number(),
       percent: z.number(),
     }),

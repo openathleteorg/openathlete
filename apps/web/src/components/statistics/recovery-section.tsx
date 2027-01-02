@@ -1,5 +1,6 @@
 import { useStatisticsRecoveryQuery } from '@/api/statistics';
 import { m } from '@/paraglide/messages';
+import { formatNumber } from '@/utils/number-format';
 
 import { GarminAttribution } from '../garmin-attribution/garmin-attribution';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
@@ -37,7 +38,7 @@ const SERIES = (): Series[] => [
     key: 'hrv',
     title: m.statistics_recovery_hrv(),
     value: ({ hrv }) => hrv,
-    format: (value) => value.toFixed(2),
+    format: (value) => formatNumber(value, 2),
     color: 'var(--chart-2)',
     estimate: true,
   },
@@ -54,7 +55,7 @@ const SERIES = (): Series[] => [
     title: m.statistics_recovery_sleep(),
     unit: 'h',
     value: ({ sleepHours }) => sleepHours,
-    format: (value) => value.toFixed(1),
+    format: (value) => formatNumber(value, 1),
     color: 'var(--chart-4)',
   },
 ];

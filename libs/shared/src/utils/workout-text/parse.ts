@@ -1,6 +1,9 @@
-import type {
-  CreateWorkoutStepDto,
-  CreateWorkoutStepTarget,
+import { z } from 'zod';
+
+import {
+  type CreateWorkoutStepDto,
+  type CreateWorkoutStepTarget,
+  swimStepFields,
 } from '../../types/dtos/core/workout.dto';
 import {
   TRAINING_ZONE_TYPE,
@@ -101,6 +104,14 @@ const INTENSITY_TYPES: Record<string, WORKOUT_STEP_TYPE> = {
   steady: WORKOUT_STEP_TYPE.STEADY,
   free: WORKOUT_STEP_TYPE.FREE,
 };
+
+/** "stroke=breaststroke drill=kick equipment=fins", in a swim only */
+const SWIM_FIELDS: Record<string, keyof typeof swimStepFields> = {
+  stroke: 'swimStroke',
+  drill: 'swimDrill',
+  equipment: 'swimEquipment',
+};
+const swimStepSchema = z.object(swimStepFields);
 
 /** Zone type "Z3" alone means for this sport, among those the athlete has */
 export function defaultZoneType(
@@ -234,6 +245,23 @@ function parseStepText(
         continue;
       }
       (current ?? start(null, null, token.from)).node.explicitType = type;
+      continue;
+    }
+
+    const swim = isSwimmingSport(sport)
+      ? word.match(/^(stroke|drill|equipment)=(\w+)$/)
+      : null;
+    if (swim) {
+      const parsed = swimStepSchema.safeParse({
+        [SWIM_FIELDS[swim[1]]]: swim[2].toUpperCase(),
+      });
+      if (!parsed.success) {
+        fail('unknown_token', token, current);
+        continue;
+      }
+      current = current ?? start(null, null, token.from);
+      Object.assign(current.node.step, parsed.data);
+      current.node.to = token.to;
       continue;
     }
 
@@ -892,7 +920,7 @@ export function isReservedWord(word: string, sport: SPORT_TYPE): boolean {
     !!parseDuration(folded, sport) ||
     !!parseTarget(folded, undefined) ||
     !!parseOnOff(folded, sport) ||
-    /^intensity=/.test(folded) ||
+    /^(intensity|stroke|drill|equipment)=/.test(folded) ||
     /^\d+\s*[x×]$/.test(folded) ||
     (/^r.+/.test(folded) && !!parseDuration(folded.slice(1), sport))
   );

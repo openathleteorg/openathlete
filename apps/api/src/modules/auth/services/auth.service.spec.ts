@@ -2,7 +2,7 @@ import { sign } from 'jsonwebtoken';
 
 import { ConflictException, UnauthorizedException } from '@nestjs/common';
 
-import { AuthService } from './auth.service';
+import { AuthService, isSessionToken } from './auth.service';
 
 function setup() {
   const existing = { userId: 7, email: 'runner@example.com' };
@@ -81,6 +81,79 @@ describe('AuthService.loginWithFirebase', () => {
   });
 });
 
+describe('a provider signs in to an account nobody had proven', () => {
+  const createdAt = new Date('2026-12-01T10:00:00Z');
+  const firebaseAt = (identityCreatedAt: Date | undefined) => {
+    const { service, prisma, userService } = setup();
+    const confirmEmailByProvider = jest.fn();
+    Object.assign(userService, { confirmEmailByProvider });
+    prisma.user.findFirst.mockReset().mockResolvedValue({
+      userId: 7,
+      email: 'runner@example.com',
+      emailVerifiedAt: null,
+      createdAt,
+    });
+    return {
+      confirmEmailByProvider,
+      prisma,
+      signIn: () =>
+        service.providerAccount({
+          email: 'runner@example.com',
+          createdAt: identityCreatedAt,
+        }),
+    };
+  };
+
+  it('keeps the access of an account this provider opened', async () => {
+    const { signIn, confirmEmailByProvider } = firebaseAt(
+      new Date(createdAt.getTime() - 2000),
+    );
+    await signIn();
+    expect(confirmEmailByProvider).toHaveBeenCalledWith(7, {
+      keepAccess: true,
+    });
+  });
+
+  it.each([new Date('2026-12-20T10:00:00Z'), undefined])(
+    'closes the access given before (identity of %s)',
+    async (identityCreatedAt) => {
+      const { signIn, confirmEmailByProvider } = firebaseAt(identityCreatedAt);
+      await signIn();
+      expect(confirmEmailByProvider).toHaveBeenCalledWith(7, {
+        keepAccess: false,
+      });
+    },
+  );
+
+  it('changes nothing once the address is proven', async () => {
+    const { signIn, confirmEmailByProvider, prisma } = firebaseAt(undefined);
+    prisma.user.findFirst.mockResolvedValue({
+      userId: 7,
+      email: 'runner@example.com',
+      emailVerifiedAt: createdAt,
+      createdAt,
+    });
+    await signIn();
+    expect(confirmEmailByProvider).not.toHaveBeenCalled();
+  });
+});
+
+describe('isSessionToken', () => {
+  const HOUR = 3600;
+  it.each([
+    [{ use: 'access' }, 'access', true],
+    [{ use: 'refresh' }, 'access', false],
+    [{ use: 'access' }, 'refresh', false],
+    // Signed before the claim existed
+    [{ iat: 0, exp: HOUR }, 'access', true],
+    [{ iat: 0, exp: HOUR }, 'refresh', false],
+    [{ iat: 0, exp: 30 * 24 * HOUR }, 'refresh', true],
+    [{ iat: 0, exp: 30 * 24 * HOUR }, 'access', false],
+  ] as const)('%j as %s: %s', (payload, use, expected) => {
+    expect(isSessionToken(payload, use)).toBe(expected);
+  });
+});
+
 describe('AuthService.providerAccount', () => {
   it('forwards auto-provisioning to the account creation', async () => {
     const { service, prisma, userService } = setup();
@@ -146,7 +219,7 @@ describe('sessions after a password reset', () => {
   });
   const refreshToken = () =>
     sign(
-      { ...payload, exp: Math.floor(Date.now() / 1000) + 3600 },
+      { ...payload, use: 'refresh', exp: Math.floor(Date.now() / 1000) + 3600 },
       'test-jwt-secret-at-least-32-characters-long',
     );
 
@@ -158,9 +231,9 @@ describe('sessions after a password reset', () => {
       findUnique: jest.fn().mockResolvedValue(user),
     });
 
-    await expect(service.validateUser(payload as never)).rejects.toThrow(
-      UnauthorizedException,
-    );
+    await expect(
+      service.validateUser({ ...payload, use: 'access' } as never),
+    ).rejects.toThrow(UnauthorizedException);
     await expect(service.refresh(refreshToken())).rejects.toThrow(
       UnauthorizedException,
     );
@@ -177,7 +250,10 @@ describe('sessions after a password reset', () => {
       findUnique: jest.fn().mockResolvedValue(user),
     });
 
-    const session = await service.validateUser(payload as never);
+    const session = await service.validateUser({
+      ...payload,
+      use: 'access',
+    } as never);
     expect(session.userId).toBe(7);
     expect(session).not.toHaveProperty('passwordChangedAt');
     await expect(service.refresh(refreshToken())).resolves.toEqual({

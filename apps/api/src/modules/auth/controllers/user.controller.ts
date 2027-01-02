@@ -9,6 +9,7 @@ import {
   Get,
   HttpCode,
   Inject,
+  NotFoundException,
   Patch,
   Post,
   Put,
@@ -22,6 +23,7 @@ import {
   ApiBearerAuth,
   ApiBody,
   ApiOperation,
+  ApiProduces,
   ApiQuery,
   ApiResponse,
   ApiTags,
@@ -34,6 +36,7 @@ import {
   CompleteOnboardingDto,
   CreateAccountDto,
   Feature,
+  OriginalFilesSummaryDto,
   PasswordResetDto,
   PasswordResetRequestDto,
   ReferralCodeDto,
@@ -59,6 +62,7 @@ import { Language } from 'src/common/constants/languages.constant';
 import { RATE_LIMITS } from 'src/common/security/rate-limits';
 
 import { PrismaService } from '../../prisma/services/prisma.service';
+import { ActivityFileExportService } from '../../stored-files/activity-file-export.service';
 import { FeatureAccessService } from '../../subscription/services/feature-access.service';
 import { JwtUser } from '../decorators';
 import { AuthUser } from '../decorators/user.decorator';
@@ -72,6 +76,7 @@ export class UserController {
   constructor(
     private userService: UserService,
     private readonly accountExportService: AccountExportService,
+    private readonly activityFileExport: ActivityFileExportService,
     private readonly prisma: PrismaService,
     @Inject(forwardRef(() => FeatureAccessService))
     private readonly features: FeatureAccessService,
@@ -148,6 +153,46 @@ export class UserController {
     await this.accountExportService.export(user.userId, res, {
       includeStreams: includeStreams === 'true',
     });
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
+  @Get('me/export/original-files/summary')
+  @ApiOperation({
+    summary: 'How many original files the user can download',
+    description:
+      'Number and total size in bytes of the files that GET /user/me/export/original-files returns. Zero on an instance that keeps none.',
+  })
+  @ApiResponse({ status: 200, description: '{ count, size }' })
+  getOriginalFilesSummary(
+    @JwtUser() user: AuthUser,
+  ): Promise<OriginalFilesSummaryDto> {
+    return this.activityFileExport.summary(user.userId);
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
+  @Throttle(RATE_LIMITS.dataExport)
+  @Get('me/export/original-files')
+  @ApiOperation({
+    summary: 'Download the original files of all the user’s activities',
+    description:
+      'GDPR data portability: the files the user’s own activities were imported from (FIT, GPX or TCX), byte for byte, as one ZIP archive. Each name carries the id of its event in GET /user/me/export. A file the storage lost is listed in missing.txt. When the storage fails on the way, the connection is cut: an archive that ends is complete.',
+  })
+  @ApiProduces('application/zip')
+  @ApiResponse({ status: 200, description: 'ZIP file download' })
+  @ApiResponse({ status: 404, description: 'No original file to download' })
+  async exportOriginalFiles(@JwtUser() user: AuthUser, @Res() res: Response) {
+    const { count } = await this.activityFileExport.summary(user.userId);
+    if (!count) throw new NotFoundException('No original file to download');
+    const date = new Date().toISOString().slice(0, 10);
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="openathlete-original-files-${date}.zip"`,
+    );
+    res.setHeader('Cache-Control', 'private, no-store');
+    await this.activityFileExport.write(user.userId, res);
   }
 
   @Throttle(RATE_LIMITS.signup)
@@ -751,6 +796,34 @@ export class UserController {
     body: UpdatePushTokenDto,
   ) {
     return this.userService.updatePushToken(user, body.pushToken);
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
+  @Delete('push-token')
+  @ApiOperation({
+    summary: 'Stop push notifications on a device',
+    description:
+      'Called by the app when signing out: forgets the push token of the device, unless the user has registered another device since.',
+  })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: { pushToken: { type: 'string', minLength: 1 } },
+      required: ['pushToken'],
+    },
+  })
+  @ApiResponse({ status: 200, description: 'Push token forgotten' })
+  @ApiResponse({
+    status: 401,
+    description: 'Unauthorized - invalid or missing authentication token',
+  })
+  removePushToken(
+    @JwtUser() user: AuthUser,
+    @Body(new ZodValidationPipe(updatePushTokenDtoSchema))
+    body: UpdatePushTokenDto,
+  ) {
+    return this.userService.removePushToken(user, body.pushToken);
   }
 
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)

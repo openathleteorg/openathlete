@@ -1,5 +1,6 @@
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
+import { getLocale } from '@/paraglide/runtime';
 import { X } from 'lucide-react';
 import { useMemo } from 'react';
 
@@ -52,7 +53,7 @@ export function SelectionStats({ stream, sport, domain, xAxis, onClear }: P) {
 
   if (!stats) return null;
   const speed = (value: number) =>
-    `${formatSpeed(value, speedUnit)} ${formatSpeedUnit(speedUnit)}`;
+    `${formatSpeed(value, speedUnit, getLocale())} ${formatSpeedUnit(speedUnit)}`;
 
   return (
     <section
@@ -120,6 +121,12 @@ export function SelectionStats({ stream, sport, domain, xAxis, onClear }: P) {
             value={`${Math.round(stats.averageCadence * cadenceFactor(sport))} ${
               cadenceFactor(sport) === 2 ? m.ppm() : m.rpm()
             }`}
+          />
+        )}
+        {stats.averageTorque !== undefined && (
+          <Figure
+            label={m.average_torque()}
+            value={`${Math.round(stats.averageTorque)} Nm`}
           />
         )}
         {config.showElevation && stats.elevationGainM !== undefined && (

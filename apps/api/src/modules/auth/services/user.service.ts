@@ -36,6 +36,7 @@ import {
 
 import { Language } from 'src/common/constants/languages.constant';
 import { defaultHeartrateZones } from 'src/common/constants/training-zones.constant';
+import { peppersOf } from 'src/common/security/peppers';
 import { maskEmail } from 'src/common/utils/mask-email';
 import { zonedInstant } from 'src/common/utils/time-zone';
 import { HeartRateProfileChangedEvent, SendEmailEvent } from 'src/events';
@@ -63,7 +64,8 @@ const NEW_ACCOUNT_MS = 24 * 60 * 60 * 1000;
 @Injectable()
 export class UserService {
   private readonly logger = new Logger();
-  HASH_PEPPER: Buffer | undefined;
+  /** The current pepper first */
+  private readonly peppers: (Buffer | undefined)[];
 
   constructor(
     private readonly prisma: PrismaService,
@@ -76,9 +78,10 @@ export class UserService {
     @Optional() private readonly analytics?: AnalyticsService,
     @Optional() private readonly resendContacts?: ResendContactsService,
   ) {
-    this.HASH_PEPPER = this.configService.get('HASH_PEPPER')
-      ? Buffer.from(this.configService.get('HASH_PEPPER'))
-      : undefined;
+    const peppers = peppersOf(this.configService);
+    this.peppers = peppers.length
+      ? peppers.map((pepper) => Buffer.from(pepper))
+      : [undefined];
   }
 
   /**
@@ -182,7 +185,7 @@ export class UserService {
 
   public hashPassword = async (plainPassword: string) =>
     await argon2.hash(plainPassword, {
-      secret: this.HASH_PEPPER,
+      secret: this.peppers[0],
     });
 
   public getMe = async (user: AuthUser) => {
@@ -205,6 +208,7 @@ export class UserService {
         accentTheme: true,
         coachDashboard: true,
         hiddenActivityTracks: true,
+        activityLayout: true,
         supportReminderDismissedAt: true,
         supportReminderDismissCount: true,
         supporterNudgeSeenAt: true,
@@ -237,6 +241,11 @@ export class UserService {
   };
 
   public updatePushToken = async (user: AuthUser, pushToken: string) => {
+    // A device notifies the account signed in on it, not the one before
+    await this.prisma.user.updateMany({
+      where: { pushToken, userId: { not: user.userId } },
+      data: { pushToken: null },
+    });
     const currentUser = await this.prisma.user.findUnique({
       where: { userId: user.userId },
       select: { pushToken: true },
@@ -250,6 +259,15 @@ export class UserService {
       this.logger.log(`Updated push token for user ${user.userId}`);
     }
 
+    return { success: true };
+  };
+
+  /** Signed out of a device: another one registered since keeps its token */
+  public removePushToken = async (user: AuthUser, pushToken: string) => {
+    await this.prisma.user.updateMany({
+      where: { userId: user.userId, pushToken },
+      data: { pushToken: null },
+    });
     return { success: true };
   };
 
@@ -370,6 +388,10 @@ export class UserService {
         data: {
           email: normalizedEmail,
           password: hashedPassword,
+          // The provider vouches for the address; a coach invitation's token
+          // is only ever in the email sent to it
+          emailVerifiedAt:
+            emailFromProvider || coachInvitationToken ? new Date() : null,
           firstName: firstName,
           lastName: lastName,
           // The language the app was shown in; absent, the column's default
@@ -460,6 +482,7 @@ export class UserService {
         accentTheme: data.accentTheme,
         coachDashboard: data.coachDashboard,
         hiddenActivityTracks: data.hiddenActivityTracks,
+        activityLayout: data.activityLayout,
         supportReminderDismissedAt: data.supportReminderDismissed
           ? new Date()
           : undefined,
@@ -505,6 +528,7 @@ export class UserService {
         accentTheme: true,
         coachDashboard: true,
         hiddenActivityTracks: true,
+        activityLayout: true,
         supportReminderDismissedAt: true,
         supportReminderDismissCount: true,
         supporterNudgeSeenAt: true,
@@ -562,17 +586,27 @@ export class UserService {
     const { pass_string, pass_hash } = params || {};
     const { email } = options || {};
 
-    const areCredentialsValid = await argon2.verify(pass_hash, pass_string, {
-      secret: this.HASH_PEPPER,
-    });
-    if (!areCredentialsValid) {
+    let pepper = -1;
+    for (const [index, secret] of this.peppers.entries()) {
+      if (await argon2.verify(pass_hash, pass_string, { secret })) {
+        pepper = index;
+        break;
+      }
+    }
+    if (pepper < 0) {
       this.logger.log(
         `Invalid credentials for user${email ? ` ${maskEmail(email)}` : ''}`,
       );
       throw new UnauthorizedException();
     }
 
-    return areCredentialsValid;
+    if (pepper > 0) {
+      // Hashed with the previous pepper: the next sign-in no longer needs it
+      await this.prisma.user.updateMany({
+        where: { password: pass_hash },
+        data: { password: await this.hashPassword(pass_string) },
+      });
+    }
   }
 
   public passwordResetRequest = async (body: PasswordResetRequestDto) => {
@@ -626,17 +660,58 @@ export class UserService {
       throw new UnauthorizedException();
     }
 
-    const hashedPassword = await this.hashPassword(body.password);
+    await this.replacePassword(user.userId, body.password);
+  };
 
+  /**
+   * Sets a password for someone who proved they read the mailbox, and closes
+   * every other way into the account: sessions, AI assistants, calendar
+   * subscription, push device and pending links.
+   */
+  private async replacePassword(userId: number, password: string) {
+    const hashedPassword = await this.hashPassword(password);
     if (!hashedPassword) {
       throw new BadRequestException('Failed to hash password');
     }
+    const now = new Date();
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { userId },
+        data: {
+          password: hashedPassword,
+          passwordChangedAt: now,
+          emailVerifiedAt: now,
+          pushToken: null,
+        },
+      }),
+      this.prisma.athlete.updateMany({
+        where: { userId },
+        data: { calendarFeedToken: null },
+      }),
+      this.prisma.mcpGrant.deleteMany({ where: { userId } }),
+      this.prisma.oAuthAuthorizationCode.deleteMany({ where: { userId } }),
+      this.prisma.token.deleteMany({ where: { userId } }),
+    ]);
+  }
 
+  /**
+   * A provider vouched for the address of an account nobody had proven yet.
+   * Whoever opened it with a password may be someone else: unless the
+   * account came from that provider, their access ends here.
+   */
+  async confirmEmailByProvider(
+    userId: number,
+    { keepAccess }: { keepAccess: boolean },
+  ): Promise<void> {
+    if (!keepAccess) {
+      await this.replacePassword(userId, randomBytes(32).toString('base64url'));
+      return;
+    }
     await this.prisma.user.update({
-      where: { userId: user.userId },
-      data: { password: hashedPassword, passwordChangedAt: new Date() },
+      where: { userId },
+      data: { emailVerifiedAt: new Date() },
     });
-  };
+  }
 
   public completeOnboarding = async (
     user: AuthUser,

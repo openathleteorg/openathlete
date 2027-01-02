@@ -23,6 +23,7 @@ import {
   SHIFTABLE_TYPES,
   SOURCE_INCLUDE,
   copyOf,
+  copyableBy,
   resolvedStepsOf,
 } from './event-copy';
 import { EventService } from './event.service';
@@ -73,6 +74,7 @@ export class EventSeriesService {
     if (!source) {
       throw new NotFoundException('Event not found');
     }
+    await copyableBy(this.prisma, user.userId, [source]);
 
     const timeZone = source.athlete?.user.timeZone ?? 'UTC';
     const last = Math.min(

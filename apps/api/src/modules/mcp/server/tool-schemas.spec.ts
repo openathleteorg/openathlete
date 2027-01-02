@@ -25,7 +25,11 @@ import { registerQuestionnaireTools } from './tools/questionnaire.tools';
 
 async function listTools(healthFree = false) {
   const server = new McpServer({ name: 'test', version: '1' });
-  const ctx = { healthFree } as ToolContext;
+  const ctx = {
+    healthFree,
+    mentionsWriteTools: true,
+    offersCoachTools: true,
+  } as ToolContext;
   const deps = {} as ToolDeps;
   for (const register of [
     // The factory leaves recorded-activity changes and gear out of the
@@ -108,10 +112,16 @@ describe('MCP tool definitions', () => {
     const tools = await listTools();
     const link = tools.find((tool) => tool.name === 'link_activity');
     expect(link?.description).toMatch(/wait for their yes/);
-    expect(serverInstructions(false)).toMatch(
+    const instructions = (healthFree: boolean) =>
+      serverInstructions({
+        healthFree,
+        mentionsWriteTools: true,
+        offersCoachTools: true,
+      });
+    expect(instructions(false)).toMatch(
       /link_activity once the user confirmed which activity it was/,
     );
-    expect(serverInstructions(true)).not.toMatch(/link_activity/);
+    expect(instructions(true)).not.toMatch(/link_activity/);
   });
 
   it('keep illness and injury periods for other clients', async () => {
@@ -167,4 +177,37 @@ describe('MCP tool definitions', () => {
       'list_exercises',
     );
   });
+
+  // Found wherever a step appears: in the workout and in its repeat blocks
+  const targetItems = (schema: unknown): object[] => {
+    if (typeof schema !== 'object' || schema === null) return [];
+    return Object.entries(schema).flatMap(([key, value]) =>
+      key === 'targets'
+        ? [(value as { items: object }).items]
+        : targetItems(value),
+    );
+  };
+
+  it.each(['plan_sessions', 'update_session'])(
+    'show the targets of %s as one object, and as a union to ChatGPT',
+    async (name) => {
+      const targets = async (healthFree: boolean) => {
+        const tools = await listTools(healthFree);
+        const tool = tools.find((candidate) => candidate.name === name);
+        return targetItems(tool?.inputSchema);
+      };
+      const flat = await targets(false);
+      expect(flat).toHaveLength(2);
+      for (const target of flat) {
+        expect(target).toMatchObject({ type: 'object', required: ['type'] });
+      }
+      // Its tool list is reviewed: a change there needs a new review
+      const reviewed = await targets(true);
+      expect(reviewed).toHaveLength(2);
+      for (const target of reviewed) {
+        expect(target).toEqual({ anyOf: expect.any(Array) });
+        expect((target as { anyOf: unknown[] }).anyOf).toHaveLength(8);
+      }
+    },
+  );
 });

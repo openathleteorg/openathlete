@@ -10,6 +10,8 @@
  *   - recharge (P <  CP):  wbal = W' - (W' - wbal) * exp(-(CP - P) * dt / W')
  *     (exact exponential solution, independent of the step size)
  *   - wbal bounded to [0, W'], starting full (wbal = W').
+ *   - a missing sample (null) leaves wbal where it was: neither effort nor
+ *     recovery was measured.
  *
  * The recharge term is proportional to the remaining margin (W' - wbal), which
  * gives an exponential recharge with time constant tau = W' / (CP - P).
@@ -70,7 +72,7 @@ function applySegment(
  * @throws TypeError when CP or W' is invalid (non-finite, or W' <= 0).
  */
 export function wbalStream(
-  watts: readonly number[],
+  watts: readonly (number | null)[],
   cp: number,
   wPrime: number,
   times?: readonly number[],
@@ -92,7 +94,9 @@ export function wbalStream(
     // MAX_SAMPLE_HOLD: a sample's power covers at most 15 s; a longer interval
     // is a pause/signal loss, the excess counted at 0 W (recovery).
     const holdDt = Math.min(rawDt, MAX_SAMPLE_HOLD);
-    wb = clampWb(applySegment(wb, p, holdDt, cp, wPrime), wPrime);
+    if (p !== null) {
+      wb = clampWb(applySegment(wb, p, holdDt, cp, wPrime), wPrime);
+    }
     const coastDt = rawDt - holdDt;
     if (coastDt > 0) {
       wb = clampWb(applySegment(wb, 0, coastDt, cp, wPrime), wPrime);

@@ -23,6 +23,7 @@ import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { SubscriptionService } from 'src/modules/subscription/services/subscription.service';
 
 import {
+  AiAthleteConsentRequiredException,
   AiConsentRequiredException,
   AiHostedQuotaExceededException,
   AiNotConfiguredException,
@@ -133,7 +134,7 @@ export class AiModelResolverService implements OnApplicationBootstrap {
    * For a feature the user triggers. Throws when no model is available.
    * Work on an athlete's data (a coach planning their session) runs on the
    * user's key or allowance first, then on the athlete's Supporter
-   * allowance.
+   * allowance, and only if the athlete allowed it too.
    */
   async resolveForUser(
     task: AiFeatureTask,
@@ -148,6 +149,9 @@ export class AiModelResolverService implements OnApplicationBootstrap {
     if (resolved) {
       if (!(await this.hasDataSharingConsent(userId))) {
         throw new AiConsentRequiredException();
+      }
+      if (athleteId !== undefined) {
+        await this.assertAthleteConsent(userId, athleteId);
       }
       return resolved;
     }
@@ -191,6 +195,30 @@ export class AiModelResolverService implements OnApplicationBootstrap {
       if (resolved) return resolved;
     }
     return null;
+  }
+
+  /** A demo athlete is no one: there is no data of theirs to protect */
+  private async assertAthleteConsent(userId: number, athleteId: number) {
+    const athlete = await this.prisma.athlete.findUnique({
+      where: { athleteId },
+      select: {
+        user: {
+          select: {
+            userId: true,
+            aiDataSharingConsentAt: true,
+            demoOwnerId: true,
+          },
+        },
+      },
+    });
+    if (
+      !athlete ||
+      (athlete.user.userId !== userId &&
+        !athlete.user.demoOwnerId &&
+        !athlete.user.aiDataSharingConsentAt)
+    ) {
+      throw new AiAthleteConsentRequiredException();
+    }
   }
 
   /** The instance keys on the allowance of the athlete the user works for. */

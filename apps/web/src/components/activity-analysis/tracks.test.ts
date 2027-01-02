@@ -16,6 +16,13 @@ describe('sportTrackOrder', () => {
     ]);
     expect(sportTrackOrder(SPORT_TYPE.ROWING)).not.toContain('altitude');
   });
+
+  it('reads breathing next to heart rate on a ride', () => {
+    for (const sport of [SPORT_TYPE.CYCLING, SPORT_TYPE.VIRTUAL_RIDE]) {
+      const order = sportTrackOrder(sport);
+      expect(order[order.indexOf('heartrate') + 1]).toBe('respiration');
+    }
+  });
 });
 
 describe('buildChartRows', () => {
@@ -84,6 +91,16 @@ describe('buildChartRows', () => {
     ).toBe(85);
   });
 
+  it('shows the breathing rate of a ride that recorded one', () => {
+    const ride = { ...run, respiration: range(11, (i) => 25 + i) };
+    const { rows, tracks } = buildChartRows(ride, SPORT_TYPE.CYCLING, 'time');
+    expect(tracks).toContain('respiration');
+    expect(rows[3].respiration).toBe(28);
+    expect(
+      buildChartRows(run, SPORT_TYPE.CYCLING, 'time').tracks,
+    ).not.toContain('respiration');
+  });
+
   it('leaves out tracks with nothing in them', () => {
     const { tracks } = buildChartRows(
       { ...run, watts: range(11, () => 0) },
@@ -115,6 +132,14 @@ describe('buildChartRows', () => {
       'time',
     );
     expect(rows.map((row) => row.heartrate)).toEqual([140, null, 142]);
+  });
+
+  it('draws gaps where the pedals recorded no balance', () => {
+    const ride = { time: [0, 1, 2], leftRightBalance: [49, null, 51] };
+    const { rows, tracks } = buildChartRows(ride, SPORT_TYPE.CYCLING, 'time');
+    expect(tracks).toEqual(['leftRightBalance']);
+    expect(rows.map((row) => row.leftRightBalance)).toEqual([49, null, 51]);
+    expect(buildChartRows(ride, SPORT_TYPE.RUNNING, 'time').tracks).toEqual([]);
   });
 
   it('is empty without a time stream', () => {

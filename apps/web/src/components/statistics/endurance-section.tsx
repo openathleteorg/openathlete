@@ -1,5 +1,6 @@
 import { useStatisticsDurabilityQuery } from '@/api/statistics';
 import { m } from '@/paraglide/messages';
+import { formatNumber, formatPercent, formatTick } from '@/utils/number-format';
 import { useState } from 'react';
 import {
   Area,
@@ -35,6 +36,7 @@ const KIND_LABELS: Record<Kind, () => string> = {
   DRIFT_PACE: m.statistics_drift_pace,
   DRIFT_POWER: m.statistics_drift_power,
   DRIFT_HEARTRATE: m.statistics_drift_heartrate,
+  DRIFT_GROUND_CONTACT: m.statistics_drift_ground_contact,
 };
 
 function DriftChart({
@@ -68,16 +70,14 @@ function DriftChart({
           type="number"
           domain={[1, 'dataMax']}
           tick={{ fontSize: 11 }}
-          tickFormatter={(value: number) => `${Math.round(value * 10) / 10} h`}
+          tickFormatter={(value: number) => `${formatTick(value)} h`}
           allowDuplicatedCategory={false}
         />
         <YAxis
           dataKey="percent"
           width={40}
           tick={{ fontSize: 11 }}
-          tickFormatter={(value: number) =>
-            `${Math.round(value)}${m.percent_symbol()}`
-          }
+          tickFormatter={(value: number) => formatPercent(value / 100)}
         />
         <ReferenceLine y={0} stroke="var(--border)" />
         <Scatter
@@ -133,8 +133,8 @@ function Durability({ data }: { data: StatisticsDurabilityDto }) {
             kind: 'observation' as const,
             text: m.statistics_durability_read({
               what: KIND_LABELS[kind](),
-              percent: last.median.toFixed(1),
-              hours: last.fromHours,
+              percent: formatNumber(last.median, 1),
+              hours: formatTick(last.fromHours),
               count: last.count,
             }),
           },
@@ -150,7 +150,11 @@ function Durability({ data }: { data: StatisticsDurabilityDto }) {
           <CardTitle className="text-sm font-medium">
             {m.statistics_durability_title()}
           </CardTitle>
-          <MetricInfo metric="drift" />
+          <MetricInfo
+            metric={
+              kind === 'DRIFT_GROUND_CONTACT' ? 'groundContactDrift' : 'drift'
+            }
+          />
         </CardHeader>
         <CardContent className="space-y-3 p-4 pt-0">
           <SegmentTabs

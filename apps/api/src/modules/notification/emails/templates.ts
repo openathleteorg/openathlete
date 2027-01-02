@@ -1,6 +1,7 @@
 import { EmailId, EmailLanguage, EmailPropsFromId } from '@openathlete/shared';
 
 import { RenderedEmail } from './core/layout';
+import { buildAiAccessRequestEmail } from './templates/ai-access-request.template';
 import { buildAthleteInvitationExistingEmail } from './templates/athlete-invitation-existing.template';
 import { buildAthleteInvitationEmail } from './templates/athlete-invitation.template';
 import { buildAthleteJoinedEmail } from './templates/athlete-joined.template';
@@ -32,6 +33,7 @@ export const emailTemplates: {
   'athlete-invitation-existing': buildAthleteInvitationExistingEmail,
   'coach-invitation-new': buildCoachInvitationNewEmail,
   'coach-invitation-existing': buildCoachInvitationExistingEmail,
+  'ai-access-request': buildAiAccessRequestEmail,
   'athlete-waiting': buildAthleteWaitingEmail,
   'athlete-joined': buildAthleteJoinedEmail,
   // The lifecycle reminder, signed by the coach who sends it by hand

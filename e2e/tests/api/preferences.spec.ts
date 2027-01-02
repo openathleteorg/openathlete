@@ -16,6 +16,7 @@ test('keeps display preferences with the account', async ({ request }) => {
     data: {
       calendarDisplay: { view: 'season', seasonMonths: 12, coloredBy: 'RPE' },
       hiddenActivityTracks: { RUNNING: ['altitude'] },
+      activityLayout: ['comments', 'map'],
       supportReminderDismissed: true,
     },
   });
@@ -28,6 +29,7 @@ test('keeps display preferences with the account', async ({ request }) => {
     coloredBy: 'RPE',
   });
   expect(me.hiddenActivityTracks).toEqual({ RUNNING: ['altitude'] });
+  expect(me.activityLayout).toEqual(['comments', 'map']);
   expect(me.supportReminderDismissedAt).not.toBeNull();
 
   const refused = await request.patch(`${API_URL}/user`, {

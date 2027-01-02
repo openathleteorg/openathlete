@@ -138,8 +138,11 @@ function rolling(values: (number | null)[], time: number[]): number[] {
     let sum = 0;
     let weight = 0;
     for (let j = lo; j < hi; j++) {
+      const value = values[j];
+      // A dropout is no rest: the samples around it decide
+      if (value === null) continue;
       const dt = time[j + 1] - time[j];
-      sum += (values[j] ?? 0) * dt;
+      sum += value * dt;
       weight += dt;
     }
     result.push(weight > 0 ? sum / weight : (values[i] ?? 0));

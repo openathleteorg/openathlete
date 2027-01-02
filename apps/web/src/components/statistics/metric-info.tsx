@@ -80,6 +80,11 @@ const COPY: Record<
     what: m.metric_drift_what,
     limits: m.metric_drift_limits,
   },
+  groundContactDrift: {
+    name: m.statistics_drift_ground_contact,
+    what: m.metric_ground_contact_drift_what,
+    limits: m.metric_ground_contact_drift_limits,
+  },
   recordCoherence: {
     name: m.statistics_coherence_title,
     what: m.metric_coherence_what,

@@ -281,6 +281,40 @@ describe('Manual FIT parsing', () => {
     expect(stream.watts).toEqual([200, 201, 202]);
     expect(result.warnings).toContain('FIT_INCOMPLETE_CHANNELS');
   });
+  test.each([
+    { where: 'at the start', missing: 0, seconds: [0, 100, 101] },
+    { where: 'mid-ride', missing: 1, seconds: [0, 100, 200] },
+    { where: 'at the end', missing: 2, seconds: [0, 1, 101] },
+  ])(
+    'keeps power and cadence with an open gap $where (#398)',
+    async ({ missing, seconds }) => {
+      const samples = [0, 1, 2].map((i) =>
+        i === missing ? { power: undefined } : { cadence: 80 + i },
+      );
+      const result = await parse(fixture({ seconds, samples }));
+      const stream = uncompressActivityStream(
+        JSON.parse(JSON.stringify(result.details.stream)),
+      );
+      const open = (from: number) =>
+        [0, 1, 2].map((i) => (i === missing ? null : from + i));
+      expect(stream.watts).toEqual(open(200));
+      expect(stream.cadence).toEqual(open(80));
+      expect(result.warnings).not.toContain('FIT_INCOMPLETE_CHANNELS');
+    },
+  );
+  test('bridges power and cadence over a gap of up to 15 s', async () => {
+    const samples = [{ cadence: 80 }, { power: undefined }, { cadence: 90 }];
+    const at = async (seconds: number[]) =>
+      uncompressActivityStream(
+        (await parse(fixture({ seconds, samples }))).details.stream,
+      );
+    const bridged = await at([0, 5, 15]);
+    expect(bridged.watts?.[1]).toBeCloseTo(200 + 2 / 3, 6);
+    expect(bridged.cadence?.[1]).toBeCloseTo(80 + 10 / 3, 6);
+    const open = await at([0, 5, 16]);
+    expect(open.watts).toEqual([200, null, 202]);
+    expect(open.cadence).toEqual([80, null, 90]);
+  });
   test('stores aligned FIT speed, distance and timer pauses through GPS dropouts', async () => {
     const { details, warnings } = await parse(
       fixture({
@@ -460,6 +494,10 @@ describe('FIT files that are not plain recordings', () => {
           time: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
           distance: [0, 10, 20, 30, 35, 100, 200, 300, 305, 310, 320],
           heartrate: [100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110],
+          // On the bike only
+          watts: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((t) =>
+            t >= 5 && t <= 7 ? 200 : null,
+          ),
         },
         segments: [
           { startTimeSeconds: 0, endTimeSeconds: 4, orderIndex: 0 },
@@ -486,7 +524,9 @@ describe('FIT files that are not plain recordings', () => {
         time: [0, 1, 2],
         distance: [0, 100, 200],
         heartrate: [105, 106, 107],
+        watts: [200, 200, 200],
       });
+      expect(swim.stream).not.toHaveProperty('watts');
       expect(bike.segments).toEqual([
         { startTimeSeconds: 0, endTimeSeconds: 3, orderIndex: 0 },
       ]);

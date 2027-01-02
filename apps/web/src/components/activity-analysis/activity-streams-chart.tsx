@@ -29,7 +29,7 @@ import { formatAxisValue } from './format';
 import { SelectionStats } from './selection-stats';
 import { XAxisKind, indexRange, xAtClientX, xSeries } from './stream-range';
 import { useTrackFormat } from './track-format';
-import { ChartRow, TrackKey, buildChartRows } from './tracks';
+import { ChartRow, FIXED_EXTENTS, TrackKey, buildChartRows } from './tracks';
 import { useHiddenTracks } from './use-hidden-tracks';
 
 const TRACK_COLORS: Record<TrackKey, string> = {
@@ -37,6 +37,7 @@ const TRACK_COLORS: Record<TrackKey, string> = {
   gap: '#8b5cf6',
   power: '#f59e0b',
   wbal: '#06b6d4',
+  torque: '#a16207',
   heartrate: '#ef4444',
   altitude: '#10b981',
   cadence: '#ec4899',
@@ -46,6 +47,7 @@ const TRACK_COLORS: Record<TrackKey, string> = {
   stepLength: '#a855f7',
   respiration: '#0ea5e9',
   stanceTime: '#84cc16',
+  leftRightBalance: '#d946ef',
   dfaAlpha1: '#06b6d4',
 };
 
@@ -380,7 +382,7 @@ export function ActivityStreamsChart({
                     Math.min(baseYDomain[0], 0.47),
                     Math.max(baseYDomain[1], 0.78),
                   ]
-                : baseYDomain;
+                : (FIXED_EXTENTS[track] ?? baseYDomain);
             return (
               <div key={track} data-track={track}>
                 <div className="flex items-baseline justify-between text-2xs text-muted-foreground">

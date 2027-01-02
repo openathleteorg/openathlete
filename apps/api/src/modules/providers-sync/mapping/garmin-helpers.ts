@@ -60,15 +60,17 @@ export function mapStepTypeToGarminIntensity(
   stepType: string,
   sport: SportType,
 ): string {
+  // Watches show no exercise or weight on a running interval or recovery
+  const exercises = REPS_SPORTS.has(mapSportToGarmin(sport));
   switch (stepType) {
     case WORKOUT_STEP_TYPE.WARMUP:
       return 'WARMUP';
     case WORKOUT_STEP_TYPE.COOLDOWN:
       return 'COOLDOWN';
     case WORKOUT_STEP_TYPE.INTERVAL_REST:
-      return sport === SportType.SWIMMING ? 'REST' : 'RECOVERY';
+      return sport === SportType.SWIMMING || exercises ? 'REST' : 'RECOVERY';
     case WORKOUT_STEP_TYPE.INTERVAL_ACTIVE:
-      return 'INTERVAL';
+      return exercises ? 'ACTIVE' : 'INTERVAL';
     default:
       return 'ACTIVE';
   }

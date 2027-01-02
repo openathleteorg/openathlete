@@ -9,7 +9,8 @@ type ActivityDetailsSelectionContextType = {
   domain: Domain;
   setDomain: (d: Domain) => void;
   reset: () => void;
-  fullDomain: [number, number];
+  /** Undefined until the streams are loaded, or without any */
+  fullDomain: Domain;
   xAxis: XAxisKind;
   /** Switching axis drops the selection, whose bounds no longer apply */
   setXAxis: (kind: XAxisKind) => void;
@@ -19,7 +20,7 @@ const ActivityDetailsSelectionContext =
   createContext<ActivityDetailsSelectionContextType | null>(null);
 
 type P = {
-  fullDomain: [number, number];
+  fullDomain: Domain;
   xAxis: XAxisKind;
   onXAxisChange: (kind: XAxisKind) => void;
   children: React.ReactNode;

@@ -4,9 +4,13 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { m } from '@/paraglide/messages';
 import { computeHoverPin } from '@/utils/map-hover';
 import { cn } from '@/utils/shadcn';
-import { type ReactNode, useMemo, useState } from 'react';
+import { Fragment, type ReactNode, useMemo, useState } from 'react';
 
-import { ActivityEvent, ActivityStream } from '@openathlete/shared';
+import {
+  ActivityEvent,
+  ActivityLayoutSection,
+  ActivityStream,
+} from '@openathlete/shared';
 
 import { ActivityStreamsChart } from '../../activity-analysis/activity-streams-chart';
 import { AiSummaryCard } from '../../activity-analysis/ai-summary-card';
@@ -38,6 +42,7 @@ import { Tabs, TabsList, TabsTrigger } from '../../ui/tabs';
 import { ActivityDetailsMap } from '../activity-details-map';
 import { ActivityDetailsSelectionProvider } from '../activity-details-selection-context';
 import { ActivityFeedbackDisplayCard } from '../activity-feedback-display-card';
+import { ActivityLayoutEditor } from '../activity-layout-editor';
 import { ActivityQuickEditCard } from '../activity-quick-edit-card';
 import { ActivityStatistics } from '../activity-statistics';
 import {
@@ -45,6 +50,16 @@ import {
   ACTIVITY_ROUTE_RESOLUTION,
   ACTIVITY_STREAM_RESOLUTION,
 } from '../activity-stream-keys';
+import { useActivityLayout } from '../use-activity-layout';
+
+/** The sections that take one of the two columns */
+const HALF_WIDTH = new Set<ActivityLayoutSection>([
+  'statistics',
+  'map',
+  'zones',
+  'decoupling',
+  'feedback',
+]);
 
 type Part = 'summary' | 'charts' | 'laps' | 'analysis';
 
@@ -53,6 +68,12 @@ interface P {
   stream: ActivityStream | undefined;
   /** Weather and normalisation, for a phone: a tab of their own elsewhere */
   conditions?: ReactNode;
+  /** Sections of the order rendered by the parent on a phone */
+  recording?: ReactNode;
+  comments?: ReactNode;
+  /** The user is putting the sections in another order */
+  arranging?: boolean;
+  onArrangingDone?: () => void;
   isMyActivity: boolean;
   onAnswerFeedback?: () => void;
   onEditFeedback?: () => void;
@@ -63,11 +84,16 @@ export function ActivityDetailsOverviewTab({
   event,
   stream,
   conditions,
+  recording,
+  comments,
+  arranging,
+  onArrangingDone,
   isMyActivity,
   onAnswerFeedback,
   onEditFeedback,
   onReopenFeedback,
 }: P) {
+  const { order, save, reset } = useActivityLayout();
   const [hover, setHover] = useState<
     undefined | { index: number; time: number }
   >();
@@ -125,13 +151,54 @@ export function ActivityDetailsOverviewTab({
     [lapOptions],
   );
   const id = (section: string) => `activity-${event.eventId}-${section}`;
-  const sections: ActivitySection[] = [
-    { id: id('summary'), label: m.activity_section_summary() },
-    ...(stream ? [{ id: id('charts'), label: m.activity_charts_title() }] : []),
-    ...(hasLaps ? [{ id: id('laps'), label: m.activity_laps_title() }] : []),
-    { id: id('notes'), label: m.activity_section_notes() },
-    { id: `event-comments-${event.eventId}`, label: m.event_comments_title() },
-  ];
+  // What this activity has. A card may still find it has nothing to show.
+  const present: Record<ActivityLayoutSection, boolean> = {
+    plan: true,
+    aiSummary: true,
+    statistics: true,
+    strength: !!event.strengthLog,
+    map: !!mapPath,
+    charts: !!stream,
+    laps: true,
+    zones: !!stream,
+    decoupling: !!stream,
+    feedback: true,
+    records: true,
+    corrections: !!stream?.time?.length,
+    recording: !!recording,
+    comments: !!comments,
+  };
+  // In a grid of two columns, side by side only next to another half
+  const shown = order.filter((section) => present[section]);
+  const isHalf = (section: ActivityLayoutSection) => {
+    const index = shown.indexOf(section);
+    return [shown[index - 1], shown[index + 1]].some(
+      (neighbour) => neighbour && HALF_WIDTH.has(neighbour),
+    );
+  };
+  // The jump links follow the order of the sections
+  const anchors: Partial<Record<ActivityLayoutSection, ActivitySection>> = {
+    statistics: { id: id('summary'), label: m.activity_section_summary() },
+    charts: { id: id('charts'), label: m.activity_charts_title() },
+    ...(hasLaps && {
+      laps: { id: id('laps'), label: m.activity_laps_title() },
+    }),
+    [stream ? 'zones' : 'feedback']: {
+      id: id('notes'),
+      label: m.activity_section_notes(),
+    },
+  };
+  const sections: ActivitySection[] = shown.flatMap((section) =>
+    section === 'comments'
+      ? // Their title is the anchor
+        [
+          {
+            id: `event-comments-${event.eventId}`,
+            label: m.event_comments_title(),
+          },
+        ]
+      : (anchors[section] ?? []),
+  );
 
   const isMobile = useIsMobile();
   const firstView = useFirstView(event);
@@ -156,7 +223,10 @@ export function ActivityDetailsOverviewTab({
         'col-span-2 border w-full',
         isMobile
           ? '-mx-4 w-auto border-x-0'
-          : 'sm:col-span-1 rounded-xl shadow-sm min-h-[300px]',
+          : cn(
+              'rounded-xl shadow-sm min-h-[300px]',
+              isHalf('map') && 'sm:col-span-1',
+            ),
         isMobile &&
           (part === 'charts'
             ? // Stays in sight: a finger on the charts moves the pin on it
@@ -174,6 +244,72 @@ export function ActivityDetailsOverviewTab({
       drawTrack={isMobile && firstView}
     />
   );
+
+  // Every section once, whatever its place: the order is the user's
+  const blocks: Record<ActivityLayoutSection, ReactNode> = {
+    plan: <PlanBanner event={event} options={lapOptions} />,
+    aiSummary: <AiSummaryCard event={event} />,
+    statistics: (
+      <Card
+        className={cn('col-span-2', isHalf('statistics') && 'sm:col-span-1')}
+      >
+        <CardHeader>
+          <CardTitle>{m.statistics()}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-2 gap-4">
+            <ActivityStatistics event={event} stream={stream} />
+          </div>
+        </CardContent>
+      </Card>
+    ),
+    strength: event.strengthLog && (
+      <StrengthLogCard log={event.strengthLog} className="col-span-2" />
+    ),
+    map,
+    charts: stream && (
+      <ActivityStreamsChart
+        stream={stream}
+        sport={event.sport}
+        athleteId={event.athleteId ?? undefined}
+        laps={laps}
+        onHover={setHover}
+      />
+    ),
+    laps: <LapsCard event={event} options={lapOptions} />,
+    zones: stream && <ZonesCard event={event} stream={stream} />,
+    decoupling: stream && (
+      <DecouplingCard stream={stream} sport={event.sport} />
+    ),
+    feedback: (
+      <>
+        {feedbackCard}
+        <ActivitySupporterNudge event={event} isMyActivity={isMyActivity} />
+      </>
+    ),
+    records: (
+      <>
+        {!!event.records?.length && (
+          <ActivityRecordsCharts
+            records={event.records as ChartRecord[]}
+            sport={event.sport}
+            athleteId={event.athleteId ?? undefined}
+            startDate={new Date(event.startDate)}
+          />
+        )}
+        <ActivityRecordNudge event={event} isMyActivity={isMyActivity} />
+      </>
+    ),
+    // Its athlete or their coaches, the only ones who see it, can fix it
+    corrections: stream && present.corrections && (
+      <CorrectionsCard event={event} stream={stream} />
+    ),
+    // Where the numbers come from: last by default, once they are read
+    recording: recording && (
+      <div className="col-span-2 min-w-0 empty:hidden">{recording}</div>
+    ),
+    comments: comments && <div className="col-span-2 min-w-0">{comments}</div>,
+  };
 
   const content = isMobile ? (
     <>
@@ -243,74 +379,38 @@ export function ActivityDetailsOverviewTab({
         </>
       )}
     </>
+  ) : arranging ? (
+    <ActivityLayoutEditor
+      order={order}
+      content={blocks}
+      onChange={save}
+      onReset={reset}
+      onDone={() => onArrangingDone?.()}
+    />
   ) : (
     <>
       <ActivitySectionNav sections={sections} />
-      <PlanBanner event={event} options={lapOptions} />
-      <AiSummaryCard event={event} />
-      <SectionAnchor id={id('summary')} />
-      <Card className={mapPath ? 'col-span-2 sm:col-span-1' : 'col-span-2'}>
-        <CardHeader>
-          <CardTitle>{m.statistics()}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-2 gap-4">
-            <ActivityStatistics event={event} stream={stream} />
-          </div>
-        </CardContent>
-      </Card>
-      {event.strengthLog ? (
-        <StrengthLogCard log={event.strengthLog} className="col-span-2" />
-      ) : null}
-      {map}
-      {stream && (
-        <>
-          <SectionAnchor id={id('charts')} />
-          <ActivityStreamsChart
-            stream={stream}
-            sport={event.sport}
-            athleteId={event.athleteId ?? undefined}
-            laps={laps}
-            onHover={setHover}
-          />
-        </>
-      )}
-      {hasLaps && <SectionAnchor id={id('laps')} />}
-      <LapsCard event={event} options={lapOptions} />
-      <SectionAnchor id={id('notes')} />
-      {stream && <ZonesCard event={event} stream={stream} />}
-      {stream && <DecouplingCard stream={stream} sport={event.sport} />}
-      {feedbackCard}
-      <ActivitySupporterNudge event={event} isMyActivity={isMyActivity} />
-      {!!event.records?.length && (
-        <ActivityRecordsCharts
-          records={event.records as ChartRecord[]}
-          sport={event.sport}
-          athleteId={event.athleteId ?? undefined}
-          startDate={new Date(event.startDate)}
-        />
-      )}
-      <ActivityRecordNudge event={event} isMyActivity={isMyActivity} />
-      {/* Its athlete or their coaches, the only ones who see it, can fix it */}
-      {!!stream?.time?.length && (
-        <CorrectionsCard event={event} stream={stream} />
-      )}
+      {shown.map((section) => (
+        <Fragment key={section}>
+          {anchors[section] && <SectionAnchor id={anchors[section].id} />}
+          {blocks[section]}
+        </Fragment>
+      ))}
     </>
   );
 
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-      {fullDomain ? (
-        <ActivityDetailsSelectionProvider
-          fullDomain={fullDomain}
-          xAxis={xAxis}
-          onXAxisChange={setXAxisChoice}
-        >
-          {content}
-        </ActivityDetailsSelectionProvider>
-      ) : (
-        content
-      )}
+      {/* There before the streams too: added later, it would start the whole
+          page again, and drop a section being moved */}
+      <ActivityDetailsSelectionProvider
+        key={event.eventId}
+        fullDomain={fullDomain}
+        xAxis={xAxis}
+        onXAxisChange={setXAxisChoice}
+      >
+        {content}
+      </ActivityDetailsSelectionProvider>
     </div>
   );
 }

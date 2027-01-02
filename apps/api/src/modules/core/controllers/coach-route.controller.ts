@@ -72,9 +72,9 @@ export class CoachRouteController {
   @UseGuards(FeatureAccessGuard)
   @RequireFeature(Feature.TRAINING_ROUTES)
   @ApiOperation({
-    summary: 'Runs and rides a route can be taken from',
+    summary: 'Runs, rides and ski sessions a route can be taken from',
     description:
-      "The user's own, or with `athleteId` those of an athlete they can read, to plan a session that is not saved yet. Running and cycling activities with a GPS track, not virtual ones, newest first, 20 at a time. `nextCursor` is the `cursor` of the next page, null on the last one.",
+      "The user's own, or with `athleteId` those of an athlete they can read, to plan a session that is not saved yet. Running, cycling and skiing activities with a GPS track, not virtual ones, newest first, 20 at a time. `nextCursor` is the `cursor` of the next page, null on the last one.",
   })
   @ApiResponse({ status: 200, description: 'The activities' })
   @ApiResponse({ status: 400, description: 'A wrong filter' })
@@ -132,7 +132,8 @@ export class CoachRouteController {
   @UseGuards(FeatureAccessGuard)
   @RequireFeature(Feature.TRAINING_ROUTES)
   @ApiOperation({
-    summary: "Keep the route of one of the user's own runs or rides",
+    summary:
+      "Keep the route of one of the user's own runs, rides or ski sessions",
     description:
       "Never an athlete's activity, even for their coach. With its sport, without its day.",
   })

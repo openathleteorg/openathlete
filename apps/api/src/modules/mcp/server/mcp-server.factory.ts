@@ -119,7 +119,7 @@ export class McpServerFactory {
         websiteUrl: 'https://openathlete.org',
       },
       {
-        instructions: serverInstructions(ctx.healthFree),
+        instructions: serverInstructions(ctx),
         capabilities: { tools: {}, prompts: {} },
       },
     );
@@ -152,7 +152,7 @@ export class McpServerFactory {
       registerCoachWriteTools(server, ctx, this.deps);
       if (!ctx.healthFree) registerPlanWriteTools(server, ctx, this.deps);
     }
-    registerPrompts(server, ctx.can('write'), ctx.healthFree);
+    registerPrompts(server, ctx);
     return server;
   }
 }

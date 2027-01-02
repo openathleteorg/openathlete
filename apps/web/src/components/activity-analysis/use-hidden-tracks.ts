@@ -9,10 +9,8 @@ import {
   readHiddenActivityTracks,
 } from '@openathlete/shared';
 
+import { hiddenTracks, toggleTrack } from './hidden-tracks';
 import { TrackKey } from './tracks';
-
-// Temperature duplicates the weather tab: off until asked for
-const DEFAULT_HIDDEN: TrackKey[] = ['temperature', 'stepLength'];
 
 /** The tracks the athlete hid, per sport, saved with their account */
 export function useHiddenTracks(sport: SPORT_TYPE) {
@@ -22,8 +20,7 @@ export function useHiddenTracks(sport: SPORT_TYPE) {
 
   const hidden = useMemo(
     () =>
-      (readHiddenActivityTracks(me?.hiddenActivityTracks)[sport] as
-        TrackKey[] | undefined) ?? DEFAULT_HIDDEN,
+      hiddenTracks(readHiddenActivityTracks(me?.hiddenActivityTracks)[sport]),
     [me?.hiddenActivityTracks, sport],
   );
 
@@ -32,13 +29,9 @@ export function useHiddenTracks(sport: SPORT_TYPE) {
       const stored = readHiddenActivityTracks(
         queryClient.getQueryData<User>([userKeys.getMe])?.hiddenActivityTracks,
       );
-      const current =
-        (stored[sport] as TrackKey[] | undefined) ?? DEFAULT_HIDDEN;
       const next = {
         ...stored,
-        [sport]: current.includes(track)
-          ? current.filter((key) => key !== track)
-          : [...current, track],
+        [sport]: toggleTrack(track, stored[sport]),
       };
       queryClient.setQueryData<User>([userKeys.getMe], (old) =>
         old ? { ...old, hiddenActivityTracks: next } : old,

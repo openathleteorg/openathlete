@@ -329,6 +329,31 @@ const openRoute = async (page: Page, ids: Ids) => {
   await settle(page);
 };
 
+/** A planned structured ride with a route: its FIT download, steps and map */
+const openPlannedRide = async (page: Page) => {
+  await hideEarlyAccess(page);
+  const events = (await call(page, 'GET', `/event?startDate=${daysFromNow(-320)}&endDate=${daysFromNow(30)}`)) as (EventRow & { sport?: string })[];
+  const ride = events.filter((e) => e.type === 'TRAINING' && e.sport === 'CYCLING').at(-1);
+  const source = events.filter((e) => e.type === 'ACTIVITY' && e.name.endsWith(' Ride') && e.sport === 'CYCLING').at(-1);
+  if (!ride || !source) throw new Error('No planned or recorded ride');
+  await call(page, 'PUT', `/event/${ride.eventId}/route`, { activityEventId: source.eventId });
+  await page.goto(`${WEB}/dashboard/calendar?event=${ride.eventId}`);
+  await page.addStyleTag({ content: HIDE });
+  await hideEarlyAccess(page);
+  await settle(page);
+  // The steps and the map sit far below the download: leave out what is
+  // between, and make the rest small enough for one picture
+  await page.locator('[data-workout-fit-download]').evaluate((button) => {
+    const sections = [...(button.parentElement?.children ?? [])];
+    for (const section of sections.slice(0, -2)) {
+      if (section.tagName !== 'BUTTON') (section as HTMLElement).style.display = 'none';
+    }
+    if (button.parentElement) button.parentElement.style.zoom = '0.7';
+    window.dispatchEvent(new Event('resize')); // the map fills its new width
+  });
+  await settle(page);
+};
+
 /** Her last hard ride, with the critical power and W' its W'bal needs */
 const openRide = async (page: Page) => {
   for (const [type, value] of [['CRITICAL_POWER_CYCLING', 215], ['W_PRIME_CYCLING', 16]] as const) {
@@ -1022,6 +1047,7 @@ export const SHOTS: Shot[] = [
     clip: WHATS_NEW_CLIP,
   },
   { name: 'whats-new-training-routes', who: 'athlete', path: '/dashboard/calendar', prepare: openRoute, clip: { x: 288, y: 180, width: 864, height: 540 } },
+  { name: 'whats-new-workout-fit', who: 'athlete', path: '/dashboard/calendar', prepare: openPlannedRide, clip: { x: 276, y: 20, width: 888, height: 555 } },
   { name: 'whats-new-wbal', who: 'athlete', path: '/dashboard/calendar', prepare: openRide, clip: WHATS_NEW_CLIP },
   { name: 'whats-new-training-plans', who: 'coach', path: '/dashboard/plans', prepare: fillLibrary, clip: WHATS_NEW_CLIP },
   { name: 'whats-new-ai-athlete', who: 'athlete', path: '/dashboard/calendar?view=week', prepare: hideEarlyAccess, clip: WHATS_NEW_CLIP },

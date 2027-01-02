@@ -49,6 +49,16 @@ describe('ProviderOAuthController.connectProvider', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
+  it('says when Strava takes no more athletes', async () => {
+    const { controller, user } = setup(refusal(403));
+    await expect(
+      controller.connectProvider(user, 'strava', { code: 'fine' }),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'STRAVA_CONNECTION_LIMIT' },
+    });
+  });
+
   it('lets other failures through', async () => {
     const { controller, user } = setup(refusal(503));
     await expect(

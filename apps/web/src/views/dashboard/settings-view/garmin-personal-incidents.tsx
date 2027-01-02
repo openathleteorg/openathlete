@@ -67,9 +67,13 @@ function reasonLabel(reason: GarminPersonalIncidentReason) {
 export function GarminPersonalIncidents({
   userId,
   running,
+  canRetry,
+  onRetry,
 }: {
   userId: number;
   running: boolean;
+  canRetry: boolean;
+  onRetry: (id: number) => void;
 }) {
   const [page, setPage] = useState(1);
   const cache = useQueryClient();
@@ -137,8 +141,21 @@ export function GarminPersonalIncidents({
             <p>
               {incident.resolvedAt
                 ? m.garmin_incident_resolved()
-                : m.garmin_incident_unresolved()}
+                : incident.quarantined
+                  ? m.garmin_incident_quarantined()
+                  : m.garmin_incident_unresolved()}
             </p>
+            {incident.retryable && !incident.resolvedAt && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!canRetry || query.isPlaceholderData}
+                onClick={() => onRetry(incident.id)}
+              >
+                {m.garmin_incident_retry()}
+              </Button>
+            )}
           </li>
         ))}
       </ul>

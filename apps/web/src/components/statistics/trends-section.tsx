@@ -1,6 +1,7 @@
 import { useStatisticsTrendsQuery } from '@/api/statistics';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
+import { getLocale } from '@/paraglide/runtime';
 import { Units } from '@/utils/units';
 import { ReactNode } from 'react';
 
@@ -45,7 +46,7 @@ function sportTrends(sport: SPORT_TYPE, units: Units): Trend[] {
   const config = getSportConfig(sport);
   const localSpeed = units.speedUnit(config.speedUnit);
   const speedUnit = formatSpeedUnit(localSpeed);
-  const speed = (value: number) => formatSpeed(value, localSpeed);
+  const speed = (value: number) => formatSpeed(value, localSpeed, getLocale());
   const trends: (Trend | false)[] = [
     config.showSpeed && {
       key: 'speed',

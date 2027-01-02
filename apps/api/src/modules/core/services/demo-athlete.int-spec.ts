@@ -298,6 +298,10 @@ describe('Demo athlete (PostgreSQL)', () => {
     const coach = await user({ roles: ['COACH'] });
     const { athleteId } = await demos.add(coach.userId);
     const real = await user();
+    await prisma.user.update({
+      where: { userId: real.userId },
+      data: { timeZone: 'America/Bogota' },
+    });
     await prisma.coachAthlete.create({
       data: { userId: coach.userId, athleteId: real.athlete!.athleteId },
     });
@@ -311,7 +315,11 @@ describe('Demo athlete (PostgreSQL)', () => {
         ],
         [
           real.athlete!.athleteId,
-          expect.objectContaining({ email: real.email, demoOwnerId: null }),
+          expect.objectContaining({
+            email: real.email,
+            demoOwnerId: null,
+            timeZone: 'America/Bogota',
+          }),
         ],
       ]),
     );

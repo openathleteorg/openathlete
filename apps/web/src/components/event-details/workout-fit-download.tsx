@@ -18,6 +18,7 @@ import { toast } from 'sonner';
 import type { Event } from '@openathlete/shared';
 
 import { Button } from '../ui/button';
+import { useWorkoutTimeZone } from './use-workout-time-zone';
 
 export function WorkoutFitDownload({ event }: { event: Event }) {
   const [exporting, setExporting] = useState(false);
@@ -25,6 +26,10 @@ export function WorkoutFitDownload({ event }: { event: Event }) {
   const native = isCapacitor();
   const lookup =
     eligible && event.athleteId != null && workoutFitLookups(event);
+  const { timeZone, pending: timeZonePending } = useWorkoutTimeZone(
+    event.athleteId,
+    eligible,
+  );
   const { data: zones, isLoading: zonesLoading } = useGetTrainingZones(
     event.athleteId ?? 0,
     { enabled: !!lookup && lookup.zones },
@@ -39,7 +44,7 @@ export function WorkoutFitDownload({ event }: { event: Event }) {
     setExporting(true);
     try {
       const bytes = await workoutFit(event, { zones, metrics });
-      const name = workoutFileName(event, 'fit');
+      const name = workoutFileName(event, 'fit', timeZone);
       const file = new File([bytes.slice()], name, {
         type: 'application/octet-stream',
       });
@@ -65,7 +70,7 @@ export function WorkoutFitDownload({ event }: { event: Event }) {
       type="button"
       variant="outline"
       onClick={exportWorkout}
-      disabled={exporting || zonesLoading || metricsLoading}
+      disabled={exporting || timeZonePending || zonesLoading || metricsLoading}
       aria-busy={exporting}
       data-workout-fit-download
     >

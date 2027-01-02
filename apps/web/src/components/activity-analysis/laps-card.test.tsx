@@ -29,6 +29,11 @@ vi.mock('@/hooks/use-units', async () => {
   return { useUnits: () => unitsFor('METRIC') };
 });
 
+const hidden = vi.hoisted(() => ({ tracks: [] as string[] }));
+vi.mock('./use-hidden-tracks', () => ({
+  useHiddenTracks: () => ({ hidden: hidden.tracks, toggle: () => {} }),
+}));
+
 vi.mock('@/paraglide/messages', () => ({
   m: new Proxy(
     {},
@@ -241,6 +246,29 @@ describe('LapsCard and PlanBanner', () => {
       container.querySelector<HTMLButtonElement>('[role="switch"]')!.click(),
     );
     expect(averages()).toEqual([]);
+  });
+
+  it('shows the average torque of each lap when the ride has one', () => {
+    const headers = () =>
+      [...container.querySelectorAll('thead th')].map((th) => th.textContent);
+    expect(headers()).not.toContain('torque (Nm)');
+    const ride = {
+      ...options,
+      stream: {
+        ...stream,
+        torque: range(61, (i) => (i === 3 ? null : i < 30 ? 30 : 48)),
+      },
+    };
+    act(() => root.render(<LapsCard event={event} options={ride} />));
+    const column = headers().indexOf('torque (Nm)');
+    expect(
+      rows().map((row) => row.querySelectorAll('td')[column].textContent),
+    ).toEqual(['30', '48']);
+
+    hidden.tracks = ['torque'];
+    act(() => root.render(<LapsCard event={{ ...event }} options={ride} />));
+    expect(headers()).not.toContain('torque (Nm)');
+    hidden.tracks = [];
   });
 
   it('averages only laps 2, 4 and 6, even without a stream, and clears in one click', () => {

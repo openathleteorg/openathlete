@@ -47,13 +47,14 @@ export function QuestionnaireEventDetails({ event }: P) {
 
   const { occurrence, questionnaire, questions, canAnswer, coach } = form;
   const isAthlete = me?.athleteId === occurrence.athleteId;
+  const forSelf = isAthlete && coach?.userId === me?.userId;
   const answered = occurrence.status === QUESTIONNAIRE_STATUS.ANSWERED;
   const showForm = canAnswer && (!answered || editing);
 
   return (
     <div className="mx-auto w-full max-w-2xl space-y-5">
       <div className="space-y-1 text-sm text-muted-foreground">
-        {coach && isAthlete && (
+        {coach && isAthlete && !forSelf && (
           <p>
             {m.questionnaire_from({
               coach: `${coach.firstName} ${coach.lastName}`.trim(),
@@ -73,6 +74,7 @@ export function QuestionnaireEventDetails({ event }: P) {
         <QuestionnaireAnswerForm
           key={occurrence.answeredAt?.toString() ?? 'new'}
           form={form}
+          forSelf={forSelf}
           onDone={() => setEditing(false)}
         />
       )}

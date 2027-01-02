@@ -72,6 +72,7 @@ services:
 
       # Required, set them in .env (see .env.example)
       HASH_PEPPER: ${HASH_PEPPER:?Set HASH_PEPPER in .env, see .env.example}
+      HASH_PEPPER_PREVIOUS: ${HASH_PEPPER_PREVIOUS:-}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env, see .env.example}
 
       # Where users open OpenAthlete: email links, allowed origins and device
@@ -132,6 +133,7 @@ services:
       S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-}
       # Original files of imported activities, in the same bucket (optional)
       KEEP_ACTIVITY_FILES: ${KEEP_ACTIVITY_FILES:-}
+      ACTIVITY_FILE_RETENTION_DAYS: ${ACTIVITY_FILE_RETENTION_DAYS:-}
 
       # Email (Resend, Brevo or SMTP, optional)
       RESEND_API_KEY: ${RESEND_API_KEY:-}

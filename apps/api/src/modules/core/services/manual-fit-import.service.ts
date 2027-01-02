@@ -12,7 +12,6 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import {
   type ActivityFileFormat,
-  Athlete,
   ConnectorProvider,
   Prisma,
 } from '@openathlete/database';
@@ -23,7 +22,10 @@ import { ActivityFileService } from 'src/modules/stored-files/activity-file.serv
 
 import { CoachActivityNoticeEvent } from '../../../events/coach-activity-notice.event';
 import { AuthUser } from '../../auth/decorators/user.decorator';
-import { PrismaService } from '../../prisma/services/prisma.service';
+import {
+  type AthleteRow,
+  PrismaService,
+} from '../../prisma/services/prisma.service';
 import { QueueService } from '../../queue/queue.service';
 import {
   compressActivityStream,
@@ -31,6 +33,7 @@ import {
 } from '../helpers/activity-stream';
 import {
   MAX_MANUAL_FIT_BYTES,
+  MAX_MANUAL_FIT_RECORDS,
   prepareManualFit,
   splitFitSessions,
 } from '../helpers/manual-fit-import';
@@ -92,7 +95,7 @@ export class ManualFitImportService {
     let fit: ReturnType<typeof prepareManualFit>;
     try {
       fit = prepareManualFit(
-        await new FitParserStrategy().parse(
+        await new FitParserStrategy(MAX_MANUAL_FIT_RECORDS).parse(
           Uint8Array.from(file.buffer).buffer,
         ),
       );
@@ -248,7 +251,8 @@ export class ManualFitImportService {
         parsed = await new FitParserStrategy().parse(
           Uint8Array.from(bytes).buffer,
         );
-      } catch {
+      } catch (error) {
+        if (error instanceof BadRequestException) throw error;
         throw new BadRequestException('FIT_INVALID');
       }
       return splitFitSessions(parsed).map(prepareManualFit);
@@ -305,7 +309,7 @@ export class ManualFitImportService {
    * same file again, as history.
    */
   private async save(
-    athlete: Athlete,
+    athlete: AthleteRow,
     fit: PreparedActivity,
     file: ManualFitFile,
     name: string,

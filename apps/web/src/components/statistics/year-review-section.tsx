@@ -9,6 +9,7 @@ import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
 import { sportTypeLabelMap } from '@/utils/label-map/core';
 import { getDateFnsLocale } from '@/utils/locales';
+import { formatNumber } from '@/utils/number-format';
 import { canShareFiles } from '@/utils/share-file';
 import { format, parseISO } from 'date-fns';
 import { Download, Share2 } from 'lucide-react';
@@ -95,12 +96,12 @@ function Review({
     },
     {
       label: m.distance(),
-      value: Math.round(units.distanceValue(review.distance)).toLocaleString(),
+      value: formatNumber(units.distanceValue(review.distance)),
       unit: units.distanceLabel,
     },
     {
       label: m.elevation_gain(),
-      value: units.elevation(review.elevationGain).toLocaleString(),
+      value: formatNumber(units.elevation(review.elevationGain)),
       unit: units.elevationLabel,
     },
     { label: m.statistics_activities(), value: `${review.activities}` },
