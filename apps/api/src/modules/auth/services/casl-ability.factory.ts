@@ -80,7 +80,10 @@ export class CaslAbilityFactory {
     can('manage', 'User', { userId: user.userId });
     can('manage', 'Athlete', { userId: user.userId });
 
-    can('manage', 'Event', { templates: { some: { userId: user.userId } } });
+    // What they wrote for a club is the club's: see its library below
+    can('manage', 'Event', {
+      templates: { some: { userId: user.userId, clubId: null } },
+    });
 
     // The club library: its coaches edit it, its whole staff uses it
     const clubsWhere = (roles: readonly string[]) =>

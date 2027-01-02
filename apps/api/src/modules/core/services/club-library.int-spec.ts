@@ -183,6 +183,30 @@ describe("a club's library of templates (PostgreSQL)", () => {
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
+  it('closes the club templates they wrote to a coach who left', async () => {
+    const { clubId, olga, carl } = await setUp();
+    const shared = await template(carl.userId, 'Shared', clubId);
+    const own = await template(carl.userId, 'Mine', null);
+    const editable = async (eventTemplateId: number) => {
+      const ability = await new CaslAbilityFactory().getFor({
+        user: await carl.session(),
+      });
+      return prisma.event.count({
+        where: {
+          AND: [
+            { templates: { some: { eventTemplateId } } },
+            accessibleBy(ability, 'update').Event,
+          ],
+        },
+      });
+    };
+    expect(await editable(shared.eventTemplateId)).toBe(1);
+
+    await clubs.removeMember(olga.userId, clubId, carl.userId);
+    expect(await editable(shared.eventTemplateId)).toBe(0);
+    expect(await editable(own.eventTemplateId)).toBe(1);
+  });
+
   it.each([false, true])(
     'preserves session objectives when saving and using a template (club: %s)',
     async (shared) => {
