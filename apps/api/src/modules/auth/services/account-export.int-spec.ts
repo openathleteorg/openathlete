@@ -106,7 +106,7 @@ const NOT_EXPORTED_TABLES = {
   coach_invitation: 'pending invitations, also other people’s data',
   event_template_folder: 'exported with each template, by name',
   mcp_grant:
-    'accesses given to AI agents: hashed secrets and connection metadata, listed in Settings',
+    'accesses given to AI agents and to the user’s devices: hashed secrets and connection metadata, listed in Settings',
   message_read_receipt: 'read markers, no content',
   migration_import:
     'receipts of imports from other platforms; what they created is exported as sessions, templates and metrics',

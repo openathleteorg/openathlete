@@ -637,6 +637,11 @@ describe('MCP OAuth (PostgreSQL)', () => {
       expect(
         await auth.authenticate(imports.access_token, 'ACTIVITY_IMPORT'),
       ).toMatchObject({ scopes: ['activities:import'] });
+      // The grant allows both, a token only what it was issued for
+      expect(
+        await auth.authenticate(mcp.access_token, 'ACTIVITY_IMPORT'),
+      ).toBeNull();
+      expect(await auth.authenticate(imports.access_token, 'MCP')).toBeNull();
     });
   });
 });

@@ -172,9 +172,12 @@ export const accountFixtureSql = [
 
   // AI agents connected through MCP: an OAuth client both users approved,
   // and a personal token. The client and the coach's access must survive.
+  // And a phone of each, which sends Apple Health data.
   `INSERT INTO oauth_client (client_id, name, redirect_uris, updated_at) VALUES ('client-1', 'Agent', '{https://agent.example/callback}', ${now})`,
   `INSERT INTO mcp_grant (mcp_grant_id, kind, name, scopes, token_hash, user_id, client_id, updated_at) VALUES (7101, 'OAUTH', 'Agent', '{read,write}', NULL, 1001, 'client-1', ${now}), (7102, 'PERSONAL_TOKEN', 'Script', '{read}', 'hash-1', 1001, NULL, ${now}), (7103, 'OAUTH', 'Agent', '{read}', NULL, 1002, 'client-1', ${now})`,
+  `INSERT INTO mcp_grant (mcp_grant_id, kind, name, scopes, device_id, expires_at, user_id, updated_at) VALUES (7104, 'DEVICE', 'iPhone', '{health:write}', '00000000-0000-4000-8000-000000007104', now(), 1001, ${now}), (7105, 'DEVICE', 'iPhone', '{health:write}', '00000000-0000-4000-8000-000000007105', now(), 1002, ${now})`,
   `INSERT INTO mcp_token (token_hash, type, expires_at, grant_id) VALUES ('access-1', 'ACCESS', now(), 7101), ('access-2', 'ACCESS', now(), 7103)`,
+  `INSERT INTO mcp_token (token_hash, type, resource, expires_at, grant_id) VALUES ('device-1', 'ACCESS', 'HEALTH_IMPORT', now(), 7104), ('device-2', 'ACCESS', 'HEALTH_IMPORT', now(), 7105)`,
   `INSERT INTO lifecycle_email (kind, ref, user_id) VALUES ('CONNECT_REMINDER', '', 1001), ('MONTHLY_RECAP', '2026-10', 1001), ('MONTHLY_RECAP', '2026-10', 1002)`,
   `INSERT INTO coach_search_request (sport, goal, language, format, budget, user_id, updated_at) VALUES ('RUNNING', 'First marathon', 'fr', 'REMOTE', 'UNKNOWN', 1001, ${now})`,
   `INSERT INTO custom_exercise (name, user_id, updated_at) VALUES ('Pistol squat', 1001, ${now}), ('Pistol squat', 1002, ${now})`,

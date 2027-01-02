@@ -6,7 +6,8 @@
 // access, the user approves it) or a personal token the user created and
 // pasted into their agent. Every token is stored as a SHA-256 hash: they are
 // random 256-bit values, so a hash is enough and lookups stay one indexed
-// read.
+// read. A user's phone holds such a token too, to send its Apple Health data
+// without a session: it does not work on the MCP server.
 // ============================================================================
 
 enum McpGrantKind {
@@ -14,6 +15,8 @@ enum McpGrantKind {
   OAUTH
   /// A token the user created in their settings
   PERSONAL_TOKEN
+  /// A device of the user, allowed from the app while signed in
+  DEVICE
 
   @@map("mcp_grant_kind")
 }
@@ -25,12 +28,14 @@ enum McpTokenType {
   @@map("mcp_token_type")
 }
 
-/// The protected resources of the OAuth server
+/// What a token is for. OAuth clients can ask for the first two
 enum OAuthResource {
   /// The MCP endpoint, for AI agents
   MCP
   /// The activity import API, for apps that send activity files
   ACTIVITY_IMPORT
+  /// The two Apple Health routes, for the user's own devices
+  HEALTH_IMPORT
 
   @@map("oauth_resource")
 }
@@ -65,26 +70,30 @@ model OAuthClient {
   @@map("oauth_client")
 }
 
-/// One access a user gave an agent: an approved OAuth client (one per user
-/// and client, approving again updates it) or a personal token. Revoking
-/// deletes it, with its tokens.
+/// One access a user gave: to an agent, as an approved OAuth client (one per
+/// user and client, approving again updates it) or a personal token, or to
+/// one of their devices. Revoking deletes it, with its tokens.
 model McpGrant {
   // primary key
   mcpGrantId Int @id @default(autoincrement()) @map("mcp_grant_id")
 
   // fields
   kind       McpGrantKind
-  /// Client name, or the label the user gave their token
+  /// Client name, the label the user gave their token, or the device's name
   name       String
-  /// read, write
+  /// read, write, activities:import, health:write
   scopes     String[]
   /// Personal token only: its hash, and its last characters to recognize it
   tokenHash  String?      @unique @map("token_hash")
   tokenHint  String?      @map("token_hint")
-  /// Personal token only, null: never expires
+  /// Personal token (null: never expires), or device: until when it works
+  /// without being renewed. Kept here because expired tokens are deleted
   expiresAt  DateTime?    @map("expires_at")
-  /// Last MCP request made with this access, at most once a minute
+  /// Last request made with this access, at most once a minute
   lastUsedAt DateTime?    @map("last_used_at")
+  /// Device only: a random id the app creates and keeps. Asking again with it
+  /// replaces the access
+  deviceId   String?      @map("device_id")
 
   // relationships
   user     User         @relation(fields: [userId], references: [userId], onDelete: Cascade)
@@ -98,12 +107,14 @@ model McpGrant {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@unique([userId, clientId])
+  @@unique([userId, deviceId])
   @@map("mcp_grant")
 }
 
-/// OAuth access and refresh tokens of a grant. A refresh token is used once:
-/// it is replaced at each refresh, and presenting a used one again revokes
-/// the grant, since only a stolen copy would be replayed.
+/// The tokens of an OAuth client, or of a device: access tokens only, which a
+/// session renews. A refresh token is used once: it is replaced at each
+/// refresh, and presenting a used one again revokes the grant, since only a
+/// stolen copy would be replayed.
 model McpToken {
   // primary key
   mcpTokenId Int @id @default(autoincrement()) @map("mcp_token_id")
