@@ -105,6 +105,18 @@ const lenient = <T extends z.ZodTypeAny>(
   loose: z.ZodTypeAny,
 ): T => (mode === 'input' ? strict : (loose as T));
 
+/** Limits of the numeric targets; the error messages state them too */
+const TARGET_LIMITS = {
+  heart_rate: { min: 30, max: 250 },
+  power: { min: 1, max: 3000 },
+  cadence: { min: 1, max: 300 },
+  weight: { min: 0, max: 1000 },
+  rpe: { min: 1, max: 10 },
+  percent_of: { min: 1, max: 200 },
+} as const;
+const limited = ({ min, max }: { min: number; max: number }) =>
+  z.number().min(min).max(max);
+
 const makeTargetSchema = (mode: Mode) =>
   z.discriminatedUnion('type', [
     z.object({
@@ -126,25 +138,25 @@ const makeTargetSchema = (mode: Mode) =>
     }),
     z.object({
       type: z.literal('heart_rate'),
-      ...range('bpm', () => z.number().min(30).max(250)),
+      ...range('bpm', () => limited(TARGET_LIMITS.heart_rate)),
     }),
     z.object({
       type: z.literal('power'),
-      ...range('W', () => z.number().min(1).max(3000)),
+      ...range('W', () => limited(TARGET_LIMITS.power)),
     }),
     z.object({
       type: z.literal('cadence'),
-      ...range('rpm or steps/min', () => z.number().min(1).max(300)),
+      ...range('rpm or steps/min', () => limited(TARGET_LIMITS.cadence)),
     }),
     z.object({
       type: z.literal('weight'),
       ...range('kg', () =>
-        lenient(mode, z.number().min(0).max(1000), z.number()),
+        lenient(mode, limited(TARGET_LIMITS.weight), z.number()),
       ),
     }),
     z.object({
       type: z.literal('rpe'),
-      value: z.number().min(1).max(10).describe('Perceived effort, 1-10'),
+      value: limited(TARGET_LIMITS.rpe).describe('Perceived effort, 1-10'),
     }),
     z.object({
       type: z.literal('percent_of'),
@@ -153,11 +165,108 @@ const makeTargetSchema = (mode: Mode) =>
         .describe(
           'VMA and PACE_THRESHOLD (threshold pace) give a pace, HR_MAX, HR_THRESHOLD (lactate threshold heart rate) and HR_RESERVE a heart rate, FTP_* and CRITICAL_POWER_* a power',
         ),
-      ...range('% of the metric, e.g. 85', () => z.number().min(1).max(200)),
+      ...range('% of the metric, e.g. 85', () =>
+        limited(TARGET_LIMITS.percent_of),
+      ),
     }),
   ]);
-export const targetSchema = makeTargetSchema('input');
-export type WorkoutTarget = z.infer<typeof targetSchema>;
+const strictTargetSchema = makeTargetSchema('input');
+export type WorkoutTarget = z.infer<typeof strictTargetSchema>;
+type TargetType = WorkoutTarget['type'];
+type MakeTarget = () => z.ZodType<WorkoutTarget>;
+
+const TARGET_TYPES = strictTargetSchema.options.map(
+  (option) => option.shape.type.value,
+) as [TargetType, ...TargetType[]];
+
+const boundsHelp = (type: keyof typeof TARGET_LIMITS, unit: string) => {
+  const { min, max } = TARGET_LIMITS[type];
+  return `min in ${unit} (${min} to ${max}), and max for a range; omit max for one value`;
+};
+
+/** What each type takes, for an agent to correct its call from the error */
+const TARGET_HELP: Record<TargetType, string> = {
+  zone: 'zoneId, the trainingZoneId of a zone from get_athlete_context',
+  pace: 'min as quoted m:ss per km, e.g. "4:35", and max for a range; omit max for one value',
+  heart_rate: boundsHelp('heart_rate', 'bpm'),
+  power: boundsHelp('power', 'W'),
+  cadence: boundsHelp('cadence', 'rpm or steps/min'),
+  weight: boundsHelp('weight', 'kg'),
+  rpe: `value (${TARGET_LIMITS.rpe.min} to ${TARGET_LIMITS.rpe.max}), not min or max`,
+  percent_of: `metric (${PERCENT_METRIC_NAMES.join(', ')}) and ${boundsHelp('percent_of', '%')}`,
+};
+
+/** What is wrong with a target, then what its type takes */
+function targetMessage(target: unknown, { path }: z.ZodIssue): string {
+  if (typeof target !== 'object' || target === null || Array.isArray(target)) {
+    return 'A target is an object, e.g. {"type":"zone","zoneId":12}';
+  }
+  const fields = target as Record<string, unknown>;
+  const field = String(path[0]);
+  const given = fields[field];
+  const problem =
+    given === undefined
+      ? `${field} is missing`
+      : `${field} cannot be ${JSON.stringify(given).slice(0, 60)}`;
+  const type = TARGET_TYPES.find((name) => name === fields.type);
+  return type
+    ? `${problem}. A target of type ${type} takes ${TARGET_HELP[type]}`
+    : `${problem}. Use one of ${TARGET_TYPES.join(', ')}`;
+}
+
+/**
+ * The targets agents write, advertised as one flat object: the union repeats
+ * its eight variants wherever a step appears, thousands of tokens in every
+ * conversation. The union still decides what is accepted, so a target valid
+ * there stays valid here, and fields its type does not use are dropped.
+ */
+const makeFlatTargetSchema: MakeTarget = () =>
+  z.preprocess(
+    (target, ctx) => {
+      const parsed = strictTargetSchema.safeParse(target);
+      if (parsed.success) return parsed.data;
+      for (const issue of parsed.error.issues) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: issue.path,
+          message: targetMessage(target, issue),
+          fatal: true,
+        });
+      }
+      return z.NEVER;
+    },
+    z
+      .object({
+        type: z.enum(TARGET_TYPES),
+        min: z
+          .union([z.number(), z.string().regex(PACE_PATTERN)])
+          .optional()
+          .describe(
+            'Lower bound or single value: pace "4:35" (m:ss per km), heart_rate bpm, power W, cadence rpm or steps/min, weight kg, percent_of %, e.g. 85',
+          ),
+        max: z
+          .union([z.number(), z.string().regex(PACE_PATTERN)])
+          .optional()
+          .describe('Upper bound; omit for one value'),
+        value: z.number().optional().describe('Effort, 1-10'),
+        zoneId: z
+          .number()
+          .int()
+          .optional()
+          .describe('trainingZoneId of an athlete zone (get_athlete_context)'),
+        zoneName: z.string().optional().describe('Ignored on input'),
+        metric: z
+          .enum(PERCENT_METRIC_NAMES)
+          .optional()
+          .describe(
+            'VMA and PACE_THRESHOLD give a pace, HR_* a heart rate, FTP_* and CRITICAL_POWER_* a power',
+          ),
+      })
+      .describe(
+        'zone takes zoneId; rpe takes value; percent_of takes metric, min and max; the others min and max',
+      ),
+  ) as unknown as z.ZodType<WorkoutTarget>;
+export const targetSchema = makeFlatTargetSchema();
 
 const REPEAT_KINDS = Object.values(WORKOUT_REPEAT_KIND) as [
   WORKOUT_REPEAT_KIND,
@@ -177,7 +286,7 @@ const exerciseRef = (mode: Mode) =>
     'From list_exercises, e.g. "c:barbell-full-squat"',
   );
 
-const stepFields = (mode: Mode) => ({
+const stepFields = (mode: Mode, makeTarget: MakeTarget) => ({
   // 120 like an exercise name: a custom exercise read flat must write back
   name: capped(mode, z.string(), 120).optional(),
   notes: capped(mode, z.string(), 500)
@@ -198,7 +307,7 @@ const stepFields = (mode: Mode) => ({
     .describe('Seconds, X explosive: "3-1-X-0"')
     .optional(),
   side: lenient(mode, z.nativeEnum(EXERCISE_SIDE), z.string()).optional(),
-  targets: capped(mode, z.array(makeTargetSchema(mode)), 3)
+  targets: capped(mode, z.array(makeTarget()), 3)
     .optional()
     .describe('Intensity: usually one target, e.g. a zone or a pace range'),
 });
@@ -206,7 +315,7 @@ const stepFields = (mode: Mode) => ({
 // Built per use: a schema instance shared between the workout and its repeat
 // blocks becomes a relative $ref in the JSON schema, which some MCP clients
 // do not resolve (they see an empty union)
-const makeStepSchema = (mode: Mode) =>
+const makeStepSchema = (mode: Mode, makeTarget: MakeTarget) =>
   z
     .object({
       kind: z
@@ -214,15 +323,15 @@ const makeStepSchema = (mode: Mode) =>
         .describe(
           'warmup, steady, work (interval), recovery, cooldown or free',
         ),
-      ...stepFields(mode),
+      ...stepFields(mode, makeTarget),
     })
     .describe(
       'A step. Give durationSeconds, distanceMeters or reps, or none for a step ended with the lap button',
     );
-export const stepSchema = makeStepSchema('input');
+export const stepSchema = makeStepSchema('input', makeFlatTargetSchema);
 export type WorkoutStep = z.infer<typeof stepSchema>;
 
-const makeRepeatSchema = (mode: Mode) =>
+const makeRepeatSchema = (mode: Mode, makeTarget: MakeTarget) =>
   z
     .object({
       kind: z.literal('repeat'),
@@ -244,12 +353,14 @@ const makeRepeatSchema = (mode: Mode) =>
       )
         .optional()
         .describe('AMRAP: seconds the rounds fit in'),
-      steps: capped(mode, z.array(makeStepSchema(mode)).min(1), 20).describe(
-        'Steps done each time; a repeat cannot contain a repeat',
-      ),
+      steps: capped(
+        mode,
+        z.array(makeStepSchema(mode, makeTarget)).min(1),
+        20,
+      ).describe('Steps done each time; a repeat cannot contain a repeat'),
     })
     .describe('Steps repeated, e.g. 6 × (3 min work, 2 min recovery)');
-export const repeatSchema = makeRepeatSchema('input');
+export const repeatSchema = makeRepeatSchema('input', makeFlatTargetSchema);
 export type WorkoutRepeat = z.infer<typeof repeatSchema>;
 
 const makeSetSchema = (mode: Mode) =>
@@ -344,13 +455,13 @@ const makeGroupSchema = (mode: Mode) =>
     );
 type WorkoutGroup = z.infer<ReturnType<typeof makeGroupSchema>>;
 
-const makeWorkoutSchema = (mode: Mode) =>
+const makeWorkoutSchema = (mode: Mode, makeTarget: MakeTarget) =>
   capped(
     mode,
     z.array(
       z.discriminatedUnion('kind', [
-        makeStepSchema(mode),
-        makeRepeatSchema(mode),
+        makeStepSchema(mode, makeTarget),
+        makeRepeatSchema(mode, makeTarget),
         makeExerciseItemSchema(mode),
         makeGroupSchema(mode),
       ]),
@@ -359,8 +470,14 @@ const makeWorkoutSchema = (mode: Mode) =>
   ).describe(
     'Structured workout, in order. Endurance: warmup 900 s, repeat 6 × [work 180 s @ zone, recovery 120 s], cooldown 600 s. Strength: exercise and group items',
   );
-export const workoutSchema = makeWorkoutSchema('input');
-export const workoutOutputSchema = makeWorkoutSchema('output');
+export const workoutSchema = makeWorkoutSchema('input', makeFlatTargetSchema);
+/** For ChatGPT, whose tool list is reviewed: the targets as a union */
+export const reviewedWorkoutSchema = makeWorkoutSchema('input', () =>
+  makeTargetSchema('input'),
+);
+export const workoutOutputSchema = makeWorkoutSchema('output', () =>
+  makeTargetSchema('output'),
+);
 export type Workout = z.infer<typeof workoutSchema>;
 
 // ---------------------------------------------------------------------------
