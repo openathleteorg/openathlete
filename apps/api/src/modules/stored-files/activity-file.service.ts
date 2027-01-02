@@ -21,8 +21,13 @@ export const ACTIVITY_FILE_KEY_PREFIX = 'activity-files/';
 /** One call to the bucket waits this long at most, retries included */
 export const BUCKET_TIMEOUT_MS = 10_000;
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /** An object without its row for that long is not an upload under way */
-const ORPHAN_GRACE_MS = 24 * 60 * 60 * 1000;
+const ORPHAN_GRACE_MS = DAY_MS;
+
+/** What one request to the bucket deletes at most */
+const EXPIRED_BATCH = 1000;
 
 export type OriginalFile = {
   bytes: ArrayBuffer | Uint8Array;
@@ -132,6 +137,35 @@ export class ActivityFileService {
       [file.key],
       AbortSignal.timeout(BUCKET_TIMEOUT_MS),
     );
+  }
+
+  /**
+   * Deletes the files kept for longer than the instance wants, counted from
+   * when they were stored: an old activity imported today keeps its file for
+   * the whole time. The object first, as everywhere: when the bucket fails,
+   * the rows still tell the keys and the next night tries again. Runs even
+   * when KEEP_ACTIVITY_FILES is off, for the files kept before.
+   */
+  async deleteExpired(now = new Date()): Promise<number> {
+    const days = this.config.get('ACTIVITY_FILE_RETENTION_DAYS');
+    if (!days || !this.storage.isEnabled()) return 0;
+    const expired = await this.prisma.activityFile.findMany({
+      where: { createdAt: { lt: new Date(now.getTime() - days * DAY_MS) } },
+      select: { activityFileId: true, key: true },
+    });
+    for (let i = 0; i < expired.length; i += EXPIRED_BATCH) {
+      const batch = expired.slice(i, i + EXPIRED_BATCH);
+      await this.storage.delete(batch.map((file) => file.key));
+      await this.prisma.activityFile.deleteMany({
+        where: {
+          activityFileId: { in: batch.map((file) => file.activityFileId) },
+        },
+      });
+    }
+    if (expired.length > 0) {
+      this.logger.log(`Deleted ${expired.length} expired activity file(s)`);
+    }
+    return expired.length;
   }
 
   /**

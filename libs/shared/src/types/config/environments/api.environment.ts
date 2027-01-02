@@ -884,6 +884,18 @@ export const ApiEnvSchema = z
         'true to keep the original file (FIT, GPX, TCX) of each newly imported activity in the S3_* bucket. Default: off',
       ),
 
+    ACTIVITY_FILE_RETENTION_DAYS: z
+      .string()
+      .regex(
+        /^[1-9]\d{0,4}$/,
+        'ACTIVITY_FILE_RETENTION_DAYS must be a number of days, from 1 to 99999',
+      )
+      .optional()
+      .transform((val) => (val === undefined ? undefined : Number(val)))
+      .describe(
+        'Days an original activity file is kept after its import, then deleted; the activity stays. Unset: kept as long as the activity',
+      ),
+
     // Firebase
     FIREBASE_FUNCTIONS_URL: z
       .string()
