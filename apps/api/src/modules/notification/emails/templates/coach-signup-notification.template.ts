@@ -54,7 +54,7 @@ const translations: Record<EmailLanguage, Translation> = {
       COACH_OR_FRIEND: 'Un entrenador o un amigo',
       OTHER: 'Otro',
     },
-    note: 'Se envía con cada entrenador que declara un equipo.',
+    note: 'Se envía con cada entrenador que declara más de 5 atletas.',
   },
   FR: {
     title: 'Un coach avec un effectif vient de s’inscrire',
@@ -78,7 +78,7 @@ const translations: Record<EmailLanguage, Translation> = {
       COACH_OR_FRIEND: 'Un coach ou un ami',
       OTHER: 'Autre',
     },
-    note: 'Envoyé pour chaque coach qui déclare un effectif.',
+    note: 'Envoyé pour chaque coach qui déclare plus de 5 athlètes.',
   },
   EN: {
     title: 'A coach with a team just signed up',
@@ -102,7 +102,7 @@ const translations: Record<EmailLanguage, Translation> = {
       COACH_OR_FRIEND: 'A coach or a friend',
       OTHER: 'Other',
     },
-    note: 'Sent for every coach who declares a team.',
+    note: 'Sent for every coach who declares more than 5 athletes.',
   },
   IT: {
     title: 'Un coach con una squadra si è appena iscritto',
@@ -126,7 +126,7 @@ const translations: Record<EmailLanguage, Translation> = {
       COACH_OR_FRIEND: 'Un coach o un amico',
       OTHER: 'Altro',
     },
-    note: 'Inviato per ogni coach che dichiara una squadra.',
+    note: 'Inviato per ogni coach che dichiara più di 5 atleti.',
   },
   PT_BR: {
     title: 'Um treinador com equipe acabou de se cadastrar',
@@ -150,7 +150,7 @@ const translations: Record<EmailLanguage, Translation> = {
       COACH_OR_FRIEND: 'Um treinador ou um amigo',
       OTHER: 'Outro',
     },
-    note: 'Enviado para cada treinador que informa uma equipe.',
+    note: 'Enviado para cada treinador que informa mais de 5 atletas.',
   },
   DE: {
     title: 'Ein Coach mit Team hat sich gerade registriert',
@@ -174,7 +174,7 @@ const translations: Record<EmailLanguage, Translation> = {
       COACH_OR_FRIEND: 'Einen Coach oder Freund',
       OTHER: 'Anderes',
     },
-    note: 'Wird für jeden Coach gesendet, der ein Team angibt.',
+    note: 'Wird für jeden Coach gesendet, der mehr als 5 Athleten angibt.',
   },
   PL: {
     title: 'Trener z zespołem właśnie się zarejestrował',
@@ -198,7 +198,7 @@ const translations: Record<EmailLanguage, Translation> = {
       COACH_OR_FRIEND: 'Trenera lub znajomego',
       OTHER: 'Inne',
     },
-    note: 'Wysyłane dla każdego trenera, który podaje zespół.',
+    note: 'Wysyłane dla każdego trenera, który podaje ponad 5 sportowców.',
   },
   NL: {
     title: 'Een coach met een team heeft zich net aangemeld',
@@ -222,7 +222,7 @@ const translations: Record<EmailLanguage, Translation> = {
       COACH_OR_FRIEND: 'Een coach of vriend',
       OTHER: 'Andere',
     },
-    note: 'Verzonden voor elke coach die een team opgeeft.',
+    note: 'Verzonden voor elke coach die meer dan 5 atleten opgeeft.',
   },
 };
 

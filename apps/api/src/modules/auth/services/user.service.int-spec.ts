@@ -443,24 +443,27 @@ describe('UserService.completeOnboarding (PostgreSQL)', () => {
     ]);
   });
 
-  it('tells the team nothing about a coach who is only starting', async () => {
-    const { userId } = await service.createAccount({
-      email: 'starter@example.com',
-      password: 'Starter-Passw0rd',
-      firstName: 'Star',
-      lastName: 'Ter',
-    });
-    emit.mockClear();
+  it.each(['STARTING', 'FROM_1_TO_5'] as const)(
+    'tells the team nothing about a small squad (%s)',
+    async (coachTeamSize) => {
+      const { userId } = await service.createAccount({
+        email: 'starter@example.com',
+        password: 'Starter-Passw0rd',
+        firstName: 'Star',
+        lastName: 'Ter',
+      });
+      emit.mockClear();
 
-    await service.completeOnboarding({ userId } as never, {
-      roles: ['COACH'],
-      coachTeamSize: 'STARTING',
-    });
+      await service.completeOnboarding({ userId } as never, {
+        roles: ['COACH'],
+        coachTeamSize,
+      });
 
-    expect(emit).not.toHaveBeenCalledWith(SendEmailEvent.SLUG, {
-      payload: expect.objectContaining({ type: 'coach-signup-notification' }),
-    });
-  });
+      expect(emit).not.toHaveBeenCalledWith(SendEmailEvent.SLUG, {
+        payload: expect.objectContaining({ type: 'coach-signup-notification' }),
+      });
+    },
+  );
 
   it('records the signup attribution once, and not after the onboarding', async () => {
     const { userId } = await service.createAccount({

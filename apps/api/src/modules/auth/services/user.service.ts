@@ -767,9 +767,9 @@ export class UserService {
       );
     }
 
-    // Few enough for the team to write to each coach who brings athletes; the
-    // inbox that takes their migration requests. Opt-in: a self-hosted
-    // instance must not tell anyone about its users
+    // Few enough for the team to write to each coach who brings more than five
+    // athletes; the inbox that takes their migration requests. Opt-in: a
+    // self-hosted instance must not tell anyone about its users
     const notificationEmail = this.configService.get(
       'MIGRATION_HELP_NOTIFY_EMAIL',
     );
@@ -778,7 +778,8 @@ export class UserService {
       notificationEmail &&
       data.roles.includes('COACH') &&
       teamSize &&
-      teamSize !== 'STARTING'
+      teamSize !== 'STARTING' &&
+      teamSize !== 'FROM_1_TO_5'
     ) {
       this.eventEmitter.emit(
         SendEmailEvent.SLUG,
