@@ -27,10 +27,10 @@ vi.mock('@/contexts/auth', () => ({
   useAuthContext: () => ({ user: state.user }),
 }));
 vi.mock('@/api/athlete', () => ({
-  useGetMyAthleteQuery: () => ({ data: state.own, isPending: false }),
+  useGetMyAthleteQuery: () => ({ data: state.own, isLoading: false }),
   useGetMyCoachedAthletesQuery: () => ({
     data: state.coached,
-    isPending: state.coachedPending,
+    isLoading: state.coachedPending,
   }),
 }));
 vi.mock('@/api/training-zone', () => ({
