@@ -17,17 +17,17 @@ model TrainingPlan {
 
   // fields
   /// Plan name
-  name        String
+  name         String
   /// Plan description
-  description String?
+  description  String?
   /// Training goal (e.g., "Finish UTMB 2025", "Sub-3:30 marathon")
-  goal        String
+  goal         String
   /// Plan start date
-  startDate   DateTime   @map("start_date")
+  startDate    DateTime    @map("start_date")
   /// Plan end date
-  endDate     DateTime   @map("end_date")
+  endDate      DateTime    @map("end_date")
   /// Plan status: DRAFT, ACTIVE, COMPLETED, or ARCHIVED
-  status      PlanStatus @default(DRAFT)
+  status       PlanStatus  @default(DRAFT)
   /// Applied from the library: the date the user chose fixed the start or
   /// the end (race day). Null for plans imported before the library
   anchor       PlanAnchor?
@@ -76,11 +76,12 @@ model TrainingPlanTemplate {
   content     Json
 
   // relationships
-  user     User                 @relation(fields: [userId], references: [userId], onDelete: Cascade)
-  userId   Int                  @map("user_id")
-  folder   EventTemplateFolder? @relation(fields: [folderId], references: [eventTemplateFolderId], onDelete: SetNull)
-  folderId Int?                 @map("folder_id")
-  applied  TrainingPlan[]
+  user           User                 @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  userId         Int                  @map("user_id")
+  folder         EventTemplateFolder? @relation(fields: [folderId], references: [eventTemplateFolderId], onDelete: SetNull)
+  folderId       Int?                 @map("folder_id")
+  applied        TrainingPlan[]
+  migrationItems MigrationItem[]
 
   // timestamps
   createdAt DateTime @default(now()) @map("created_at")

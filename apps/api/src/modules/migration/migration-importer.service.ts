@@ -13,6 +13,7 @@ import {
   EVENT_TYPE,
   type MigrationPreviewDto,
   type MigrationReportDto,
+  countPlanWeeks,
   createWorkoutSchema,
   mapWorkoutDtoToPrisma,
 } from '@openathlete/shared';
@@ -35,6 +36,7 @@ import type {
 } from './bundle';
 import { plannedSeconds } from './bundle';
 import { recordedFile } from './formats/activity-files';
+import { libraryPlanId, libraryPlanOf, mainSportOf } from './library-plan';
 
 /** Sessions without a time land at noon, as the MCP tools place them */
 const DEFAULT_TIME = '12:00';
@@ -50,6 +52,8 @@ export interface ImportTarget {
   athleteId: number | null;
   /** Names activities the source left unnamed */
   language?: UserLanguage;
+  /** Names the library plan a dated plan sent without an athlete becomes */
+  planName?: string;
 }
 
 /**
@@ -98,7 +102,17 @@ export class MigrationImporterService {
             MigrationItemKind.EVENT,
             bundle.sessions.map((s) => s.externalId),
           )
-        : { new: 0, existing: 0 },
+        : // Without an athlete, one plan of the library holds them all
+          bundle.sessions.length === 0
+          ? { new: 0, existing: 0 }
+          : known.has(
+                key(
+                  MigrationItemKind.TRAINING_PLAN,
+                  libraryPlanId(bundle.sessions),
+                ),
+              )
+            ? { new: 0, existing: bundle.sessions.length }
+            : { new: bundle.sessions.length, existing: 0 },
       metrics: target.athleteId
         ? {
             new: bundle.metrics.filter(
@@ -197,6 +211,10 @@ export class MigrationImporterService {
       );
     }
 
+    if (target.athleteId === null && bundle.sessions.length > 0) {
+      await this.importLibraryPlan(target, bundle, known, report);
+    }
+
     if (target.athleteId !== null) {
       const timeZone = await this.athleteTimeZone(target.athleteId);
       for (const session of bundle.sessions) {
@@ -245,6 +263,7 @@ export class MigrationImporterService {
         eventId: true,
         athleteMetricId: true,
         eventTemplateFolderId: true,
+        trainingPlanTemplateId: true,
       },
     });
     // An activity has rows of its own (streams, records, weather): it goes
@@ -264,6 +283,9 @@ export class MigrationImporterService {
     const folderIds = items
       .map((item) => item.eventTemplateFolderId)
       .filter((id): id is number => id !== null);
+    const planIds = items
+      .map((item) => item.trainingPlanTemplateId)
+      .filter((id): id is number => id !== null);
     const ftp = await this.prisma.athleteMetric.findFirst({
       where: {
         athleteMetricId: { in: metricIds },
@@ -280,6 +302,11 @@ export class MigrationImporterService {
         await deleteEvents(tx, eventIds);
         await tx.athleteMetric.deleteMany({
           where: { athleteMetricId: { in: metricIds } },
+        });
+        // Calendars it was applied to keep their sessions, as when the
+        // coach deletes a plan
+        await tx.trainingPlanTemplate.deleteMany({
+          where: { trainingPlanTemplateId: { in: planIds } },
         });
         // Only the folders left empty: the user may have filed their own
         // templates in one
@@ -396,6 +423,46 @@ export class MigrationImporterService {
       }
     }
     return ids;
+  }
+
+  /**
+   * A dated plan sent to the library (a coach's plan, without the athlete
+   * it is for) becomes one plan of the library, which the coach applies to
+   * their athletes. Counted as its sessions.
+   */
+  private async importLibraryPlan(
+    target: ImportTarget,
+    bundle: MigrationBundle,
+    known: Set<string>,
+    report: MigrationReportDto,
+  ) {
+    const count = bundle.sessions.length;
+    const skipped = report.skipped.sessions;
+    const created = await this.once(
+      target,
+      known,
+      MigrationItemKind.TRAINING_PLAN,
+      libraryPlanId(bundle.sessions),
+      report,
+      'sessions',
+      async (tx) => {
+        const name = (target.planName || 'Import').slice(0, 120);
+        const content = libraryPlanOf(bundle.sessions, name);
+        const plan = await tx.trainingPlanTemplate.create({
+          data: {
+            userId: target.user.userId,
+            name,
+            sport: mainSportOf(bundle.sessions),
+            weeks: countPlanWeeks(content.cycles),
+            content: content as Prisma.InputJsonValue,
+          },
+        });
+        return { trainingPlanTemplateId: plan.trainingPlanTemplateId };
+      },
+    );
+    if (created) report.created.sessions += count - 1;
+    else if (report.skipped.sessions > skipped)
+      report.skipped.sessions += count - 1;
   }
 
   /** A template is a training event of no athlete, filed in the library */
@@ -678,7 +745,10 @@ export class MigrationImporterService {
 type CreatedRow = Partial<
   Pick<
     Prisma.MigrationItemUncheckedCreateInput,
-    'eventId' | 'athleteMetricId' | 'eventTemplateFolderId'
+    | 'eventId'
+    | 'athleteMetricId'
+    | 'eventTemplateFolderId'
+    | 'trainingPlanTemplateId'
   >
 >;
 

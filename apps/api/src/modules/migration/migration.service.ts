@@ -51,6 +51,7 @@ import {
 import {
   ArchiveTooLargeError,
   type UploadedFile,
+  baseName,
   expandFiles,
 } from './archive';
 import { detectSource } from './detect';
@@ -550,6 +551,7 @@ export class MigrationService {
       user,
       athleteId: row.athleteId,
       language,
+      planName: baseName(keptFiles(row.files)[0]?.name ?? ''),
     };
     return { bundle, target, uploads };
   }
