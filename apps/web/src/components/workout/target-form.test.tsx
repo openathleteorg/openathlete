@@ -40,13 +40,22 @@ describe('workout target ranges', () => {
     container.remove();
   });
 
-  async function save(min: number | null, max: number | null) {
+  async function save(
+    min: number | null,
+    max: number | null,
+    target: {
+      targetType: WORKOUT_TARGET_TYPE;
+      metricType: 'FTP_CYCLING' | null;
+    } = {
+      targetType: WORKOUT_TARGET_TYPE.POWER,
+      metricType: 'FTP_CYCLING',
+    },
+  ) {
     await act(async () => {
       root.render(
         <TargetForm
           initialValues={{
-            targetType: WORKOUT_TARGET_TYPE.POWER,
-            metricType: 'FTP_CYCLING',
+            ...target,
             targetMin: min,
             targetMax: max,
           }}
@@ -69,6 +78,14 @@ describe('workout target ranges', () => {
     expect(submit).not.toHaveBeenCalled();
     expect(container.querySelector('[role="alert"]')?.textContent).toBe(
       'target_form_range_invalid',
+    );
+  });
+
+  it('takes a pace range typed fastest first, as 3:20 to 6:40 per km', async () => {
+    const pace = { targetType: WORKOUT_TARGET_TYPE.PACE, metricType: null };
+    await save(5, 2.5, pace);
+    expect(submit).toHaveBeenCalledWith(
+      expect.objectContaining({ targetMin: 2.5, targetMax: 5 }),
     );
   });
 

@@ -153,6 +153,10 @@ interface TargetFormProps {
   sport?: SPORT_TYPE;
 }
 
+/** Paces typed as such, stored as speeds: the faster one is the larger */
+const isPaceRange = (values: TargetFormValues) =>
+  values.targetType === WORKOUT_TARGET_TYPE.PACE && !values.metricType;
+
 /**
  * Form for creating or editing a workout step target
  * Supports both range (min/max) and single value targets
@@ -224,7 +228,10 @@ export function TargetForm({
         } else if (
           values.targetMin == null ||
           values.targetMax == null ||
-          values.targetMin >= values.targetMax
+          values.targetMin === values.targetMax ||
+          // 4:30 to 5:00 per km is how a pace range reads, fastest first:
+          // saved the right way round rather than refused
+          (values.targetMin > values.targetMax && !isPaceRange(values))
         ) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
@@ -324,6 +331,14 @@ export function TargetForm({
         initialValues?.targetValue,
       );
     }
+
+    if (
+      isPaceRange(values) &&
+      finalMin != null &&
+      finalMax != null &&
+      finalMin > finalMax
+    )
+      [finalMin, finalMax] = [finalMax, finalMin];
 
     // Clear unused fields based on range toggle and type
     const cleanedValues = {
