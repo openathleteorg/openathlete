@@ -85,15 +85,22 @@ later import or processing dispatch marks the incident resolved.
 The records survive restarts and disconnection. They are available to the owner
 and included in the account export and deletion. Credentials, raw provider
 responses, FIT bytes and exception text are never stored in the incident record.
-This reporting does not alter automatic retry or quarantine behavior. Account-wide
-errors remain visible in the existing connection status.
+Account-wide errors remain visible in the existing connection status.
+
+When a decoded FIT file fails validation for a reason that cannot change with
+time, Garmin Personal records the current FIT rules version on its incident.
+Later searches count it as failed but skip the download while that version
+remains current. They do not increase the incident count. A compatible parser
+or validation change can increment the rules version so the next pull can
+try again. Existing incidents without a version remain eligible. If the
+incident registry is unavailable, the import proceeds normally.
 
 ## Data and duplicate handling
 
 Activity imports read FIT files, including streams and segments supported by
 OpenAthlete's existing FIT parser. Planned workout export is not supported. Multisport children are excluded from search;
-explicitly unsupported FIT files are skipped, while malformed files remain
-retryable failures rather than being guessed.
+explicitly unsupported FIT files are skipped. Broken archives, decoder errors
+and clock-dependent validation failures remain retryable.
 
 Explicitly unsupported files (multisport recordings, non-activity FIT files or
 recordings exceeding the parser's sample/lap limits) retain a receipt with their

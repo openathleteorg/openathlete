@@ -203,6 +203,7 @@ export const garminPersonalIncidentSchema = z.object({
   windowEnd: date,
   stage: garminPersonalIncidentStageSchema,
   reason: garminPersonalIncidentReasonSchema,
+  quarantined: z.boolean(),
   occurrences: z.number().int().positive(),
   firstSeenAt: z.string().datetime(),
   lastSeenAt: z.string().datetime(),

@@ -2917,6 +2917,7 @@
   "garmin_incident_occurrences": "Ocorrências: {count}",
   "garmin_incident_resolved": "Resolvido",
   "garmin_incident_unresolved": "Não resolvido",
+  "garmin_incident_quarantined": "Aguardando novas regras de validação FIT",
   "garmin_incident_page": "Página {page} de {total}",
   "garmin_personal_metrics_tasks": "Ver tarefas por dia",
   "garmin_personal_automatic": "Ativar sincronização automática",

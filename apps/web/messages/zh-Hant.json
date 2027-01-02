@@ -2893,6 +2893,7 @@
   "garmin_incident_occurrences": "發生次數：{count}",
   "garmin_incident_resolved": "已解決",
   "garmin_incident_unresolved": "未解決",
+  "garmin_incident_quarantined": "等待 FIT 驗證規則更新",
   "garmin_incident_page": "第 {page} 頁，共 {total} 頁",
   "garmin_personal_metrics_tasks": "查看每日任務",
   "garmin_personal_automatic": "啟用自動同步",

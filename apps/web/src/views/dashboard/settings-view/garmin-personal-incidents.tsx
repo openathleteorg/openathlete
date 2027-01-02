@@ -137,7 +137,9 @@ export function GarminPersonalIncidents({
             <p>
               {incident.resolvedAt
                 ? m.garmin_incident_resolved()
-                : m.garmin_incident_unresolved()}
+                : incident.quarantined
+                  ? m.garmin_incident_quarantined()
+                  : m.garmin_incident_unresolved()}
             </p>
           </li>
         ))}

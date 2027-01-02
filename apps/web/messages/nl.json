@@ -2836,6 +2836,7 @@
   "garmin_incident_occurrences": "Voorvallen: {count}",
   "garmin_incident_resolved": "Opgelost",
   "garmin_incident_unresolved": "Niet opgelost",
+  "garmin_incident_quarantined": "Wacht op bijgewerkte FIT-validatieregels",
   "garmin_incident_page": "Pagina {page} van {total}",
   "garmin_personal_metrics_tasks": "Dagelijkse taken bekijken",
   "garmin_personal_automatic": "Automatische synchronisatie inschakelen",
