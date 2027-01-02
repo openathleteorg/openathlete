@@ -107,6 +107,24 @@ export function readWorkoutFiles(
       continue;
     }
 
+    bundle.warnings.push(
+      ...workout.warnings.map((warning) => ({ ...warning, where: file.path })),
+    );
+    // "2027-01-06_6_x_400_m.zwo", "Nolio - Recovery - 2027 01 02.zwo": a
+    // plan exported day by day, whose days are the point
+    const date = dateInName(baseName(file.path));
+    if (date) {
+      bundle.sessions.push({
+        // The same easy run every Monday is one file content, several days
+        externalId: `dated:${contentHash(file.bytes)}:${date}`,
+        date,
+        name: (workout.name ?? baseName(file.path)).slice(0, 100),
+        description: workout.description,
+        sport: workout.sport ?? SPORT_TYPE.CYCLING,
+        steps: workout.steps,
+      });
+      continue;
+    }
     const folderExternalId = folderOf(file.path, folders);
     const template: BundleTemplate = {
       // The same file imported again is the same template
@@ -120,9 +138,6 @@ export function readWorkoutFiles(
     bundle.templates.push(template);
     const garminId = /_(\d+)$/.exec(baseName(file.path))?.[1];
     if (garminId) garminTemplates.set(garminId, template);
-    bundle.warnings.push(
-      ...workout.warnings.map((warning) => ({ ...warning, where: file.path })),
-    );
   }
 
   bundle.folders.push(...folders.values());
@@ -187,6 +202,17 @@ export function parseWorkoutFile(
     default:
       throw new WorkoutFileError('not_this_format', extension);
   }
+}
+
+/** A day written in a file name, year first: 2027-01-06, 2027_01_06, 2027 01 06 */
+export function dateInName(name: string): string | null {
+  const found = /(?:^|\D)(20\d{2})[-_ .]?(\d{2})[-_ .]?(\d{2})(?!\d)/.exec(
+    name,
+  );
+  if (!found) return null;
+  const [, year, month, day] = found;
+  if (+month < 1 || +month > 12 || +day < 1 || +day > 31) return null;
+  return `${year}-${month}-${day}`;
 }
 
 /**
