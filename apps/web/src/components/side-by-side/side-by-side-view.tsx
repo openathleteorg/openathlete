@@ -76,10 +76,16 @@ const COLUMNS =
 
 const idOf = (value: string | null) => (value ? Number(value) : null);
 
-/** Drags a session of the board, and moves it where it is dropped */
-function BoardDnd({ children }: { children: ReactNode }) {
+/** Drags a session of the board, and moves or copies it where it is dropped */
+function BoardDnd({
+  nameOf,
+  children,
+}: {
+  nameOf: (athleteId: number) => string;
+  children: ReactNode;
+}) {
   const [dragged, setDragged] = useState<Event | null>(null);
-  const drop = useBoardDrop();
+  const drop = useBoardDrop(nameOf);
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
     // A short press: a finger must still be able to scroll the page
@@ -324,7 +330,7 @@ export function SideBySideView() {
       </div>
 
       <CalendarContext.Provider value={calendar}>
-        <BoardDnd>
+        <BoardDnd nameOf={nameOf}>
           {/* The board scrolls, not the page: over several weeks the names of
             the athletes stay above their columns */}
           <div className="overflow-y-auto rounded-xl border bg-card max-md:max-h-[75svh] md:min-h-0 md:flex-1">

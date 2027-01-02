@@ -23,7 +23,7 @@ import { Activity, Award, FileText, Plus, StickyNote } from 'lucide-react';
 
 import { CYCLE_KIND, Cycle, EVENT_TYPE, Event } from '@openathlete/shared';
 
-import { BoardCell, dayKey, moveOf } from './board';
+import { BoardCell, dayKey, dropOf } from './board';
 import { BoardAction } from './board-dialogs';
 import { BoardSession } from './board-session';
 
@@ -49,7 +49,7 @@ export function BoardDay({
     data: { cell },
   });
   const dragged = active?.data.current?.event as Event | undefined;
-  const target = isOver && !!dragged && moveOf(dragged, cell) !== null;
+  const target = isOver && !!dragged && dropOf(dragged, cell) !== null;
   const against =
     target &&
     isPlannedEvent(dragged) &&

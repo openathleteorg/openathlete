@@ -60,14 +60,21 @@ export interface BoardCell {
   day: string;
 }
 
+export type BoardDrop = { kind: 'move'; offsetDays: number } | { kind: 'copy' };
+
 /**
- * By how many days a session dropped there moves. Null when it stays: on its
- * own day, on the other athlete's side, or when it is an activity already done.
+ * What dropping a session on a day does: it moves within the calendar of its
+ * athlete, and is copied to the other one's. Null when nothing happens: on its
+ * own day, or for an activity, which stays on the day it was done.
  */
-export function moveOf(event: Event, cell: BoardCell): number | null {
+export function dropOf(event: Event, cell: BoardCell): BoardDrop | null {
   if (event.type === EVENT_TYPE.ACTIVITY) return null;
-  if (event.athleteId !== cell.athleteId) return null;
-  return differenceInCalendarDays(parseISO(cell.day), event.startDate) || null;
+  if (event.athleteId !== cell.athleteId) return { kind: 'copy' };
+  const offsetDays = differenceInCalendarDays(
+    parseISO(cell.day),
+    event.startDate,
+  );
+  return offsetDays === 0 ? null : { kind: 'move', offsetDays };
 }
 
 /**

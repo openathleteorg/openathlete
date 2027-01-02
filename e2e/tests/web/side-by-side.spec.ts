@@ -108,8 +108,12 @@ test('a coach aligns the sessions of two athletes side by side', async ({
   await expect(cell(Ben, '2026-03-12')).toContainText('Hotel week');
   await expect(cell(Ana, '2026-03-12')).not.toContainText('Hotel week');
 
-  // Onto the other athlete's side nothing happens
+  // Onto the other athlete's side it is copied, and the undo removes the copy
   await drag(page, ride, cell(Ana, '2026-03-11'));
+  await expect(cell(Ana, '2026-03-11')).toContainText('Long ride');
+  await expect(cell(Ben, '2026-03-10')).toContainText('Long ride');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(cell(Ana, '2026-03-11')).not.toContainText('Long ride');
   await expect(cell(Ben, '2026-03-10')).toContainText('Long ride');
 
   // Within its own it moves, and the undo brings it back

@@ -5,8 +5,8 @@ import { CYCLE_KIND, Cycle, EVENT_TYPE, Event } from '@openathlete/shared';
 import {
   boardWeeks,
   dayKey,
+  dropOf,
   eventsByDay,
-  moveOf,
   pickPair,
   unavailableOn,
 } from './board';
@@ -87,20 +87,25 @@ describe('eventsByDay', () => {
   });
 });
 
-describe('moveOf', () => {
-  it('counts whole days, over the time change too', () => {
-    expect(moveOf(event(), { athleteId: 1, day: '2026-10-26' })).toBe(2);
-    expect(moveOf(event(), { athleteId: 1, day: '2026-10-23' })).toBe(-1);
-    expect(moveOf(event(), { athleteId: 1, day: '2026-10-24' })).toBeNull();
+describe('dropOf', () => {
+  const on = (day: string, athleteId = 1) =>
+    dropOf(event(), { athleteId, day });
+
+  it('moves by whole days, over the time change too', () => {
+    expect(on('2026-10-26')).toEqual({ kind: 'move', offsetDays: 2 });
+    expect(on('2026-10-23')).toEqual({ kind: 'move', offsetDays: -1 });
+    expect(on('2026-10-24')).toBeNull();
   });
 
-  it("leaves a session off the other athlete's days", () => {
-    expect(moveOf(event(), { athleteId: 2, day: '2026-10-26' })).toBeNull();
+  it('copies to the other athlete, on the same day too', () => {
+    expect(on('2026-10-26', 2)).toEqual({ kind: 'copy' });
+    expect(on('2026-10-24', 2)).toEqual({ kind: 'copy' });
   });
 
   it('leaves activities alone', () => {
     const activity = event({ type: EVENT_TYPE.ACTIVITY });
-    expect(moveOf(activity, { athleteId: 1, day: '2026-10-26' })).toBeNull();
+    for (const athleteId of [1, 2])
+      expect(dropOf(activity, { athleteId, day: '2026-10-26' })).toBeNull();
   });
 });
 
