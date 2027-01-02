@@ -22,9 +22,18 @@ import { McpClientCategory, mcpClientCategory } from './client-category';
 import { scopesFor } from './scopes';
 import { TOKEN_PREFIX, generateToken, hashToken } from './tokens';
 
+/** An athlete who has not let their coach's AI assistants use their data */
+export type WithheldAthlete = { athleteId: number; name: string };
+
 /** Who a request with a token acts for, and what it may do */
 export type McpPrincipal = {
+  /** On MCP, coachAthletes only holds the athletes who allowed it */
   user: AuthUser;
+  /**
+   * The athletes the user coaches but who have not allowed it: only there to
+   * say why, no tool may read more about them.
+   */
+  withheldAthletes: WithheldAthlete[];
   scopes: OAuthScope[];
   grantId: number;
   /** The family of the OAuth client; personal tokens are 'other' */
@@ -125,11 +134,61 @@ export class McpAuthService {
     const scopes = scopesFor(grant.scopes, resource);
     if (!scopes.length) return null;
     return {
-      user: grant.user,
+      // Importing activities only ever writes the user's own
+      ...(resource === 'MCP'
+        ? await this.withCoachAccess(grant.user)
+        : { user: grant.user, withheldAthletes: [] }),
       scopes,
       grantId: grant.mcpGrantId,
       // An OAuth grant is named after its client (see OAuthService.authorize)
       client: grant.kind === 'OAUTH' ? mcpClientCategory(grant.name) : 'other',
+    };
+  }
+
+  /**
+   * Keeps the athletes who let this coach's AI assistants use their data. The
+   * tools and the access rules all start from coachAthletes, so this one
+   * place covers every tool. Read again at each request: what an athlete
+   * withdraws is gone from the next one.
+   */
+  private async withCoachAccess(
+    user: AuthUser,
+  ): Promise<Pick<McpPrincipal, 'user' | 'withheldAthletes'>> {
+    const coached = user.coachAthletes ?? [];
+    if (!coached.length) return { user, withheldAthletes: [] };
+
+    const athletes = await this.prisma.athlete.findMany({
+      where: { athleteId: { in: coached.map((link) => link.athleteId) } },
+      select: {
+        athleteId: true,
+        user: {
+          select: { firstName: true, lastName: true, demoOwnerId: true },
+        },
+        mcpCoachAccesses: {
+          where: { coachUserId: user.userId },
+          select: { mcpCoachAccessId: true },
+        },
+      },
+    });
+    const allowed = new Set<number>();
+    const withheldAthletes: WithheldAthlete[] = [];
+    for (const { athleteId, user: profile, mcpCoachAccesses } of athletes) {
+      // The coach's demo athlete is invented, and cannot sign in to agree
+      if (mcpCoachAccesses.length || profile.demoOwnerId === user.userId) {
+        allowed.add(athleteId);
+      } else {
+        withheldAthletes.push({
+          athleteId,
+          name: `${profile.firstName} ${profile.lastName}`.trim(),
+        });
+      }
+    }
+    return {
+      user: {
+        ...user,
+        coachAthletes: coached.filter((link) => allowed.has(link.athleteId)),
+      },
+      withheldAthletes,
     };
   }
 

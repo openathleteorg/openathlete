@@ -58,6 +58,7 @@ const EXPORTED_TABLES = [
   'garmin_personal_connection',
   'event_template',
   'lifecycle_email',
+  'mcp_coach_access',
   'menstrual_day_log',
   'menstrual_period',
   'menstrual_settings',
@@ -130,6 +131,7 @@ interface ExportDocument {
     menstrualPeriods: unknown[];
     menstrualDayLogs: unknown[];
     menstrualShares: unknown[];
+    mcpCoachAccesses: unknown[];
     cycles: { weeks: unknown[] }[];
     providerAccounts: unknown[];
   };
@@ -364,6 +366,9 @@ describe('AccountExportService (PostgreSQL)', () => {
       }),
     ]);
     expect(data.athlete.menstrualShares).toEqual([
+      expect.objectContaining({ coach: { firstName: 'Co', lastName: 'Ach' } }),
+    ]);
+    expect(data.athlete.mcpCoachAccesses).toEqual([
       expect.objectContaining({ coach: { firstName: 'Co', lastName: 'Ach' } }),
     ]);
 

@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth';
 import { CoreModule } from '../core';
 import { MessagesModule } from '../messages/messages.module';
+import { McpCoachAccessService } from './auth/mcp-coach-access.service';
 import { OAuthClientsService } from './auth/oauth-clients.service';
 import { OAuthTokensModule } from './auth/oauth-tokens.module';
 import { OAuthService } from './auth/oauth.service';
@@ -26,6 +27,11 @@ import { McpServerFactory } from './server/mcp-server.factory';
     OAuthController,
     WellKnownController,
   ],
-  providers: [OAuthClientsService, OAuthService, McpServerFactory],
+  providers: [
+    OAuthClientsService,
+    OAuthService,
+    McpCoachAccessService,
+    McpServerFactory,
+  ],
 })
 export class McpModule {}

@@ -3,6 +3,7 @@ import client, { routes } from '@/utils/axios';
 import {
   CreatePersonalTokenDto,
   CreatedPersonalToken,
+  McpCoachAccessDto,
   McpConnection,
   McpServerInfo,
   OAuthAuthorizeDetails,
@@ -30,6 +31,20 @@ export class McpAPI {
 
   static async revokeConnection(mcpGrantId: number): Promise<void> {
     await client.delete(routes.mcp.connection(mcpGrantId));
+  }
+
+  static async getCoachAccess(): Promise<McpCoachAccessDto[]> {
+    const res = await client.get(routes.mcp.coaches);
+    return res.data;
+  }
+
+  static async setCoachAccess(
+    coachUserId: number,
+    allowed: boolean,
+  ): Promise<McpCoachAccessDto[]> {
+    const url = routes.mcp.coach(coachUserId);
+    const res = await (allowed ? client.put(url) : client.delete(url));
+    return res.data;
   }
 
   static async getAuthorizeDetails(

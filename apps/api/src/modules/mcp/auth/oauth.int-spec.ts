@@ -79,6 +79,7 @@ describe('MCP OAuth (PostgreSQL)', () => {
     clientId: string,
     scope = 'read write',
     resource = RESOURCE,
+    user = athlete,
   ) {
     const verifier = randomBytes(32).toString('base64url');
     const request = {
@@ -91,7 +92,7 @@ describe('MCP OAuth (PostgreSQL)', () => {
       state: 'state-1',
       resource,
     };
-    const redirect = new URL(await oauth.decide(athlete, request, true));
+    const redirect = new URL(await oauth.decide(user, request, true));
     return {
       redirect,
       verifier,
@@ -448,6 +449,85 @@ describe('MCP OAuth (PostgreSQL)', () => {
     expect(
       await prisma.oAuthClient.findMany({ select: { clientId: true } }),
     ).toEqual([{ clientId: 'client-1' }]);
+  });
+
+  describe("an athlete's permission for their coach's agents", () => {
+    const COACH_ATHLETE_ID = 2002;
+    const DEMO_ATHLETE_ID = 2009;
+    const coach = { userId: COACH_USER_ID } as AuthUser;
+
+    const personalToken = async (user: AuthUser) =>
+      (
+        await auth.createPersonalToken(user, {
+          name: 'Script',
+          scopes: ['read'],
+          expiresInDays: null,
+        })
+      ).token;
+    const reachedBy = async (token: string) => {
+      const principal = (await auth.authenticate(token))!;
+      return {
+        coached: principal.user.coachAthletes?.map((link) => link.athleteId),
+        withheld: principal.withheldAthletes.map((entry) => entry.athleteId),
+      };
+    };
+    const ALLOWED = { coached: [DELETED_ATHLETE_ID], withheld: [] };
+    const REFUSED = { coached: [], withheld: [DELETED_ATHLETE_ID] };
+
+    it('is followed by the next request, for OAuth and personal tokens alike', async () => {
+      const client = await register();
+      // The coach signs in, as anyone else does through the same screens
+      const oauthToken = (
+        await (
+          await connect(client.client_id, 'read', RESOURCE, coach)
+        ).exchange()
+      ).access_token;
+      const where = {
+        athleteId_coachUserId: {
+          athleteId: DELETED_ATHLETE_ID,
+          coachUserId: COACH_USER_ID,
+        },
+      };
+      for (const token of [oauthToken, await personalToken(coach)]) {
+        expect(await reachedBy(token)).toEqual(ALLOWED);
+        await prisma.mcpCoachAccess.delete({ where });
+        expect(await reachedBy(token)).toEqual(REFUSED);
+        await prisma.mcpCoachAccess.create({
+          data: where.athleteId_coachUserId,
+        });
+        expect(await reachedBy(token)).toEqual(ALLOWED);
+      }
+    });
+
+    it("is not given by another coach's row, nor by the athlete's own AI settings", async () => {
+      await prisma.mcpCoachAccess.updateMany({
+        where: { athleteId: DELETED_ATHLETE_ID },
+        data: { coachUserId: DELETED_USER_ID },
+      });
+      expect(await reachedBy(await personalToken(coach))).toEqual(REFUSED);
+    });
+
+    it("leaves the coach's and the athlete's own data to their own agents", async () => {
+      await prisma.mcpCoachAccess.deleteMany();
+      const own = (await auth.authenticate(await personalToken(coach)))!;
+      expect(own.user.athlete?.athleteId).toBe(COACH_ATHLETE_ID);
+      const theirs = (await auth.authenticate(await personalToken(athlete)))!;
+      expect(theirs.user.athlete?.athleteId).toBe(DELETED_ATHLETE_ID);
+    });
+
+    it('is not asked of the demo athlete of a coach', async () => {
+      await prisma.mcpCoachAccess.deleteMany();
+      await prisma.coachAthlete.deleteMany({
+        where: { userId: DELETED_USER_ID },
+      });
+      await prisma.coachAthlete.create({
+        data: { userId: DELETED_USER_ID, athleteId: DEMO_ATHLETE_ID },
+      });
+      expect(await reachedBy(await personalToken(athlete))).toEqual({
+        coached: [DEMO_ATHLETE_ID],
+        withheld: [],
+      });
+    });
   });
 
   describe('the activity import API', () => {

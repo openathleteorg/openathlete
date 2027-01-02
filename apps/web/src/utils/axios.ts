@@ -412,6 +412,8 @@ export const routes = {
     connections: '/mcp/connections',
     connection: (mcpGrantId: number) => `/mcp/connections/${mcpGrantId}`,
     tokens: '/mcp/tokens',
+    coaches: '/mcp/coaches',
+    coach: (coachUserId: number) => `/mcp/coaches/${coachUserId}`,
     authorizeDetails: '/oauth/authorize/details',
     authorize: '/oauth/authorize',
   },

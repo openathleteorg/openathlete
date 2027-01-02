@@ -152,6 +152,18 @@ const listAthletesOutput = z.object({
   ),
 });
 
+// Not in the ChatGPT profile, whose tools stay as reviewed by OpenAI
+const listAthletesWithAccessOutput = z.object({
+  athletes: z.array(
+    listAthletesOutput.shape.athletes.element.extend({
+      aiAccess: z
+        .boolean()
+        .describe('false: you coach them, but their data is not available'),
+      reason: z.string().optional().describe('Why, when aiAccess is false'),
+    }),
+  ),
+});
+
 const WEEKDAYS = [
   'Sunday',
   'Monday',
@@ -163,6 +175,9 @@ const WEEKDAYS = [
 ];
 
 export const registerAthleteTools: ToolRegistrar = (server, ctx, deps) => {
+  const athletesOutput = ctx.healthFree
+    ? listAthletesOutput
+    : listAthletesWithAccessOutput;
   const context = contextOutput(ctx.healthFree);
 
   registerTool(
@@ -409,14 +424,15 @@ export const registerAthleteTools: ToolRegistrar = (server, ctx, deps) => {
     'list_athletes',
     {
       title: 'Athletes',
-      description:
-        'Athletes you can work on: yourself and, for coaches, the athletes you coach. Pass their athleteId to the other tools.',
+      description: ctx.healthFree
+        ? 'Athletes you can work on: yourself and, for coaches, the athletes you coach. Pass their athleteId to the other tools.'
+        : 'Athletes you can work on: yourself and, for coaches, the athletes you coach. Pass their athleteId to the other tools. With aiAccess false, the athlete has not allowed it: tell the user, with the reason.',
       inputSchema: {},
-      outputSchema: listAthletesOutput,
+      outputSchema: athletesOutput,
       annotations: READ_ONLY,
     },
     () =>
-      run(listAthletesOutput, async () => {
+      run(athletesOutput, async () => {
         const athletes = await deps.prisma.athlete.findMany({
           where: { athleteId: { in: ctx.athleteIds } },
           select: {
@@ -426,17 +442,27 @@ export const registerAthleteTools: ToolRegistrar = (server, ctx, deps) => {
         });
         const own = ctx.user.athlete?.athleteId;
         return {
-          athletes: athletes
-            .map((athlete) => ({
+          athletes: [
+            ...athletes.map((athlete) => ({
               athleteId: athlete.athleteId,
               name: `${athlete.user.firstName} ${athlete.user.lastName}`.trim(),
               isYou: athlete.athleteId === own,
-            }))
-            .sort(
-              (a, b) =>
-                Number(b.isYou) - Number(a.isYou) ||
-                a.name.localeCompare(b.name),
-            ),
+              aiAccess: true,
+            })),
+            // Without the field that says so, they would read as available
+            ...(ctx.healthFree
+              ? []
+              : ctx.withheldAthletes.map(({ athleteId, name }) => ({
+                  athleteId,
+                  name,
+                  isYou: false,
+                  aiAccess: false,
+                  reason: ctx.withheldReason([name]),
+                }))),
+          ].sort(
+            (a, b) =>
+              Number(b.isYou) - Number(a.isYou) || a.name.localeCompare(b.name),
+          ),
         };
       }),
   );
