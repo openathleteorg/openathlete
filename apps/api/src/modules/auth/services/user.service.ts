@@ -36,6 +36,7 @@ import {
 
 import { Language } from 'src/common/constants/languages.constant';
 import { defaultHeartrateZones } from 'src/common/constants/training-zones.constant';
+import { peppersOf } from 'src/common/security/peppers';
 import { maskEmail } from 'src/common/utils/mask-email';
 import { zonedInstant } from 'src/common/utils/time-zone';
 import { HeartRateProfileChangedEvent, SendEmailEvent } from 'src/events';
@@ -63,7 +64,8 @@ const NEW_ACCOUNT_MS = 24 * 60 * 60 * 1000;
 @Injectable()
 export class UserService {
   private readonly logger = new Logger();
-  HASH_PEPPER: Buffer | undefined;
+  /** The current pepper first */
+  private readonly peppers: (Buffer | undefined)[];
 
   constructor(
     private readonly prisma: PrismaService,
@@ -76,9 +78,10 @@ export class UserService {
     @Optional() private readonly analytics?: AnalyticsService,
     @Optional() private readonly resendContacts?: ResendContactsService,
   ) {
-    this.HASH_PEPPER = this.configService.get('HASH_PEPPER')
-      ? Buffer.from(this.configService.get('HASH_PEPPER'))
-      : undefined;
+    const peppers = peppersOf(this.configService);
+    this.peppers = peppers.length
+      ? peppers.map((pepper) => Buffer.from(pepper))
+      : [undefined];
   }
 
   /**
@@ -182,7 +185,7 @@ export class UserService {
 
   public hashPassword = async (plainPassword: string) =>
     await argon2.hash(plainPassword, {
-      secret: this.HASH_PEPPER,
+      secret: this.peppers[0],
     });
 
   public getMe = async (user: AuthUser) => {
@@ -565,17 +568,27 @@ export class UserService {
     const { pass_string, pass_hash } = params || {};
     const { email } = options || {};
 
-    const areCredentialsValid = await argon2.verify(pass_hash, pass_string, {
-      secret: this.HASH_PEPPER,
-    });
-    if (!areCredentialsValid) {
+    let pepper = -1;
+    for (const [index, secret] of this.peppers.entries()) {
+      if (await argon2.verify(pass_hash, pass_string, { secret })) {
+        pepper = index;
+        break;
+      }
+    }
+    if (pepper < 0) {
       this.logger.log(
         `Invalid credentials for user${email ? ` ${maskEmail(email)}` : ''}`,
       );
       throw new UnauthorizedException();
     }
 
-    return areCredentialsValid;
+    if (pepper > 0) {
+      // Hashed with the previous pepper: the next sign-in no longer needs it
+      await this.prisma.user.updateMany({
+        where: { password: pass_hash },
+        data: { password: await this.hashPassword(pass_string) },
+      });
+    }
   }
 
   public passwordResetRequest = async (body: PasswordResetRequestDto) => {

@@ -37,6 +37,7 @@ import {
   isSportExcluded,
 } from '@openathlete/shared';
 
+import { peppersOf } from 'src/common/security/peppers';
 import { ActivityFileService } from 'src/modules/stored-files/activity-file.service';
 
 import { CoachActivityNoticeEvent } from '../../../events/coach-activity-notice.event';
@@ -197,7 +198,7 @@ export class GarminPersonalService {
     @Optional() private readonly emitter?: EventEmitter2,
     @Optional() private readonly files?: ActivityFileService,
   ) {
-    this.cipher = new GarminPersonalCipher(config.getOrThrow('HASH_PEPPER'));
+    this.cipher = new GarminPersonalCipher(peppersOf(config));
   }
 
   private async athlete(userId: number) {

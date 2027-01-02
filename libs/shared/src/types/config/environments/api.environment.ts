@@ -56,6 +56,13 @@ export const ApiEnvSchema = z
       .min(1, 'HASH_PEPPER is required for password hashing security')
       .describe('Secret pepper value used for password hashing'),
 
+    HASH_PEPPER_PREVIOUS: z
+      .string()
+      .optional()
+      .describe(
+        'The pepper HASH_PEPPER replaced: passwords and saved keys made with it keep working',
+      ),
+
     JWT_SECRET_KEY: z
       .string()
       .min(

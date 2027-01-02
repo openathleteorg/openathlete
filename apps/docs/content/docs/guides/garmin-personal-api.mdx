@@ -213,8 +213,8 @@ Disconnect removes the stored credentials and invalidates queued/in-flight impor
 Previously imported activities, metrics and duplicate-prevention receipts remain. To revoke
 the key itself, revoke it in Garmin Connect too. A revoked or expired key requires
 a replacement in OpenAthlete. Deleting an OpenAthlete account removes its connection
-and receipts. Back up `HASH_PEPPER` with the database; changing it makes existing
-credentials unreadable, requiring users to reconnect.
+and receipts. Back up `HASH_PEPPER` with the database; when you change it, put the old value
+in `HASH_PEPPER_PREVIOUS` so that existing credentials stay readable.
 
 ## Self-hosting and API contract
 
