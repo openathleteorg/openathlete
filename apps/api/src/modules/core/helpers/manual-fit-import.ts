@@ -19,6 +19,10 @@ const NULLABLE_SENSOR_CHANNELS = new Set([
   'speed',
   'cadence',
   'watts',
+  'verticalOscillation',
+  'stepLength',
+  'verticalRatio',
+  'respiration',
   'stanceTime',
   'dfaAlpha1',
 ]);

@@ -16,14 +16,14 @@ export interface ActivityStream {
   temp?: number[];
   gap?: number[]; // grade-adjusted speed (m/s)
   norm?: number[]; // normalized speed (m/s) accounting for slope, weather, altitude, etc.
-  /** Vertical oscillation in mm */
-  verticalOscillation?: number[];
-  /** Step length in mm */
-  stepLength?: number[];
-  /** Vertical ratio in % */
-  verticalRatio?: number[];
-  /** Respiration rate in breaths per minute */
-  respiration?: number[];
+  /** Vertical oscillation in mm, with null where none was recorded */
+  verticalOscillation?: (number | null)[];
+  /** Step length in mm, with null where none was recorded */
+  stepLength?: (number | null)[];
+  /** Vertical ratio in %, with null where none was recorded */
+  verticalRatio?: (number | null)[];
+  /** Respiration rate in breaths per minute, with null where none was recorded */
+  respiration?: (number | null)[];
   /** Ground contact time in ms; null where the watch recorded none (walking) */
   stanceTime?: (number | null)[];
   /** DFA alpha-1 (aerobic stability) per record, computed natively from the Garmin HRV RR intervals. Null where not computable. */

@@ -121,6 +121,23 @@ describe('averageStreams', () => {
     expect(result?.stanceTime?.slice(1)).toEqual([290, null, 300]);
   });
 
+  it.each([
+    'verticalOscillation',
+    'verticalRatio',
+    'stepLength',
+    'respiration',
+  ] as const)('skips the nulls of %s rather than counting zero', (channel) => {
+    const result = averageStreams(
+      {
+        time: [0, 10, 20, 30, 40, 50, 60],
+        [channel]: [80, null, null, null, 90, 90, 90],
+      },
+      { intervalSeconds: 20 },
+    );
+
+    expect(result?.[channel]).toEqual([80, null, 90]);
+  });
+
   it('widens the interval to stay under the point cap, and says so', () => {
     // 6 hours at 1 s would be 21,600 points
     const result = averageStreams(
