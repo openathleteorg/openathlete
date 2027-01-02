@@ -1127,6 +1127,7 @@
   "metrics_quick_saved": "Valeurs enregistrées : {count}",
   "metrics_quick_nothing": "Saisissez au moins une valeur.",
   "metrics_value_positive": "Saisissez une valeur possible pour cette mesure.",
+  "metrics_pace_invalid": "Saisissez une allure au format m:ss, par exemple 3:59.",
   "metrics_of": "Métriques de {firstName} {lastName}",
   "injury_logs": "Logs de Blessures",
   "injury_logs_description": "Ceci est un log de blessures. La date indique la dernière fois que l'athlète a mentionné cette blessure.",

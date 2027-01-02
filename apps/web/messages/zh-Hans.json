@@ -1103,6 +1103,7 @@
   "metrics_quick_saved": "已保存读数：{count}",
   "metrics_quick_nothing": "请至少输入一项数据。",
   "metrics_value_positive": "请输入符合此指标的读数。",
+  "metrics_pace_invalid": "请以 m:ss 格式输入配速，例如 3:59。",
   "metrics_of": "{firstName} {lastName} 的指标",
   "injury_logs": "伤病记录",
   "injury_logs_description": "这是伤病记录。日期表示运动员最后一次提到此伤病的时间。",

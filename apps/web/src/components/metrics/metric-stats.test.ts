@@ -1,11 +1,19 @@
+import { getMetricUnit } from '@/utils/metric-unit';
 import { describe, expect, it } from 'vitest';
 
-import { METRIC_TYPE } from '@openathlete/shared';
+import {
+  METRIC_TYPE,
+  metricFromDisplay,
+  metricToDisplay,
+} from '@openathlete/shared';
 
 import {
   MetricPoint,
   analyzeMetric,
   formatMetricValue,
+  paceTicks,
+  paceToSpeed,
+  speedToPace,
   toMetricDay,
 } from './metric-stats';
 
@@ -99,6 +107,82 @@ describe('formatMetricValue', () => {
 
   it('drops the noise of large values', () => {
     expect(formatMetricValue(METRIC_TYPE.DAILY_CALORIES, 242.16)).toBe('242');
+  });
+});
+
+describe('threshold pace', () => {
+  const { PACE_THRESHOLD, VMA } = METRIC_TYPE;
+
+  it('reads as a pace per km or per mile', () => {
+    expect(formatMetricValue(PACE_THRESHOLD, 15.06)).toBe('3:59');
+    expect(getMetricUnit(PACE_THRESHOLD)).toBe('min/km');
+    expect(formatMetricValue(PACE_THRESHOLD, 15.06, 'IMPERIAL')).toBe('6:25');
+    expect(getMetricUnit(PACE_THRESHOLD, 'IMPERIAL')).toBe('min/mi');
+    expect(formatMetricValue(PACE_THRESHOLD, 0)).toBe('–');
+  });
+
+  it('leaves the maximal aerobic speed a speed', () => {
+    expect(getMetricUnit(VMA)).toBe('km/h');
+    expect(formatMetricValue(VMA, 18)).toBe('18');
+  });
+
+  it('stores km/h', () => {
+    expect(paceToSpeed('3:59')).toBeCloseTo(15.063, 3);
+  });
+
+  it.each(['METRIC', 'IMPERIAL'] as const)(
+    'gives back every pace typed, in %s units',
+    (unitSystem) => {
+      for (let seconds = 120; seconds <= 900; seconds += 1) {
+        const text = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+        const stored = metricFromDisplay(
+          PACE_THRESHOLD,
+          paceToSpeed(text)!,
+          unitSystem,
+        );
+        expect(
+          speedToPace(metricToDisplay(PACE_THRESHOLD, stored, unitSystem)),
+        ).toBe(text);
+      }
+    },
+  );
+
+  it('refuses what is not a pace', () => {
+    for (const text of ['', '3.59', '3,59', '3:75', '15.06', '0:00']) {
+      expect(paceToSpeed(text)).toBeNull();
+    }
+  });
+});
+
+describe('paceTicks', () => {
+  const ticks = (...paces: string[]) =>
+    paceTicks(paces.map((p) => paceToSpeed(p)!));
+
+  it('puts round paces on the axis, the fastest highest', () => {
+    const axis = ticks('4:10', '4:05', '3:59');
+    expect(axis.map(speedToPace)).toEqual(['4:10', '4:05', '4:00', '3:55']);
+    expect(axis).toEqual([...axis].sort((a, b) => a - b));
+  });
+
+  it('keeps every value on the axis', () => {
+    for (const paces of [
+      ['4:00'],
+      ['3:59', '4:00'],
+      ['0:30', '59:00'],
+      ['0:01'],
+    ]) {
+      const speeds = paces.map((pace) => paceToSpeed(pace)!);
+      const axis = paceTicks(speeds);
+      expect(axis.length).toBeGreaterThan(1);
+      expect(axis.every(Number.isFinite)).toBe(true);
+      expect(axis[0]).toBeLessThanOrEqual(Math.min(...speeds) + 0.01);
+      expect(axis.at(-1)).toBeGreaterThanOrEqual(Math.max(...speeds) - 0.01);
+    }
+  });
+
+  it('survives a stored 0', () => {
+    expect(paceTicks([0])).toEqual([0, 1]);
+    expect(paceTicks([0, 15]).every(Number.isFinite)).toBe(true);
   });
 });
 

@@ -1,3 +1,5 @@
+import { isPaceMetric } from '@/utils/metric-unit';
+
 import {
   BETTER_DIRECTION,
   METRIC_TYPE,
@@ -8,6 +10,8 @@ import {
   metricToDisplay,
   metricUnitMap,
 } from '@openathlete/shared';
+
+import { formatPace, parsePace } from '../training-zone-editor/zone-profiles';
 
 export type { MetricPoint };
 
@@ -101,6 +105,42 @@ export function splitMetricHours(value: number) {
   return { hours: Math.floor(total / 60), minutes: total % 60 };
 }
 
+/** A pace from a speed in the same distance unit: km/h to min/km, mph to min/mi */
+export const speedToPace = (speed: number) => formatPace(60 / speed) || '–';
+
+/** Null for anything but m:ss, so that 3.59 is never read as a speed */
+export function paceToSpeed(text: string): number | null {
+  const pace = parsePace(text);
+  return pace ? 60 / pace : null;
+}
+
+const PACE_TICK_SECONDS = [1, 2, 5, 10, 15, 30, 60, 120, 300];
+
+/**
+ * Axis ticks on round paces, as the speeds the chart plots: a faster pace
+ * stays higher. Slowest first.
+ */
+export function paceTicks(speeds: number[]): number[] {
+  const paces = speeds
+    .filter((speed) => speed > 0)
+    // To a tenth: 3:59 comes back from its speed a few milliseconds off
+    .map((speed) => Math.round(36_000 / speed) / 10);
+  if (!paces.length) return [0, 1];
+  const fastest = Math.min(...paces);
+  const slowest = Math.max(...paces);
+  const target = (slowest - fastest || slowest * 0.1) / 4;
+  const step =
+    PACE_TICK_SECONDS.find((seconds) => seconds >= target) ??
+    Math.ceil(target / 600) * 600;
+  const first = Math.floor(fastest / step);
+  const last = Math.max(Math.ceil(slowest / step), first + 1);
+  return Array.from(
+    { length: last - first + 1 },
+    // No speed is a pace of 0:00: the axis then ends at the fastest value
+    (_, index) => 3600 / ((last - index) * step || fastest || 1),
+  );
+}
+
 /** 8.15 hours reads 8 h 09, and a sensor's 39.89 needs no such precision */
 export function formatMetricValue(
   type: METRIC_TYPE,
@@ -112,6 +152,7 @@ export function formatMetricValue(
     const { hours, minutes } = splitMetricHours(display);
     return `${hours} h ${String(minutes).padStart(2, '0')}`;
   }
+  if (isPaceMetric(type)) return speedToPace(display);
   const digits = Math.abs(display) >= 100 ? 0 : 1;
   return new Intl.NumberFormat(undefined, {
     maximumFractionDigits: digits,

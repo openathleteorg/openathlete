@@ -202,3 +202,34 @@ test('asks an athlete without heart rates for them, where the form would be', as
   expect(latest.HR_MAX.value).toBe(188);
   expect(latest.HR_REST.value).toBe(60);
 });
+
+test('enters a threshold pace as m:ss and stores it in km/h', async ({
+  page,
+  request,
+}) => {
+  const athlete = await createAthlete(request);
+  const headers = apiHeaders(undefined, athlete.accessToken);
+  await signIn(page, athlete);
+  await page.goto('/dashboard/metrics');
+
+  await page.getByRole('button', { name: 'Enter my values' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('combobox', { name: 'Add another metric' }).click();
+  await page.getByRole('option', { name: 'Threshold Pace' }).click();
+  const pace = dialog.getByLabel('Threshold Pace (min/km)');
+  await pace.fill('3.59');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('m:ss');
+  await pace.fill('3:59');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+
+  const row = page.locator('[data-metric-row="PACE_THRESHOLD"]');
+  await expect(row).toContainText('3:59');
+  await expect(row).toContainText('min/km');
+  const history = await request.get(`${API_URL}/metric?type=PACE_THRESHOLD`, {
+    headers,
+  });
+  const [stored] = (await history.json()) as { value: number }[];
+  expect(stored.value).toBeCloseTo(15.063, 3);
+});

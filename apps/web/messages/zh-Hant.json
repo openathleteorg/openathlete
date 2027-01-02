@@ -1103,6 +1103,7 @@
   "metrics_quick_saved": "已儲存數值：{count}",
   "metrics_quick_nothing": "請至少輸入一個數值。",
   "metrics_value_positive": "請輸入此指標的合理數值。",
+  "metrics_pace_invalid": "請以 m:ss 格式輸入配速，例如 3:59。",
   "metrics_of": "{firstName} {lastName} 的指標",
   "injury_logs": "傷患紀錄",
   "injury_logs_description": "這是傷患紀錄。日期表示運動員最後一次提及此傷患的時間。",

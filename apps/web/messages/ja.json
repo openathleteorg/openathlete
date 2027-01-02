@@ -1107,6 +1107,7 @@
   "metrics_quick_saved": "保存した値: {count}",
   "metrics_quick_nothing": "少なくとも1つの値を入力してください。",
   "metrics_value_positive": "正の数を入力してください。",
+  "metrics_pace_invalid": "ペースを m:ss の形式で入力してください（例：3:59）。",
   "metrics_of": "{firstName} {lastName} さんの指標",
   "injury_logs": "ケガの記録",
   "injury_logs_description": "ケガの記録です。日付は、アスリートがそのケガについて最後に触れた日を示します。",
