@@ -17,6 +17,8 @@ const translations = {
       threadTitle
         ? `Has recibido nuevos mensajes en la conversación «${threadTitle}» de OpenAthlete.`
         : 'Has recibido nuevos mensajes en una de tus conversaciones de OpenAthlete.',
+    several: (count: number, threads: number) =>
+      `Has recibido ${count} mensajes nuevos en ${threads} conversaciones de OpenAthlete.`,
     openInbox: 'Abrir bandeja de entrada',
     footerNote:
       'Hemos agrupado estos mensajes para evitar enviarte un correo por cada uno.',
@@ -33,6 +35,8 @@ const translations = {
       threadTitle
         ? `Vous avez reçu de nouveaux messages dans la conversation « ${threadTitle} » sur OpenAthlete.`
         : 'Vous avez reçu de nouveaux messages dans une de vos conversations sur OpenAthlete.',
+    several: (count: number, threads: number) =>
+      `Vous avez reçu ${count} nouveaux messages dans ${threads} conversations sur OpenAthlete.`,
     openInbox: 'Ouvrir la messagerie',
     footerNote:
       'Ces messages ont été regroupés pour éviter de vous envoyer un email à chaque nouveau message.',
@@ -49,6 +53,8 @@ const translations = {
       threadTitle
         ? `You received new messages in the “${threadTitle}” conversation on OpenAthlete.`
         : 'You received new messages in one of your conversations on OpenAthlete.',
+    several: (count: number, threads: number) =>
+      `You received ${count} new messages in ${threads} conversations on OpenAthlete.`,
     openInbox: 'Open inbox',
     footerNote:
       'These messages were grouped so you do not receive an email for every single message.',
@@ -65,6 +71,8 @@ const translations = {
       threadTitle
         ? `Hai ricevuto nuovi messaggi nella conversazione “${threadTitle}” su OpenAthlete.`
         : 'Hai ricevuto nuovi messaggi in una delle tue conversazioni su OpenAthlete.',
+    several: (count: number, threads: number) =>
+      `Hai ricevuto ${count} nuovi messaggi in ${threads} conversazioni su OpenAthlete.`,
     openInbox: 'Apri la casella',
     footerNote:
       'Questi messaggi sono stati raggruppati per evitare di inviarti una email per ogni singolo messaggio.',
@@ -81,6 +89,8 @@ const translations = {
       threadTitle
         ? `Você recebeu novas mensagens na conversa “${threadTitle}” no OpenAthlete.`
         : 'Você recebeu novas mensagens em uma das suas conversas no OpenAthlete.',
+    several: (count: number, threads: number) =>
+      `Você recebeu ${count} novas mensagens em ${threads} conversas no OpenAthlete.`,
     openInbox: 'Abrir caixa de entrada',
     footerNote:
       'Estas mensagens foram agrupadas para evitar o envio de um e-mail para cada mensagem.',
@@ -97,6 +107,8 @@ const translations = {
       threadTitle
         ? `Du hast neue Nachrichten in der Unterhaltung „${threadTitle}“ auf OpenAthlete erhalten.`
         : 'Du hast neue Nachrichten in einer deiner Unterhaltungen auf OpenAthlete erhalten.',
+    several: (count: number, threads: number) =>
+      `Du hast ${count} neue Nachrichten in ${threads} Unterhaltungen auf OpenAthlete erhalten.`,
     openInbox: 'Postfach öffnen',
     footerNote:
       'Diese Nachrichten wurden gebündelt, damit du nicht für jede einzelne Nachricht eine E-Mail bekommst.',
@@ -119,6 +131,8 @@ const translations = {
       threadTitle
         ? `Masz nowe wiadomości w rozmowie „${threadTitle}” w OpenAthlete.`
         : 'Masz nowe wiadomości w jednej ze swoich rozmów w OpenAthlete.',
+    several: (count: number, threads: number) =>
+      `Nowe wiadomości w OpenAthlete: ${count}, w rozmowach: ${threads}.`,
     openInbox: 'Otwórz skrzynkę',
     footerNote:
       'Te wiadomości zostały zebrane razem, aby nie przychodził osobny e-mail o każdej z nich.',
@@ -135,6 +149,8 @@ const translations = {
       threadTitle
         ? `Je hebt nieuwe berichten ontvangen in het gesprek ‘${threadTitle}’ op OpenAthlete.`
         : 'Je hebt nieuwe berichten ontvangen in een van je gesprekken op OpenAthlete.',
+    several: (count: number, threads: number) =>
+      `Je hebt ${count} nieuwe berichten ontvangen in ${threads} gesprekken op OpenAthlete.`,
     openInbox: 'Inbox openen',
     footerNote:
       'Deze berichten zijn gebundeld, zodat je niet voor elk bericht apart een e-mail krijgt.',
@@ -161,24 +177,30 @@ export function messageThreadNotificationSubject(
 
 export function buildMessageThreadNotificationEmail({
   threadTitle,
+  threadCount = 1,
   messages,
+  messageCount = messages.length,
   inboxUrl,
   language = Language.FR,
 }: {
+  /** Of the only conversation: several are counted instead */
   threadTitle?: string | null;
+  threadCount?: number;
+  /** The latest ones, when there are too many to quote */
   messages: {
     senderName: string;
     contentSnippet: string;
     createdAtIso: string;
   }[];
+  messageCount?: number;
   inboxUrl?: string;
   language?: EmailLanguage;
 }) {
   const t = translations[language];
-  const count = messages.length;
+  const several = threadCount > 1 ? t.several(messageCount, threadCount) : null;
 
   const title = t.title;
-  const preview = t.preview(count);
+  const preview = several ?? t.preview(messageCount);
 
   // Message contents are typed by users: the blocks escape them
   const items = messages.map((message) => ({
@@ -200,7 +222,7 @@ export function buildMessageThreadNotificationEmail({
     preview,
     blocks: [
       heading(title),
-      paragraph(t.intro(threadTitle)),
+      paragraph(several ?? t.intro(threadTitle)),
       ...(items.length > 0 ? [quotes(items)] : []),
       ...(inboxUrl ? [button({ href: inboxUrl, label: t.openInbox })] : []),
       note(t.footerNote),

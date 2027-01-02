@@ -9,8 +9,13 @@ import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { MessageNotificationScheduler } from './message-notification.scheduler';
 
 // A thread with one unread message, old enough to be notified
-const participant = (userId: number, email: string, language: string) => ({
-  messageThreadParticipantId: userId,
+const participant = (
+  userId: number,
+  email: string,
+  language: string,
+  participantId = userId,
+) => ({
+  messageThreadParticipantId: participantId,
   messageThreadId: 5,
   lastNotificationAt: null,
   user: { userId, email, firstName: 'Ana', lastName: 'Lopez', language },
@@ -34,6 +39,7 @@ function setup(participants: ReturnType<typeof participant>[]) {
     messageThreadParticipant: {
       findMany: jest.fn().mockResolvedValue(participants),
       update: jest.fn(),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
   };
   const scheduler = new MessageNotificationScheduler(
@@ -48,7 +54,7 @@ function setup(participants: ReturnType<typeof participant>[]) {
     transport.send.mock.calls
       .map(([email]) => email as { to: string; subject: string; html: string })
       .find((email) => email.to === to)!;
-  return { scheduler, sentTo };
+  return { scheduler, sentTo, transport, prisma };
 }
 
 describe('MessageNotificationScheduler language', () => {
@@ -92,5 +98,43 @@ describe('MessageNotificationScheduler language', () => {
     expect(dutch.subject).toBe(messageThreadNotificationSubject('NL'));
     expect(dutch.html).toContain('<html lang="nl">');
     expect(dutch.html).toContain('Inbox openen');
+  });
+});
+
+describe('MessageNotificationScheduler grouping', () => {
+  const comments = () =>
+    Array.from({ length: 45 }, (_, i) =>
+      participant(1, 'ana@example.com', 'EN', i + 1),
+    );
+
+  it('sends one email for messages left in many conversations', async () => {
+    const { scheduler, transport } = setup(comments());
+    await scheduler.sendBatchedMessageNotifications();
+
+    expect(transport.send).toHaveBeenCalledTimes(1);
+    const { html } = transport.send.mock.calls[0][0] as { html: string };
+    expect(html).toContain('45 new messages in 45 conversations');
+    expect(html.match(/See you at the track/g)).toHaveLength(10);
+  });
+
+  it('sends nothing when another process claimed the messages', async () => {
+    const { scheduler, transport, prisma } = setup(comments());
+    prisma.messageThreadParticipant.updateMany.mockResolvedValue({ count: 0 });
+    await scheduler.sendBatchedMessageNotifications();
+
+    expect(transport.send).not.toHaveBeenCalled();
+  });
+
+  it('gives the messages back when the email could not be sent', async () => {
+    const { scheduler, transport, prisma } = setup([
+      participant(1, 'ana@example.com', 'EN'),
+    ]);
+    transport.send.mockRejectedValue(new Error('down'));
+    await scheduler.sendBatchedMessageNotifications();
+
+    expect(prisma.messageThreadParticipant.update).toHaveBeenCalledWith({
+      where: { messageThreadParticipantId: 1 },
+      data: { lastNotificationAt: null },
+    });
   });
 });
