@@ -60,6 +60,8 @@ describe('SuuntoProviderService webhooks', () => {
     expect(service.verifyWebhookSignature(body, signature)).toBe(true);
     expect(service.verifyWebhookSignature(body, 'ab'.repeat(32))).toBe(false);
     expect(service.verifyWebhookSignature(body, undefined)).toBe(false);
+    // Nothing can be checked without the secret
+    expect(setup().service.verifyWebhookSignature(body, signature)).toBe(false);
   });
 
   it('queues a workout instead of fetching it within the 2 seconds', async () => {

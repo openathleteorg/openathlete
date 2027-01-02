@@ -8,12 +8,14 @@ import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import {
   GarminProviderService,
   PolarProviderService,
+  StravaProviderService,
 } from 'src/modules/providers-sync/providers';
 
 /**
  * Garmin requires partners to delete the user's registration when the user
  * deletes their account; otherwise it keeps sending their data. Polar keeps
- * collecting it for us the same way until told otherwise.
+ * collecting it for us the same way until told otherwise, and Strava counts
+ * the athlete against the limit of our app.
  */
 @Injectable()
 export class ProviderDeregistrationListener {
@@ -23,6 +25,7 @@ export class ProviderDeregistrationListener {
     private readonly prisma: PrismaService,
     private readonly garminProviderService: GarminProviderService,
     private readonly polarProviderService: PolarProviderService,
+    private readonly stravaProviderService: StravaProviderService,
   ) {}
 
   @OnEvent(AccountDeletingEvent.SLUG)
@@ -46,12 +49,25 @@ export class ProviderDeregistrationListener {
       });
     }
 
-    const polarAccounts = await this.prisma.providerAccount.findMany({
-      where: { athleteId, provider: ConnectorProvider.POLAR },
+    const otherAccounts = await this.prisma.providerAccount.findMany({
+      where: {
+        athleteId,
+        OR: [
+          { provider: ConnectorProvider.POLAR },
+          {
+            provider: ConnectorProvider.STRAVA,
+            refreshToken: { not: null },
+          },
+        ],
+      },
     });
-    for (const account of polarAccounts) {
-      // Its failures are logged there and never block
-      await this.polarProviderService.disconnect(account);
+    for (const account of otherAccounts) {
+      // Their failures are logged there and never block
+      if (account.provider === ConnectorProvider.POLAR) {
+        await this.polarProviderService.disconnect(account);
+      } else {
+        await this.stravaProviderService.disconnect(account);
+      }
     }
   }
 }

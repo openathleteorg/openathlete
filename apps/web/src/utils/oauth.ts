@@ -5,7 +5,21 @@ import type { ConnectorProvider } from '@openathlete/shared';
 import { isCapacitor } from './capacitor';
 import { NATIVE_OAUTH_STATE, withNativeOAuthState } from './native-oauth';
 
-export const CONCEPT2_OAUTH_STATE_KEY = 'oauth_state_CONCEPT2';
+/** Where the state of a connection waits for the provider's redirect */
+export const oauthStateKey = (provider: ConnectorProvider | string) =>
+  `oauth_state_${provider}`;
+
+/**
+ * Those whose redirect is checked against the state sent with the consent
+ * page, so that nobody can finish a connection they did not start. The others
+ * (Garmin, COROS) are held by their PKCE verifier.
+ */
+export const STATE_PROVIDERS: readonly string[] = [
+  'STRAVA',
+  'SUUNTO',
+  'POLAR',
+  'CONCEPT2',
+];
 export const CONCEPT2_IMPORT_INTENT_KEY = 'oauth_import_CONCEPT2';
 
 /**
@@ -17,13 +31,13 @@ export async function openOAuthUrl(
   url: string,
   provider: ConnectorProvider,
 ): Promise<void> {
-  if (provider === 'CONCEPT2') {
+  if (STATE_PROVIDERS.includes(provider)) {
     const nonce = Array.from(
       crypto.getRandomValues(new Uint8Array(32)),
       (byte) => byte.toString(16).padStart(2, '0'),
     ).join('');
     const state = `${isCapacitor() ? `${NATIVE_OAUTH_STATE}.` : ''}${nonce}`;
-    localStorage.setItem(CONCEPT2_OAUTH_STATE_KEY, state);
+    localStorage.setItem(oauthStateKey(provider), state);
     const uri = new URL(url);
     uri.searchParams.set('state', state);
     url = uri.toString();

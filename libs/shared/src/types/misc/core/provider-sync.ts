@@ -90,3 +90,6 @@ export function getProviderSyncCapabilities(
 ): ProviderSyncCapabilities {
   return providerSpecificCapabilities[provider] ?? defaultCapabilities;
 }
+
+/** Code of the API's refusal once Strava lets no more athletes into our app */
+export const STRAVA_CONNECTION_LIMIT_ERROR = 'STRAVA_CONNECTION_LIMIT';
