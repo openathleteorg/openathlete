@@ -149,3 +149,29 @@ describe('computeRangeStats over a dropout', () => {
     expect(stats?.averageCadence).toBe(85);
   });
 });
+
+describe('computeRangeStats over a sensor gap', () => {
+  const open = (values: number[]) =>
+    values.map((value, i) => (i >= 20 && i < 80 ? null : value));
+  const stream = {
+    time: range(101, (i) => i),
+    distance: range(101, (i) => i * 3),
+    heartrate: open(range(101, () => 150)),
+    altitude: open(range(101, (i) => 500 + i)),
+  };
+
+  it('skips what is missing', () => {
+    const stats = computeRangeStats(stream, [0, 100])!;
+    expect(stats.averageHeartrate).toBe(150);
+    expect(stats.elevationGainM).toBeGreaterThan(95);
+    expect(stats.elevationGainM).toBeLessThanOrEqual(100);
+    expect(stats.elevationLossM).toBe(0);
+  });
+
+  it('has no figure for a range inside the gap', () => {
+    const stats = computeRangeStats(stream, [30, 60])!;
+    expect(stats.averageHeartrate).toBeUndefined();
+    expect(stats.elevationGainM).toBeUndefined();
+    expect(stats.elevationLossM).toBeUndefined();
+  });
+});

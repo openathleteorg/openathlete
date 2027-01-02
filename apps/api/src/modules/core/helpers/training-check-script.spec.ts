@@ -108,4 +108,23 @@ describe('training check script', () => {
       'time',
     ]);
   });
+
+  it('leaves out the stretches where the altitude dropped out', () => {
+    const recorded = flatRun();
+    recorded.altitude = recorded.altitude!.map((altitude, i) =>
+      i >= 600 && i < 1000 ? null : altitude,
+    );
+    const stored = compressActivityStream(recorded);
+
+    const result = runScript({ stored, recorded });
+    const whole = runScript({ stored, recorded: flatRun() }).fromRecorded;
+
+    const seconds = (bands: [number, number, number][]) =>
+      bands.reduce((sum, [, duration]) => sum + duration, 0);
+    expect(result.read).toEqual(recorded);
+    expect(seconds(result.fromStored.speed)).toBeGreaterThan(0);
+    expect(seconds(result.fromStored.speed)).toBeLessThan(
+      seconds(whole.speed) - 300,
+    );
+  });
 });

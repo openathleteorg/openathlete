@@ -109,6 +109,27 @@ describe('calculateTrimpFromStream', () => {
     expect(result).toMatchObject({ value: 0, avgHr: 0 });
   });
 
+  it('counts a dropout at the mean load of the time measured', () => {
+    const time = Array.from({ length: 3601 }, (_, i) => i);
+    const whole = time.map(() => 150);
+    const dropout = whole.map((hr, i) => (i >= 1200 && i < 1800 ? null : hr));
+    const load = (heartrate: (number | null)[]) =>
+      calculateTrimpFromStream({ time, heartrate }, HR_MAX, HR_REST);
+
+    expect(load(dropout).value).toBeCloseTo(load(whole).value, 6);
+    expect(load(dropout).avgHr).toBe(150);
+  });
+
+  it('is 0 when no heart rate was measured at all', () => {
+    expect(
+      calculateTrimpFromStream(
+        { time: [0, 1, 2], heartrate: [null, null, null] },
+        HR_MAX,
+        HR_REST,
+      ),
+    ).toMatchObject({ value: 0, avgHr: 0 });
+  });
+
   it('throws without heart rate data', () => {
     expect(() =>
       calculateTrimpFromStream({ time: [0, 1] }, HR_MAX, HR_REST),

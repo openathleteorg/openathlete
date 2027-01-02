@@ -111,3 +111,25 @@ describe('detectIntervals', () => {
     expect(detectIntervals(sprints, t)).toEqual([]);
   });
 });
+
+describe('detectClimbs over missing altitude', () => {
+  const { distance, altitude } = profile(6000, (d) =>
+    d < 2000 ? 600 : d < 4000 ? 600 + (d - 2000) * 0.05 : 700,
+  );
+  const without = (from: number, to: number) =>
+    altitude.map((a, i) => (distance[i] > from && distance[i] < to ? null : a));
+
+  it('reads no climb from 0 m after a gap on the flat', () => {
+    const climbs = detectClimbs(without(500, 1500), distance);
+    expect(climbs).toHaveLength(1);
+    // Places are those of the whole recording
+    expect(distance[climbs[0].start]).toBeGreaterThanOrEqual(1950);
+    expect(distance[climbs[0].end]).toBeLessThanOrEqual(4050);
+  });
+
+  it('keeps one climb across a gap inside it', () => {
+    const [climb, ...others] = detectClimbs(without(2500, 3500), distance);
+    expect(others).toEqual([]);
+    expect(climb.grade).toBeCloseTo(0.05, 2);
+  });
+});

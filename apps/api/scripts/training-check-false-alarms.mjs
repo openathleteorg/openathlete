@@ -97,27 +97,34 @@ function seeded(seed) {
 
 // --- One run: heart rate by band of output on its flat stretches ----------
 
+/** A missing altitude (null) stays missing, and weighs nothing around it */
 function smoothAltitude(altitude, distance) {
   const half = 50;
   const result = [];
   let low = 0;
   let high = 0;
   let sum = 0;
+  let known = 0;
   for (let i = 0; i < altitude.length; i++) {
     while (high < altitude.length && distance[high] <= distance[i] + half) {
-      sum += altitude[high];
+      sum += altitude[high] ?? 0;
+      if (altitude[high] !== null) known++;
       high++;
     }
     while (distance[low] < distance[i] - half) {
-      sum -= altitude[low];
+      sum -= altitude[low] ?? 0;
+      if (altitude[low] !== null) known--;
       low++;
     }
-    result.push(sum / (high - low));
+    result.push(altitude[i] === null ? null : sum / known);
   }
   return result;
 }
 
-/** Which samples lie on stretches of 50 m within 4 % of flat */
+/**
+ * Which samples lie on stretches of 50 m within 4 % of flat; without an
+ * altitude at both ends, the slope is unknown and the stretch does not count
+ */
 function flatStretches(time, distance, altitude) {
   const count = Math.min(time.length, distance.length, altitude.length);
   const smooth = smoothAltitude(
@@ -129,8 +136,9 @@ function flatStretches(time, distance, altitude) {
   for (let i = 1; i < count; i++) {
     const metres = distance[i] - distance[start];
     if (metres < 50 && i < count - 1) continue;
+    const unknown = smooth[i] === null || smooth[start] === null;
     const grade = metres > 0 ? (smooth[i] - smooth[start]) / metres : 0;
-    if (Math.abs(grade) <= 0.04) flat.fill(true, start, i);
+    if (!unknown && Math.abs(grade) <= 0.04) flat.fill(true, start, i);
     start = i;
   }
   return flat;

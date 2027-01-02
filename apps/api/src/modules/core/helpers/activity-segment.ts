@@ -161,10 +161,12 @@ export function calculateSegmentMetrics(
     metrics.average_speed = roundSpeed(meters / seconds) ?? undefined;
 
   // Calculate elevation gain
-  if (segmentAltitude && segmentAltitude.length > 1) {
+  // Across a gap, the climb is read between the altitudes on either side
+  const knownAltitude = segmentAltitude?.filter((a) => a !== null);
+  if (knownAltitude && knownAltitude.length > 1) {
     let elevationGain = 0;
-    for (let i = 1; i < segmentAltitude.length; i++) {
-      const delta = segmentAltitude[i] - segmentAltitude[i - 1];
+    for (let i = 1; i < knownAltitude.length; i++) {
+      const delta = knownAltitude[i] - knownAltitude[i - 1];
       if (delta > 0) {
         elevationGain += delta;
       }
@@ -190,9 +192,9 @@ export function calculateSegmentMetrics(
   // Calculate average and max heartrate
   if (segmentHeartrate && segmentHeartrate.length > 0) {
     const validHr = segmentHeartrate.filter(
-      // 0 is a gap in the recording, not a heart rate
-      (hr) => Number.isFinite(hr) && hr > 0,
-    ) as number[];
+      // null or 0 is a gap in the recording, not a heart rate
+      (hr): hr is number => hr !== null && Number.isFinite(hr) && hr > 0,
+    );
     if (validHr.length > 0) {
       const sum = validHr.reduce((a, b) => a + b, 0);
       metrics.average_heartrate =

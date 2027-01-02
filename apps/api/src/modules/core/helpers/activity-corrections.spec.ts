@@ -149,3 +149,44 @@ describe('corrections over a power dropout', () => {
     expect(stream.watts).toEqual(watts);
   });
 });
+
+describe('corrections over a sensor gap (#423)', () => {
+  const gappy = (): ActivityStream => {
+    const open = (values: (number | null)[]) =>
+      values.map((value, i) => (i >= 200 && i < 400 ? null : value));
+    const stream = steady();
+    return {
+      ...stream,
+      heartrate: open(stream.heartrate!),
+      altitude: open(range(601, (i) => 500 + i * 0.1)),
+    };
+  };
+
+  it('sums up the samples measured', () => {
+    const summary = summarizeStream(gappy())!;
+    expect(summary.averageHeartrate).toBe(150);
+    expect(summary.maxHeartrate).toBe(150);
+    // 60 m in all, not a climb from 0 m after the gap
+    expect(summary.elevationGainM).toBeGreaterThan(50);
+    expect(summary.elevationGainM).toBeLessThanOrEqual(60);
+  });
+
+  it('smooths the altitude around the gap and leaves it open', () => {
+    const { stream } = applyCorrections(gappy(), [{ type: 'smoothAltitude' }]);
+    expect(stream.altitude!.slice(200, 400).every((a) => a === null)).toBe(
+      true,
+    );
+    for (const i of [199, 400])
+      expect(Math.abs(stream.altitude![i]! - (500 + i * 0.1))).toBeLessThan(2);
+  });
+
+  it('drops a sensor silent over the whole part kept by a crop', () => {
+    const { stream } = applyCorrections(gappy(), [
+      { type: 'crop', from: 220, to: 380 },
+    ]);
+    expect(stream.time!.length).toBe(161);
+    expect(stream.heartrate).toBeUndefined();
+    expect(stream.altitude).toBeUndefined();
+    expect(stream.watts).toHaveLength(161);
+  });
+});

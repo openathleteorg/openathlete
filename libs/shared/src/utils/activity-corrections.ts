@@ -24,8 +24,8 @@ function median(values: number[]): number {
 }
 
 /**
- * The samples of a sensor that can't be real. A missing heart rate (0)
- * or power (null) isn't a spike: it stays missing rather than being made up.
+ * The samples of a sensor that can't be real. A missing one (null, or 0 for
+ * heart rate) isn't a spike: it stays missing rather than being made up.
  */
 export function findSpikes(
   values: (number | null)[],
@@ -107,7 +107,10 @@ function crop(
     if (!Array.isArray(values)) continue;
     // Channels of another length (a GPS track dropped elsewhere) are left out
     if (values.length !== time.length) continue;
-    (cropped as Record<string, unknown[]>)[key] = values.slice(start, end + 1);
+    const kept = values.slice(start, end + 1);
+    // A sensor silent over the whole part: not a channel of it
+    if (kept.every((value) => value === null)) continue;
+    (cropped as Record<string, unknown[]>)[key] = kept;
   }
   const offsetSec = time[start] - time[0];
   cropped.time = cropped.time!.map((t) => t - time[start]);
@@ -147,8 +150,8 @@ export function applyCorrections(
     ) {
       stream = {
         ...stream,
-        altitude: smoothAltitude(stream.altitude, stream.distance).map(
-          (a) => Math.round(a * 10) / 10,
+        altitude: smoothAltitude(stream.altitude, stream.distance).map((a) =>
+          a === null ? null : Math.round(a * 10) / 10,
         ),
       };
     }
@@ -256,10 +259,12 @@ export function summarizeStream(stream: ActivityStream): StreamSummary | null {
   }
 
   const altitude = stream.altitude;
-  if (altitude?.length === n) {
+  if (altitude?.length === n && altitude.some((v) => v !== null)) {
     let gain = 0;
-    let reference = altitude[0];
+    let reference: number | null = null;
     for (const value of altitude) {
+      if (value === null) continue;
+      reference ??= value;
       const delta = value - reference;
       if (Math.abs(delta) < ELEVATION_NOISE_M) continue;
       if (delta > 0) gain += delta;
@@ -269,9 +274,9 @@ export function summarizeStream(stream: ActivityStream): StreamSummary | null {
   }
 
   const heartrate = stream.heartrate;
-  if (heartrate?.length === n && heartrate.some((v) => v > 0)) {
+  if (heartrate?.length === n && heartrate.some((v) => v !== null && v > 0)) {
     summary.averageHeartrate = weightedMean(heartrate, time, (v) => v > 0);
-    summary.maxHeartrate = Math.max(...heartrate);
+    summary.maxHeartrate = Math.max(...heartrate.map((v) => v ?? 0));
   }
 
   const watts = stream.watts;

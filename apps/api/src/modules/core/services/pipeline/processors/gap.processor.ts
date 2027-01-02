@@ -49,7 +49,7 @@ export class GapProcessor implements ActivityProcessor {
     const stream = (await readStream(activity))!;
     const time = stream['time'] as number[] | undefined;
     const dist = stream['distance'] as number[] | undefined;
-    const alt = stream['altitude'] as number[] | undefined;
+    const alt = stream['altitude'];
     if (!time?.length || !dist?.length || !alt?.length) return;
 
     const n = Math.min(time.length, dist.length, alt.length);
@@ -79,7 +79,11 @@ export class GapProcessor implements ActivityProcessor {
 
       const dd = Math.max(0, dist[k1] - dist[k0]);
       const dt = Math.max(1e-6, time[k1] - time[k0]);
-      const dAlt = (alt[k1] ?? alt[i]) - (alt[k0] ?? alt[i]);
+      // Without an altitude at both ends the slope is unknown: the speed stays
+      // as recorded
+      const from = alt[k0];
+      const to = alt[k1];
+      const dAlt = from === null || to === null ? 0 : to - from;
 
       const v = dd / dt; // observed speed m/s over the window
       const grade = dd > 0 ? dAlt / dd : 0;

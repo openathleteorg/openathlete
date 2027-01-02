@@ -336,12 +336,20 @@ function isAltitudeJump(
  * smoothing reads the jump into; the climbs on either side of it still do.
  * A stretch faster than a human climbs spoils its samples: no window over
  * them counts, as it would read part of the lift, and the activity keeps
- * its best climb elsewhere at that duration.
+ * its best climb elsewhere at that duration. Samples without an altitude are
+ * passed over, so a dropout reads like a gap in the recording.
  */
 function computeVerticalSpeedRecords(
-  timeStream: number[],
-  rawAltitude: number[],
+  recordedTime: number[],
+  recordedAltitude: (number | null)[],
 ): ComputedRecord[] {
+  const timeStream: number[] = [];
+  const rawAltitude: number[] = [];
+  recordedAltitude.slice(0, recordedTime.length).forEach((value, i) => {
+    if (value === null) return;
+    timeStream.push(recordedTime[i]);
+    rawAltitude.push(value);
+  });
   const altitude = smoothedAltitude(timeStream, rawAltitude);
   // The median reads 15 s on either side: a jump that close to either end
   // of a window still moves its smoothed altitude there
@@ -437,22 +445,23 @@ function computeVerticalSpeedRecords(
 const ALTITUDE_NOISE_ALLOWANCE = 10; // metres
 const MAX_VERTICAL_RATE = 20; // metres per second
 
-/** Most climbing over each distance. */
+/** Most climbing over each distance, none across a gap in the altitude. */
 function computeElevationGainRecords(
   timeStream: number[],
   cumulativeDistances: number[],
-  altitude: number[],
+  altitude: (number | null)[],
   pauseJumps?: number[],
 ): ComputedRecord[] {
   const length = Math.min(altitude.length, cumulativeDistances.length);
   const cumulative = [0];
   const discontinuities = [0];
   for (let i = 1; i < length; i++) {
-    const diff = altitude[i] - altitude[i - 1];
+    const from = altitude[i - 1];
+    const to = altitude[i];
+    const diff = from === null || to === null ? NaN : to - from;
     const seconds = timeStream[i] - timeStream[i - 1];
     const continuous =
-      Number.isFinite(altitude[i - 1]) &&
-      Number.isFinite(altitude[i]) &&
+      Number.isFinite(diff) &&
       seconds > 0 &&
       Math.abs(diff) <= ALTITUDE_NOISE_ALLOWANCE + seconds * MAX_VERTICAL_RATE;
     cumulative.push(cumulative[i - 1] + (continuous ? Math.max(diff, 0) : 0));

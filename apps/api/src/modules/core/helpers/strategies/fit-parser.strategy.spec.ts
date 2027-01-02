@@ -644,3 +644,94 @@ describe('FitParserStrategy Garmin nutrition', () => {
     );
   });
 });
+
+/** Heart rate and altitude at the given seconds, null where none is recorded */
+function heartAndAltitudeFitFile(
+  seconds: number[],
+  heartrate: (number | null)[],
+  altitude: (number | null)[],
+) {
+  const encoder = new sdk.Encoder();
+  const start =
+    (Date.parse('2020-01-02T09:00:00Z') - Date.UTC(1989, 11, 31)) / 1000;
+  encoder.onMesg(0, {
+    type: 'activity',
+    manufacturer: 'development',
+    product: 1,
+    timeCreated: start,
+  });
+  seconds.forEach((second, i) =>
+    encoder.onMesg(20, {
+      timestamp: start + second,
+      distance: second * 3,
+      ...(heartrate[i] === null ? {} : { heartRate: heartrate[i] }),
+      ...(altitude[i] === null ? {} : { enhancedAltitude: altitude[i] }),
+    }),
+  );
+  const last = seconds[seconds.length - 1];
+  encoder.onMesg(18, {
+    startTime: start,
+    timestamp: start + last,
+    totalElapsedTime: last,
+    totalTimerTime: last,
+    sport: 'running',
+  });
+  return Uint8Array.from(encoder.close()).buffer;
+}
+
+describe('FitParserStrategy heart rate and altitude gaps (#423)', () => {
+  const parse = async (
+    seconds: number[],
+    heartrate: (number | null)[],
+    altitude: (number | null)[],
+  ) =>
+    (
+      await new FitParserStrategy().parse(
+        heartAndAltitudeFitFile(seconds, heartrate, altitude),
+      )
+    ).stream;
+
+  it.each([
+    { where: 'at the start', missing: 0, seconds: [0, 100, 101] },
+    { where: 'mid-run', missing: 1, seconds: [0, 100, 200] },
+    { where: 'at the end', missing: 2, seconds: [0, 1, 101] },
+  ])('keeps both aligned with time over a long gap $where', async (gap) => {
+    const open = (values: number[]) =>
+      values.map((value, i) => (i === gap.missing ? null : value));
+    const stream = await parse(
+      gap.seconds,
+      open([140, 150, 160]),
+      open([200, 210, 220]),
+    );
+    expect(stream.time).toEqual(gap.seconds);
+    expect(stream.heartrate).toEqual(open([140, 150, 160]));
+    expect(stream.altitude).toEqual(open([200, 210, 220]));
+  });
+
+  it('bridges a gap of 60 s, not one of 61 s', async () => {
+    const heartrate = [140, null, 160];
+    const altitude = [200, null, 220];
+    const bridged = await parse([0, 30, 60], heartrate, altitude);
+    expect(bridged.heartrate).toEqual([140, 150, 160]);
+    expect(bridged.altitude).toEqual([200, 210, 220]);
+    const open = await parse([0, 30, 61], heartrate, altitude);
+    expect(open.heartrate).toEqual(heartrate);
+    expect(open.altitude).toEqual(altitude);
+  });
+
+  it('leaves every sample of a long gap open, even next to a value', async () => {
+    const seconds = Array.from({ length: 301 }, (_, i) => i);
+    const heartrate = seconds.map((t) => (t > 100 && t < 200 ? null : 140));
+    const altitude = seconds.map(() => 200);
+    const stream = await parse(seconds, heartrate, altitude);
+    expect(stream.heartrate).toEqual(heartrate);
+    expect(stream.altitude).toEqual(altitude);
+  });
+
+  it('leaves out a sensor that never recorded', async () => {
+    const none = [null, null, null];
+    const stream = await parse([0, 1, 2], none, none);
+    expect(stream.heartrate).toBeUndefined();
+    expect(stream.altitude).toBeUndefined();
+  });
+});

@@ -40,6 +40,22 @@ export const reductActivityStreamToResolution = (
   return compressedStream;
 };
 
+/**
+ * Removes the channels that do not hold one value per time sample: they could
+ * only be matched to time by index, which would show their values at the wrong
+ * moment. Returns whether any was removed.
+ */
+export const omitMisalignedChannels = (stream: ActivityStream): boolean => {
+  let omitted = false;
+  for (const key of Object.keys(stream) as (keyof ActivityStream)[]) {
+    if (key !== 'time' && stream[key]?.length !== stream.time?.length) {
+      delete stream[key];
+      omitted = true;
+    }
+  }
+  return omitted;
+};
+
 const checkEqual = (a: StreamSample, b: StreamSample) => {
   if (Array.isArray(a) && Array.isArray(b)) {
     return a.length === b.length && a.every((v, i) => v === b[i]);

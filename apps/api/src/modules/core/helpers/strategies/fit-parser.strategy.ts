@@ -15,8 +15,10 @@ import {
   toNumber,
 } from '../activity-parser.utils';
 import type { LapTotals } from '../activity-segment';
+import { omitMisalignedChannels } from '../activity-stream';
 import { buildDfaAlpha1Channel } from '../dfa-alpha1';
 import { fitRecordingMetadata } from '../fit-recording-metadata';
+import { MAX_POWER_GAP_SECONDS, bridgeShortGaps } from '../sensor-gaps';
 
 const logger = new Logger('FitParserStrategy');
 
@@ -82,113 +84,10 @@ function fitTimerPauses(
 }
 
 /**
- * Longest stretch without a sensor sample that is bridged by default. Watches
- * and apps (Gadgetbridge, smart bands) often write heart rate or altitude in
- * fewer records than the timeline: those short gaps are interpolated so the
- * channel stays aligned with time. A longer one is a real dropout:
- * fillSensorGaps then leaves the channel incomplete and it is omitted, while
- * bridgeShortGaps keeps it with nulls.
- */
-const MAX_SENSOR_GAP_SECONDS = 60;
-
-/**
- * Power and cadence change within seconds: a longer gap is left open rather
- * than drawn as an effort nobody measured.
- */
-const MAX_POWER_GAP_SECONDS = 15;
-
-/**
  * Running dynamics stop as soon as the athlete walks: a longer gap stays open,
  * so a walking break remains visible.
  */
 const MAX_RUNNING_DYNAMICS_GAP_SECONDS = 15;
-
-/**
- * Bridges a short gap as fillSensorGaps does, but leaves a longer one as a
- * null at its own index: the series keeps the length of time, so the channel
- * survives, the chart draws nothing there — as Garmin Connect does while
- * walking — and a metric skips the null.
- */
-function bridgeShortGaps(
-  values: (number | null)[],
-  time: number[],
-  maxGapSeconds = MAX_SENSOR_GAP_SECONDS,
-): (number | null)[] | null {
-  if (values.length !== time.length) return null;
-  if (!values.some((value) => value !== null)) return null;
-  const filled = [...values];
-  const known = values.flatMap((value, index) =>
-    value === null ? [] : [index],
-  );
-  const first = known[0];
-  const last = known[known.length - 1];
-  for (let i = 0; i < first; i++) {
-    if (time[first] - time[i] <= maxGapSeconds) filled[i] = values[first];
-  }
-  for (let i = last + 1; i < values.length; i++) {
-    if (time[i] - time[last] <= maxGapSeconds) filled[i] = values[last];
-  }
-  for (let k = 1; k < known.length; k++) {
-    const a = known[k - 1];
-    const b = known[k];
-    if (b - a < 2) continue;
-    const span = time[b] - time[a];
-    // A walking pause stays a gap, not an invented contact time
-    if (span > maxGapSeconds) continue;
-    for (let i = a + 1; i < b; i++) {
-      const share = span > 0 ? (time[i] - time[a]) / span : 0;
-      filled[i] = values[a]! + (values[b]! - values[a]!) * share;
-    }
-  }
-  return filled;
-}
-
-function fillSensorGaps(
-  values: (number | null)[],
-  time: number[],
-): number[] | null {
-  const present = (series: (number | null)[]) =>
-    series.filter((value): value is number => value !== null);
-  const known = values.flatMap((value, index) =>
-    value === null ? [] : [index],
-  );
-  if (!known.length) return null;
-  if (values.length !== time.length) return present(values);
-  const filled = [...values];
-  const bridgeable = (from: number, to: number) =>
-    time[to] - time[from] <= MAX_SENSOR_GAP_SECONDS;
-
-  const first = known[0];
-  const last = known[known.length - 1];
-  for (let i = 0; i < first; i++) {
-    if (bridgeable(i, first)) filled[i] = values[first];
-  }
-  for (let i = last + 1; i < values.length; i++) {
-    if (bridgeable(last, i)) filled[i] = values[last];
-  }
-  for (let k = 1; k < known.length; k++) {
-    const a = known[k - 1];
-    const b = known[k];
-    if (b - a < 2) continue;
-    if (!bridgeable(a, b)) {
-      // The first record after a pause can miss a sensor: it takes its
-      // nearest neighbour's value
-      for (let i = a + 1; i < b; i++) {
-        if (bridgeable(i, b)) filled[i] = values[b];
-        else if (bridgeable(a, i)) filled[i] = values[a];
-      }
-      continue;
-    }
-    const span = time[b] - time[a];
-    for (let i = a + 1; i < b; i++) {
-      const share = span > 0 ? (time[i] - time[a]) / span : 0;
-      filled[i] = values[a]! + (values[b]! - values[a]!) * share;
-    }
-  }
-  // A gap still open leaves a shorter series, omitted later rather than
-  // misaligned with time
-  return present(filled);
-}
 
 const RECORD_MESSAGE = 20;
 /** Messages of any kind: far more than a recording of several days holds */
@@ -483,11 +382,11 @@ export class FitParserStrategy implements ActivityParser {
     if (latlng.some(isValidGpsPoint)) {
       result.latlng = latlng;
     }
-    const altitudeSeries = fillSensorGaps(altitude, time);
+    const altitudeSeries = bridgeShortGaps(altitude, time);
     if (altitudeSeries) {
       result.altitude = altitudeSeries;
     }
-    const heartrateSeries = fillSensorGaps(heartrate, time);
+    const heartrateSeries = bridgeShortGaps(heartrate, time);
     if (heartrateSeries) {
       result.heartrate = heartrateSeries;
     }
@@ -606,6 +505,7 @@ export class FitParserStrategy implements ActivityParser {
       totalDurationSeconds,
     );
 
+    omitMisalignedChannels(result);
     return { stream: result, segments, fit };
   }
 

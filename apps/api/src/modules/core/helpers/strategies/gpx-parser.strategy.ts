@@ -13,6 +13,8 @@ import {
   toNumber,
   toTimestamp,
 } from '../activity-parser.utils';
+import { omitMisalignedChannels } from '../activity-stream';
+import { MAX_POWER_GAP_SECONDS, bridgeShortGaps } from '../sensor-gaps';
 
 type ParsedGpxPoint = {
   latitude?: number | string;
@@ -80,10 +82,10 @@ export class GpxParserStrategy implements ActivityParser {
 
     const time: number[] = [];
     const latlng: number[][] = [];
-    const altitude: number[] = [];
-    const heartrate: number[] = [];
-    const cadence: number[] = [];
-    const watts: number[] = [];
+    const altitude: (number | null)[] = [];
+    const heartrate: (number | null)[] = [];
+    const cadence: (number | null)[] = [];
+    const watts: (number | null)[] = [];
     const distance: number[] = [];
 
     const startTimestamp = toTimestamp(points[0]?.time);
@@ -123,30 +125,22 @@ export class GpxParserStrategy implements ActivityParser {
       }
 
       const alt = toNumber(point.elevation ?? point.ele ?? point.altitude);
-      if (alt !== null) {
-        altitude.push(alt);
-      }
+      altitude.push(alt);
 
       const hr =
         getFromExtensions(point.extensions, ['gpxtpx:hr', 'hr']) ??
         toNumber(point.hr);
-      if (hr !== null) {
-        heartrate.push(hr);
-      }
+      heartrate.push(hr);
 
       const cad =
         getFromExtensions(point.extensions, ['gpxtpx:cad', 'cad', 'cadence']) ??
         toNumber(point.cadence);
-      if (cad !== null) {
-        cadence.push(cad);
-      }
+      cadence.push(cad);
 
       const power =
         getFromExtensions(point.extensions, ['power', 'gpxtpx:power']) ??
         toNumber(point.power);
-      if (power !== null) {
-        watts.push(power);
-      }
+      watts.push(power);
     }
 
     const stream: ActivityStream = {};
@@ -157,22 +151,27 @@ export class GpxParserStrategy implements ActivityParser {
     if (latlng.length) {
       stream.latlng = latlng;
     }
-    if (altitude.length) {
-      stream.altitude = altitude;
+    const altitudeSeries = bridgeShortGaps(altitude, time);
+    if (altitudeSeries) {
+      stream.altitude = altitudeSeries;
     }
-    if (heartrate.length) {
-      stream.heartrate = heartrate;
+    const heartrateSeries = bridgeShortGaps(heartrate, time);
+    if (heartrateSeries) {
+      stream.heartrate = heartrateSeries;
     }
-    if (cadence.length) {
-      stream.cadence = cadence;
+    const cadenceSeries = bridgeShortGaps(cadence, time, MAX_POWER_GAP_SECONDS);
+    if (cadenceSeries) {
+      stream.cadence = cadenceSeries;
     }
-    if (watts.length) {
-      stream.watts = watts;
+    const wattsSeries = bridgeShortGaps(watts, time, MAX_POWER_GAP_SECONDS);
+    if (wattsSeries) {
+      stream.watts = wattsSeries;
     }
     if (distance.length) {
       stream.distance = distance;
     }
 
+    omitMisalignedChannels(stream);
     return { stream };
   }
 }

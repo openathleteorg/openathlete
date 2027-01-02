@@ -1,9 +1,11 @@
 import { ActivitySegmentType } from '@openathlete/database';
-import { ActivityStream } from '@openathlete/shared';
 
 import { ActivityParseResult } from './activity-parser.interface';
 import { calculateSegmentMetrics, toSegmentColumns } from './activity-segment';
-import { compressActivityStream } from './activity-stream';
+import {
+  compressActivityStream,
+  omitMisalignedChannels,
+} from './activity-stream';
 
 export function buildFitActivityDetails(parsed: ActivityParseResult) {
   const { stream } = parsed;
@@ -16,15 +18,7 @@ export function buildFitActivityDetails(parsed: ActivityParseResult) {
       ))
   )
     throw new Error('Invalid FIT timeline');
-  // The existing parser omits missing samples. Never align a shortened sensor
-  // series against the complete time axis; omit that channel instead.
-  let incomplete = false;
-  for (const key of Object.keys(stream) as (keyof ActivityStream)[]) {
-    if (key !== 'time' && stream[key]?.length !== stream.time?.length) {
-      delete stream[key];
-      incomplete = true;
-    }
-  }
+  const incomplete = omitMisalignedChannels(stream);
   const segments = (parsed.segments ?? [])
     .filter((lap) => lap.endTimeSeconds > lap.startTimeSeconds)
     .map((lap, index) => {

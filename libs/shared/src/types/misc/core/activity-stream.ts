@@ -7,8 +7,10 @@ export interface ActivityStream {
   timerPaused?: number[];
   /** One entry per time sample; [] means GPS unavailable (never [0, 0]). */
   latlng?: number[][];
-  altitude?: number[];
-  heartrate?: number[];
+  /** m, with null where none was recorded: not sea level */
+  altitude?: (number | null)[];
+  /** bpm, with null where the sensor dropped out; some sources write 0 */
+  heartrate?: (number | null)[];
   /** rpm, with null where the sensor dropped out */
   cadence?: (number | null)[];
   /** W, with null where the power meter dropped out: not a 0 W sample */

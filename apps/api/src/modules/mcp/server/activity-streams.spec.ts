@@ -106,6 +106,20 @@ describe('averageStreams', () => {
     expect(result?.heartrate).toEqual([150, null, null]);
   });
 
+  it('averages the heart rate and altitude measured, null through a dropout', () => {
+    const result = averageStreams(
+      {
+        time: [0, 5, 10, 20, 30],
+        heartrate: [150, null, null, null, 150],
+        altitude: [500, null, null, null, 510],
+      },
+      { intervalSeconds: 10 },
+    );
+
+    expect(result?.heartrate).toEqual([150, null, null]);
+    expect(result?.altitude).toEqual([500, null, null]);
+  });
+
   it('averages ground contact time over the samples that hold one, null through a long walk', () => {
     const result = averageStreams(
       {

@@ -110,6 +110,9 @@ function trimpAt(
 
 /**
  * TRIMP integrated over a second-by-second heart rate stream.
+ *
+ * Missing samples (null) are a dropout of the sensor, not rest: that time
+ * counts at the mean load of the time measured, instead of adding nothing.
  */
 export function calculateTrimpFromStream(
   stream: Pick<ActivityStream, 'heartrate' | 'time'>,
@@ -125,12 +128,20 @@ export function calculateTrimpFromStream(
   let value = 0;
   let totalHr = 0;
   let validPoints = 0;
+  let measured = 0;
+  let missing = 0;
 
   for (let i = 1; i < time.length; i++) {
     const hr = heartrate[i];
     const minutes = (time[i] - time[i - 1]) / 60;
+    if (!(minutes > 0)) continue;
+    if (hr === null) {
+      missing += minutes;
+      continue;
+    }
+    measured += minutes;
 
-    if (hr && minutes > 0 && hr > hrRest) {
+    if (hr && hr > hrRest) {
       value += trimpAt(hr, minutes, hrMax, hrRest, gender);
       totalHr += hr;
       validPoints++;
@@ -138,7 +149,7 @@ export function calculateTrimpFromStream(
   }
 
   return {
-    value,
+    value: measured > 0 ? (value * (measured + missing)) / measured : 0,
     avgHr: validPoints > 0 ? totalHr / validPoints : 0,
     duration: time[time.length - 1] ?? 0,
   };

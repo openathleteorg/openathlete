@@ -264,23 +264,23 @@ describe('Manual FIT parsing', () => {
     expect(stream.watts).toEqual([200, 201, 202]);
     expect(result.warnings).not.toContain('FIT_INCOMPLETE_CHANNELS');
   });
-  test('keeps a channel whose first sample after a pause is missing', async () => {
+  test('keeps a channel whose first sample after a long pause is missing', async () => {
     // Garmin writes the record that resumes a pause without power or cadence
     const result = await parse(
       fixture({ partial: true, seconds: [0, 300, 301] }),
     );
     const stream = uncompressActivityStream(result.details.stream);
-    expect(stream.heartrate).toEqual([120, 122, 122]);
+    expect(stream.heartrate).toEqual([120, null, 122]);
     expect(result.warnings).not.toContain('FIT_INCOMPLETE_CHANNELS');
   });
-  test('omits a channel with a real dropout rather than shifting its timestamps', async () => {
+  test('keeps a channel with a real dropout, left open rather than shifted (#423)', async () => {
     const result = await parse(
       fixture({ partial: true, seconds: [0, 100, 200] }),
     );
     const stream = uncompressActivityStream(result.details.stream);
-    expect(stream.heartrate).toBeUndefined();
+    expect(stream.heartrate).toEqual([120, null, 122]);
     expect(stream.watts).toEqual([200, 201, 202]);
-    expect(result.warnings).toContain('FIT_INCOMPLETE_CHANNELS');
+    expect(result.warnings).not.toContain('FIT_INCOMPLETE_CHANNELS');
   });
   test.each([
     { where: 'at the start', missing: 0, seconds: [0, 100, 101] },

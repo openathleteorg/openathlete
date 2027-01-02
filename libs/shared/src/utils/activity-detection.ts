@@ -28,26 +28,40 @@ function categoryOf(lengthM: number, grade: number): Climb['category'] {
   return null;
 }
 
-/** Altitude averaged over a window of distance around each sample */
+/**
+ * Altitude averaged over a window of distance around each sample. A missing
+ * one stays missing, and weighs nothing on those around it.
+ */
 export function smoothAltitude(
   altitude: number[],
   distance: number[],
-): number[] {
+): number[];
+export function smoothAltitude(
+  altitude: (number | null)[],
+  distance: number[],
+): (number | null)[];
+export function smoothAltitude(
+  altitude: (number | null)[],
+  distance: number[],
+): (number | null)[] {
   const half = SMOOTHING_M / 2;
-  const result: number[] = [];
+  const result: (number | null)[] = [];
   let lo = 0;
   let hi = 0;
   let sum = 0;
+  let known = 0;
   for (let i = 0; i < altitude.length; i++) {
     while (hi < altitude.length && distance[hi] <= distance[i] + half) {
-      sum += altitude[hi];
+      sum += altitude[hi] ?? 0;
+      if (altitude[hi] !== null) known++;
       hi++;
     }
     while (distance[lo] < distance[i] - half) {
-      sum -= altitude[lo];
+      sum -= altitude[lo] ?? 0;
+      if (altitude[lo] !== null) known--;
       lo++;
     }
-    result.push(sum / (hi - lo));
+    result.push(altitude[i] === null ? null : sum / known);
   }
   return result;
 }
@@ -55,12 +69,35 @@ export function smoothAltitude(
 /**
  * The climbs of an activity. A climb runs from a low point to the next high
  * point, through dips smaller than a tenth of its gain (10 m at least),
- * then loses its flat ends: it starts where the road starts rising.
+ * then loses its flat ends: it starts where the road starts rising. Samples
+ * without an altitude are passed over: a climb across a gap is read between
+ * the altitudes measured on either side.
  */
-export function detectClimbs(altitude: number[], distance: number[]): Climb[] {
-  const n = Math.min(altitude.length, distance.length);
+export function detectClimbs(
+  altitude: (number | null)[],
+  distance: number[],
+): Climb[] {
+  const samples: number[] = [];
+  const heights: number[] = [];
+  altitude.slice(0, distance.length).forEach((value, i) => {
+    if (value === null) return;
+    samples.push(i);
+    heights.push(value);
+  });
+  return climbsOf(
+    heights,
+    samples.map((i) => distance[i]),
+  ).map((climb) => ({
+    ...climb,
+    start: samples[climb.start],
+    end: samples[climb.end],
+  }));
+}
+
+function climbsOf(altitude: number[], distance: number[]): Climb[] {
+  const n = altitude.length;
   if (n < 2) return [];
-  const smooth = smoothAltitude(altitude.slice(0, n), distance.slice(0, n));
+  const smooth = smoothAltitude(altitude, distance);
   const climbs: Climb[] = [];
 
   const evaluate = (low: number, high: number) => {

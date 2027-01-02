@@ -19,7 +19,7 @@ type FilterContext = {
   // per-sample inputs
   time: number[];
   dist: number[];
-  alt?: number[];
+  alt?: (number | null)[];
   temp?: number[];
   gap?: number[]; // from GAP processor
   base: number[]; // raw per-sample speed (m/s) from distance/time
@@ -101,7 +101,7 @@ export class NormalizationProcessor implements ActivityProcessor {
     const stream = (await readStream(activity))!;
     const time = stream['time'] as number[] | undefined;
     const dist = stream['distance'] as number[] | undefined;
-    const alt = stream['altitude'] as number[] | undefined;
+    const alt = stream['altitude'];
     const temp = stream['temp'] as number[] | undefined;
     const gap = stream['gap'] as number[] | undefined; // base adjusted for slope
     if (!time?.length || !dist?.length) return;

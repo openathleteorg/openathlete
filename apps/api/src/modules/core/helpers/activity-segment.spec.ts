@@ -57,6 +57,22 @@ describe('calculateSegmentMetrics', () => {
     ).toBe(155);
   });
 
+  it('skips missing heart rate and altitude (null)', () => {
+    const lap = calculateSegmentMetrics(
+      {
+        time: [0, 1, 2, 3],
+        heartrate: [150, null, null, 160],
+        altitude: [500, null, null, 506],
+      },
+      0,
+      4,
+    );
+    expect(lap.average_heartrate).toBe(155);
+    expect(lap.max_heartrate).toBe(160);
+    // Not a climb from sea level
+    expect(lap.elevation_gain).toBe(6);
+  });
+
   it('weighs power by time without shifting it past a missing sample', () => {
     const power = calculateSegmentMetrics(
       { time: [0, 10, 20, 50], watts: [100, null, 300, 300] } as never,
