@@ -100,10 +100,11 @@ const ELEVATION_NOISE_M = 1;
 /**
  * Time-weighted mean of a stream over [start, end]: each sample counts for
  * the time until the next one, so irregular sampling doesn't skew it.
- * `keep` drops samples, such as a cadence of 0 while stopped.
+ * Missing samples weigh nothing, and `keep` drops others, such as a cadence
+ * of 0 while stopped.
  */
 function timeWeightedMean(
-  values: number[] | undefined,
+  values: (number | null)[] | undefined,
   time: number[],
   start: number,
   end: number,
@@ -115,19 +116,24 @@ function timeWeightedMean(
   for (let i = start; i < end; i++) {
     const value = values[i];
     const dt = time[i + 1] - time[i];
-    if (value === undefined || !keep(value) || !(dt > 0)) continue;
+    if (value === undefined || value === null || !keep(value) || !(dt > 0))
+      continue;
     sum += value * dt;
     weight += dt;
   }
   return weight > 0 ? sum / weight : undefined;
 }
 
-function maxOf(values: number[] | undefined, start: number, end: number) {
+function maxOf(
+  values: (number | null)[] | undefined,
+  start: number,
+  end: number,
+) {
   if (!values?.length) return undefined;
   let max = -Infinity;
   for (let i = start; i <= end; i++) {
     const value = values[i];
-    if (Number.isFinite(value) && value > max) max = value;
+    if (value !== null && Number.isFinite(value) && value > max) max = value;
   }
   return max > 0 ? max : undefined;
 }

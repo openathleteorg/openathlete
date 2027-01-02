@@ -125,3 +125,27 @@ describe('activityCorrectionSchema', () => {
     );
   });
 });
+
+describe('corrections over a power dropout', () => {
+  const time = Array.from({ length: 200 }, (_, i) => i);
+  const watts = time.map((t): number | null =>
+    t >= 50 && t < 100 ? null : 200,
+  );
+
+  it('leaves the missing samples out of the power figures', () => {
+    const summary = summarizeStream({ time, watts, cadence: watts });
+    expect(summary?.averageWatts).toBeCloseTo(200, 6);
+    expect(summary?.normalizedWatts).toBeCloseTo(200, 6);
+    expect(summary?.maxWatts).toBe(200);
+    expect(summary?.averageCadence).toBeCloseTo(200, 6);
+  });
+
+  it('keeps them missing when spikes are removed', () => {
+    const spiked = [...watts];
+    spiked[49] = 3000;
+    const { stream } = applyCorrections({ time, watts: spiked }, [
+      { type: 'despike', channel: 'watts' },
+    ]);
+    expect(stream.watts).toEqual(watts);
+  });
+});

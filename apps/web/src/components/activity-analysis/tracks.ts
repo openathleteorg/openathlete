@@ -189,7 +189,7 @@ export function buildChartRows(
     wbal: stream.wbal,
     heartrate: stream.heartrate?.map((v) => (v > 0 ? v : null)),
     altitude: stream.altitude,
-    cadence: stream.cadence?.map((v) => v * factor),
+    cadence: stream.cadence?.map((v) => (v === null ? null : v * factor)),
     temperature: stream.temp,
     verticalOscillation: stream.verticalOscillation,
     verticalRatio: stream.verticalRatio,

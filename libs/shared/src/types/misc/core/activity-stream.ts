@@ -9,8 +9,10 @@ export interface ActivityStream {
   latlng?: number[][];
   altitude?: number[];
   heartrate?: number[];
-  cadence?: number[];
-  watts?: number[];
+  /** rpm, with null where the sensor dropped out */
+  cadence?: (number | null)[];
+  /** W, with null where the power meter dropped out: not a 0 W sample */
+  watts?: (number | null)[];
   temp?: number[];
   gap?: number[]; // grade-adjusted speed (m/s)
   norm?: number[]; // normalized speed (m/s) accounting for slope, weather, altitude, etc.

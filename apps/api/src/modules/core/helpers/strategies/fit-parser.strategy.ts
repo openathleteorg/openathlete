@@ -67,14 +67,20 @@ function fitTimerPauses(
 }
 
 /**
- * Longest stretch without a sensor sample that is bridged. Watches and apps
- * (Gadgetbridge, smart bands) often write heart rate, altitude or cadence in
+ * Longest stretch without a sensor sample that is bridged by default. Watches
+ * and apps (Gadgetbridge, smart bands) often write heart rate or altitude in
  * fewer records than the timeline: those short gaps are interpolated so the
- * channel stays aligned with time. A longer one is a real dropout, which the
- * stream cannot hold (no nulls), so the channel is left incomplete and
- * omitted, as before.
+ * channel stays aligned with time. A longer one is a real dropout:
+ * fillSensorGaps then leaves the channel incomplete and it is omitted, while
+ * bridgeShortGaps keeps it with nulls.
  */
 const MAX_SENSOR_GAP_SECONDS = 60;
+
+/**
+ * Power and cadence change within seconds: a longer gap is left open rather
+ * than drawn as an effort nobody measured.
+ */
+const MAX_POWER_GAP_SECONDS = 15;
 
 /**
  * Bridges a short gap as fillSensorGaps does, but leaves a longer one as a
@@ -145,8 +151,8 @@ function fillSensorGaps(
     const b = known[k];
     if (b - a < 2) continue;
     if (!bridgeable(a, b)) {
-      // Across a pause, Garmin writes the first record after resuming
-      // without power or cadence: it takes its nearest neighbour's value
+      // The first record after a pause can miss a sensor: it takes its
+      // nearest neighbour's value
       for (let i = a + 1; i < b; i++) {
         if (bridgeable(i, b)) filled[i] = values[b];
         else if (bridgeable(a, i)) filled[i] = values[a];
@@ -445,11 +451,11 @@ export class FitParserStrategy implements ActivityParser {
     if (heartrateSeries) {
       result.heartrate = heartrateSeries;
     }
-    const cadenceSeries = fillSensorGaps(cadence, time);
+    const cadenceSeries = bridgeShortGaps(cadence, time, MAX_POWER_GAP_SECONDS);
     if (cadenceSeries) {
       result.cadence = cadenceSeries;
     }
-    const wattsSeries = fillSensorGaps(watts, time);
+    const wattsSeries = bridgeShortGaps(watts, time, MAX_POWER_GAP_SECONDS);
     if (wattsSeries) {
       result.watts = wattsSeries;
     }

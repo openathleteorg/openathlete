@@ -18,6 +18,18 @@ function everySecond(
 }
 
 describe('averageStreams', () => {
+  it('averages the power measured, not the gaps', () => {
+    const stream = everySecond(60, () => 120);
+    const result = averageStreams(
+      {
+        ...stream,
+        watts: stream.time!.map((s) => (s >= 10 && s < 20 ? null : 200)),
+      },
+      { intervalSeconds: 30 },
+    );
+    expect(result?.watts).toEqual([200, 200]);
+  });
+
   it('averages each channel over the interval', () => {
     const result = averageStreams(
       everySecond(60, (s) => (s < 30 ? 120 : 150)),
