@@ -8,6 +8,7 @@ import { SupportCampaignBanner } from '@/components/supporter/support-campaign-b
 import { SupporterValueCard } from '@/components/supporter/supporter-value-card';
 import { useSpaceContext } from '@/contexts/space';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { dismissFeedback, dismissedFeedback } from '@/utils/dismissed-feedback';
 import { cn } from '@/utils/shadcn';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
@@ -31,9 +32,8 @@ function OwnCalendar() {
   const [displayedMonth, setDisplayedMonth] = useState(new Date());
   const [pendingFeedbackEvent, setPendingFeedbackEvent] =
     useState<ActivityEvent | null>(null);
-  const [dismissedFeedbackEvents, setDismissedFeedbackEvents] = useState<
-    Set<number>
-  >(new Set());
+  const [dismissedFeedbackEvents, setDismissedFeedbackEvents] =
+    useState(dismissedFeedback);
 
   const { startDate, endDate } = useMemo(() => {
     if (isMobile) {
@@ -125,11 +125,7 @@ function OwnCalendar() {
 
   const handleFeedbackDialogClose = () => {
     if (pendingFeedbackEvent) {
-      setDismissedFeedbackEvents((prev) => {
-        const newSet = new Set(prev);
-        newSet.add(pendingFeedbackEvent.eventId);
-        return newSet;
-      });
+      setDismissedFeedbackEvents(dismissFeedback(pendingFeedbackEvent.eventId));
     }
     setPendingFeedbackEvent(null);
   };
