@@ -19,7 +19,7 @@ import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
 import { hapticSelection } from '@/utils/haptics';
 import { metricTypeLabelMap } from '@/utils/label-map/core/metric-type.label-map';
-import { getMetricUnit } from '@/utils/metric-unit';
+import { getMetricUnit, isPaceMetric } from '@/utils/metric-unit';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Minus, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -37,6 +37,7 @@ import {
 
 import { FormProvider, RHFDatePicker, RHFTextField } from '../hook-form';
 import { MetricDurationField } from './metric-duration-field';
+import { MetricPaceField } from './metric-pace-field';
 import { formatMetricValue, hasOwnUnit, toMetricDay } from './metric-stats';
 import { metricCategories, useMetricDateLabel } from './metric-utils';
 
@@ -184,6 +185,12 @@ export function MetricQuickEntry({ open, onOpenChange, latest, athleteId }: P) {
                       name={`values.${type}`}
                       type={type}
                       label={metricTypeLabelMap[type]}
+                      describedBy={`last-${type}`}
+                    />
+                  ) : isPaceMetric(type) ? (
+                    <MetricPaceField
+                      name={`values.${type}`}
+                      label={`${metricTypeLabelMap[type]} (${getMetricUnit(type, units.unitSystem)})`}
                       describedBy={`last-${type}`}
                     />
                   ) : (

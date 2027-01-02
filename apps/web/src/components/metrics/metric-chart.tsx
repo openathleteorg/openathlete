@@ -2,7 +2,7 @@ import { ChartContainer, ChartTooltip } from '@/components/ui/chart';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { metricTypeLabelMap } from '@/utils/label-map/core/metric-type.label-map';
-import { getMetricUnit } from '@/utils/metric-unit';
+import { getMetricUnit, isPaceMetric } from '@/utils/metric-unit';
 import { useMemo } from 'react';
 import {
   CartesianGrid,
@@ -20,6 +20,8 @@ import {
   formatMetricValue,
   hasOwnUnit,
   metricDayNumber,
+  paceTicks,
+  speedToPace,
 } from './metric-stats';
 import { useMetricDateLabel } from './metric-utils';
 
@@ -109,6 +111,7 @@ export function MetricChart({ type, analysis, days }: P) {
         metricToDisplay(type, baseline.high, units.unitSystem),
       );
     }
+    if (isPaceMetric(type)) return paceTicks(values);
     return roundTicks(Math.min(...values), Math.max(...values));
   }, [rows, baseline, type, units.unitSystem]);
 
@@ -145,7 +148,7 @@ export function MetricChart({ type, analysis, days }: P) {
           type="number"
           domain={[ticks[0], ticks[ticks.length - 1]]}
           ticks={ticks}
-          tickFormatter={(value: number) => String(value)}
+          tickFormatter={isPaceMetric(type) ? speedToPace : String}
           tickLine={false}
           axisLine={false}
           width={40}

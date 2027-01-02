@@ -1127,6 +1127,7 @@
   "metrics_quick_saved": "Zapisane wartości: {count}",
   "metrics_quick_nothing": "Wpisz co najmniej jedną wartość.",
   "metrics_value_positive": "Wpisz wartość możliwą dla tego pomiaru.",
+  "metrics_pace_invalid": "Wpisz tempo w formacie m:ss, na przykład 3:59.",
   "metrics_of": "Parametry: {firstName} {lastName}",
   "injury_logs": "Dziennik kontuzji",
   "injury_logs_description": "To dziennik kontuzji. Data wskazuje, kiedy zawodnik ostatni raz wspomniał o tej kontuzji.",

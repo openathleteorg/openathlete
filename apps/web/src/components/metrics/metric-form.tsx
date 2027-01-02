@@ -2,7 +2,7 @@ import { AthleteMetric, MetricAPI } from '@/api/metric';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { metricTypeLabelMap } from '@/utils/label-map/core/metric-type.label-map';
-import { getMetricUnit } from '@/utils/metric-unit';
+import { getMetricUnit, isPaceMetric } from '@/utils/metric-unit';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Calculator } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -27,6 +27,7 @@ import {
 import { Button } from '../ui/button';
 import { SelectItem } from '../ui/select';
 import { MetricDurationField } from './metric-duration-field';
+import { MetricPaceField } from './metric-pace-field';
 import { hasOwnUnit } from './metric-stats';
 import { metricCategories } from './metric-utils';
 
@@ -50,10 +51,13 @@ export function MetricForm({
 }: MetricFormProps) {
   const units = useUnits();
   const initialType = defaultValues?.type || METRIC_TYPE.WEIGHT;
-  // A converted value shows two decimals; a stored one shows as it is
+  // A converted value shows two decimals; a stored one shows as it is, and a
+  // pace keeps them all, as they can change its seconds
   const toDisplay = (type: METRIC_TYPE, value: number) => {
     const shown = metricToDisplay(type, value, units.unitSystem);
-    return shown === value ? value : Number(shown.toFixed(2));
+    return shown === value || isPaceMetric(type)
+      ? shown
+      : Number(shown.toFixed(2));
   };
   const initialDisplay =
     defaultValues?.value !== undefined
@@ -160,6 +164,13 @@ export function MetricForm({
               name="value"
               type={selectedType}
               label={m.value()}
+              required
+            />
+          ) : isPaceMetric(selectedType) ? (
+            <MetricPaceField
+              key={selectedType}
+              name="value"
+              label={`${m.value()} (${getMetricUnit(selectedType, units.unitSystem)})`}
               required
             />
           ) : (
