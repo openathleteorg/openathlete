@@ -406,6 +406,26 @@ describe('clubs (PostgreSQL)', () => {
     ).toBe(0);
   });
 
+  it('never makes an athlete of a staff member: they join as one themselves', async () => {
+    const { clubId, owner, coach, athlete } = await setUpClub();
+    await expect(
+      clubs.updateMemberRole(owner.userId, clubId, coach.userId, 'ATHLETE'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(
+      await prisma.coachAthlete.count({
+        where: { athleteId: coach.athleteId },
+      }),
+    ).toBe(0);
+
+    await clubs.removeMember(coach.userId, clubId, coach.userId);
+    await joinLinks.accept(coach.userId, athlete.token);
+    expect(
+      await prisma.coachAthlete.count({
+        where: { athleteId: coach.athleteId },
+      }),
+    ).toBe(1);
+  });
+
   describe('arriving in a club', () => {
     it('invites a list once each, into its groups, and the invitation joins once', async () => {
       const { clubId, owner, ana } = await setUpClub();

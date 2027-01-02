@@ -345,15 +345,9 @@ export class ClubService {
       this.assertCanManage(actorRole, targetRole, newRole);
       if (targetRole === newRole) return;
       if (newRole === ClubRole.ATHLETE) {
-        const athlete = await tx.athlete.findUnique({
-          where: { userId: targetUserId },
-          select: { athleteId: true },
-        });
-        if (!athlete) {
-          throw new BadRequestException('This member has no athlete profile');
-        }
-      } else {
-        await ensureCoachRole(tx, targetUserId);
+        throw new BadRequestException(
+          'This member has to leave the club, then join it as an athlete',
+        );
       }
       await tx.clubMember.update({
         where: { clubId_userId: { clubId, userId: targetUserId } },

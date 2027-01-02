@@ -152,12 +152,11 @@ export function ClubDetail({ clubId }: { clubId: number }) {
     isClubAdmin(role) &&
     member.role !== 'OWNER' &&
     (member.role !== 'ADMIN' || role === 'OWNER');
+  // Nobody is made an athlete: they join as one, as the coaches then see
+  // their training
   const rolesFor = (member: ClubMemberDto): Assignable[] =>
-    (['ADMIN', 'COACH', 'ASSISTANT', 'ATHLETE'] as const).filter(
-      (next) =>
-        next !== member.role &&
-        (next !== 'ADMIN' || role === 'OWNER') &&
-        (next !== 'ATHLETE' || member.athleteId !== null),
+    (['ADMIN', 'COACH', 'ASSISTANT'] as const).filter(
+      (next) => next !== member.role && (next !== 'ADMIN' || role === 'OWNER'),
     );
 
   // Where plans are sold, a coach follows the club's athletes one by one,
