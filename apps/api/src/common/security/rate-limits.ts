@@ -61,6 +61,11 @@ export const RATE_LIMITS = {
    */
   mcp: { default: { limit: 240, ttl: MINUTE } },
   /**
+   * Files behind the links MCP tools give. Agents download them from shared
+   * server addresses for all their users, so this only stops floods.
+   */
+  mcpFile: { default: { limit: 120, ttl: MINUTE } },
+  /**
    * What a World ride sends: a credit every half minute, a segment or a
    * badge now and then, a purchase in the shop. Several riders may share
    * an address (a club's room), a script hammering the wallet may not
