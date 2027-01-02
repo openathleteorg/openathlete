@@ -4,6 +4,7 @@ import {
   CompleteOnboardingDto,
   CreateAccountDto,
   EmailLanguage,
+  OriginalFilesSummaryDto,
   PasswordResetDto,
   PasswordResetRequestDto,
   ReferralCodeDto,
@@ -60,6 +61,19 @@ export class UserAPI {
   static async exportData(includeStreams: boolean): Promise<Blob> {
     const res = await client.get(routes.user.exportData, {
       params: { includeStreams },
+      responseType: 'blob',
+    });
+    return res.data;
+  }
+
+  static async getOriginalFilesSummary(): Promise<OriginalFilesSummaryDto> {
+    const res = await client.get(routes.user.originalFilesSummary);
+    return res.data;
+  }
+
+  /** The files the user's activities were imported from, as a ZIP archive. */
+  static async exportOriginalFiles(): Promise<Blob> {
+    const res = await client.get(routes.user.originalFiles, {
       responseType: 'blob',
     });
     return res.data;
