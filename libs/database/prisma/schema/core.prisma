@@ -21,6 +21,9 @@ model User {
   password                    String
   /// When the password was last reset: sessions opened before are refused
   passwordChangedAt           DateTime?            @map("password_changed_at")
+  /// When the user proved they read this mailbox: a password reset, an
+  /// invitation link sent there, or a provider that vouches for the address
+  emailVerifiedAt             DateTime?            @map("email_verified_at")
   /// User roles: ATHLETE (can have athlete profile), COACH (can coach athletes)
   roles                       UserRole[]
   /// User's first name

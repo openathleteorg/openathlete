@@ -16,6 +16,8 @@ export type VerifiedFirebaseIdToken = {
   email: string;
   name?: string;
   picture?: string;
+  /** When this identity first signed in to the instance's Firebase project */
+  createdAt?: Date;
 };
 
 @Injectable()
@@ -69,11 +71,18 @@ export class FirebaseAuthService {
       throw new UnauthorizedException('Email is not verified');
     }
 
+    // Without it the address counts as newly proven, never as already known
+    const createdAt = await auth
+      .getUser(decoded.uid)
+      .then(({ metadata }) => new Date(metadata.creationTime))
+      .catch(() => undefined);
+
     return {
       uid: decoded.uid,
       email: decoded.email,
       name: decoded.name,
       picture: decoded.picture,
+      createdAt,
     };
   }
 }

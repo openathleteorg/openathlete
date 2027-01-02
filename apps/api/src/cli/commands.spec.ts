@@ -178,7 +178,7 @@ describe('admin commands', () => {
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
       expect(prisma.user.update).toHaveBeenCalledWith({
         where: { userId: 7 },
-        data: { email: 'ana@new.org' },
+        data: { email: 'ana@new.org', emailVerifiedAt: null },
       });
       for (const { updateMany } of [
         prisma.athleteInvitation,

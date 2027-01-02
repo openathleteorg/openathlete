@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   Logger,
@@ -17,6 +18,7 @@ import { InvitationStatus } from '@openathlete/database';
 import {
   ApiEnvSchemaType,
   BillingInterval,
+  COACH_EMAIL_UNCONFIRMED,
   DEMO_ATHLETE_NOT_ALLOWED,
   FREE_PLAN_MAX_ATHLETES,
   Offer,
@@ -27,6 +29,7 @@ import { isDemoEmail } from 'src/common/utils/demo-athlete';
 import { CoachCapacityEvent, SendEmailEvent } from 'src/events';
 import { AnalyticsService } from 'src/modules/analytics/analytics.service';
 import { linkCoachAndAthlete } from 'src/modules/club/club-access';
+import { emailTransportKind } from 'src/modules/notification/services/email-transport.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import {
   FeatureAccessService,
@@ -46,6 +49,12 @@ const isFor = (
   invitation.coachUserId === coach.userId ||
   (invitation.coachUserId === null &&
     invitation.email.toLowerCase() === coach.email.toLowerCase());
+
+/** The token is for the emailed link alone, never for an API response */
+const withoutToken = <T extends { token: string | null }>({
+  token: _,
+  ...invitation
+}: T) => invitation;
 
 @Injectable()
 export class CoachInvitationService {
@@ -174,16 +183,18 @@ export class CoachInvitationService {
       }
 
       // Create invitation with PENDING status (user exists, needs to accept)
+      const token = await this.generateInvitationToken();
       const invitation = await this.prisma.coachInvitation.create({
         data: {
           email: normalizedEmail,
+          token,
           athleteUserId: athleteUserId,
           coachUserId: existingUser.userId,
           status: InvitationStatus.PENDING,
         },
       });
 
-      const invitationUrl = `${this.configService.get('APP_URL')}/dashboard/settings?tab=invitations`;
+      const invitationUrl = `${this.configService.get('APP_URL')}/dashboard/settings?tab=invitations&coach-invitation=${token}`;
 
       // Send invitation email (coach exists, needs to accept)
       this.eventEmitter.emit(
@@ -201,7 +212,7 @@ export class CoachInvitationService {
 
       await this.analytics?.capture(athleteUserId, 'coach_invited');
 
-      return invitation;
+      return withoutToken(invitation);
     } else {
       // User doesn't exist, create invitation with token for account creation
       // Check if there's already a pending invitation for this email from this athlete
@@ -275,7 +286,7 @@ export class CoachInvitationService {
 
       await this.analytics?.capture(athleteUserId, 'coach_invited');
 
-      return invitation;
+      return withoutToken(invitation);
     }
   }
 
@@ -372,10 +383,48 @@ export class CoachInvitationService {
   private async coach(coachUserId: number) {
     const coach = await this.prisma.user.findUnique({
       where: { userId: coachUserId },
-      select: { userId: true, email: true },
+      select: { userId: true, email: true, emailVerifiedAt: true },
     });
     if (!coach) throw new NotFoundException('User not found');
     return coach;
+  }
+
+  /**
+   * An invitation names its coach by address, so the account answering it
+   * has proven it reads that mailbox. Not for an athlete who answered the
+   * coach's own link, nor where nothing can carry an email.
+   */
+  private mayAnswer(
+    invitation: { awaitingCapacity: boolean },
+    coach: { emailVerifiedAt: Date | null },
+  ) {
+    return (
+      invitation.awaitingCapacity ||
+      Boolean(coach.emailVerifiedAt) ||
+      !emailTransportKind((key) => this.configService.get(key))
+    );
+  }
+
+  /** The signed-in coach opened the link of an invitation email */
+  async confirmEmail(coachUserId: number, token: string) {
+    const invitation = await this.prisma.coachInvitation.findUnique({
+      where: { token },
+      select: { coachUserId: true, email: true, status: true },
+    });
+    const coach = await this.coach(coachUserId);
+    if (
+      !invitation ||
+      invitation.status !== InvitationStatus.PENDING ||
+      !isFor(invitation, coach) ||
+      invitation.email.toLowerCase() !== coach.email.toLowerCase()
+    ) {
+      throw new NotFoundException('Invitation not found');
+    }
+    if (coach.emailVerifiedAt) return;
+    await this.prisma.user.update({
+      where: { userId: coachUserId },
+      data: { emailVerifiedAt: new Date() },
+    });
   }
 
   async acceptInvitation(coachUserId: number, invitationId: number) {
@@ -387,8 +436,16 @@ export class CoachInvitationService {
       throw new NotFoundException('Invitation not found');
     }
 
-    if (!isFor(invitation, await this.coach(coachUserId))) {
+    const coach = await this.coach(coachUserId);
+    if (!isFor(invitation, coach)) {
       throw new BadRequestException('This invitation is not for you');
+    }
+    if (!this.mayAnswer(invitation, coach)) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        code: COACH_EMAIL_UNCONFIRMED,
+        message: 'Confirm your email address to answer this invitation',
+      });
     }
 
     if (invitation.status !== InvitationStatus.PENDING) {
@@ -440,7 +497,8 @@ export class CoachInvitationService {
       throw new NotFoundException('Invitation not found');
     }
 
-    if (!isFor(invitation, await this.coach(coachUserId))) {
+    const coach = await this.coach(coachUserId);
+    if (!isFor(invitation, coach) || !this.mayAnswer(invitation, coach)) {
       throw new BadRequestException('This invitation is not for you');
     }
 
@@ -462,7 +520,7 @@ export class CoachInvitationService {
 
   async getPendingInvitationsForCoach(coachUserId: number) {
     const coach = await this.coach(coachUserId);
-    return await this.prisma.coachInvitation.findMany({
+    const invitations = await this.prisma.coachInvitation.findMany({
       where: {
         status: InvitationStatus.PENDING,
         OR: [
@@ -484,6 +542,18 @@ export class CoachInvitationService {
         createdAt: 'desc',
       },
     });
+    // Who invites is for the person who reads the mailbox
+    return invitations.map((invitation) =>
+      this.mayAnswer(invitation, coach)
+        ? { ...withoutToken(invitation), emailUnconfirmed: false }
+        : {
+            ...withoutToken(invitation),
+            athleteUserId: 0,
+            // Empty rather than absent: installed apps read the name
+            athleteUser: { userId: 0, firstName: '', lastName: '', email: '' },
+            emailUnconfirmed: true,
+          },
+    );
   }
 
   async getSentInvitationsForAthlete(athleteUserId: number) {
@@ -499,7 +569,7 @@ export class CoachInvitationService {
     });
     // An answer kept for a coach without room was not written by the
     // athlete: a join link shows the coach's name, never their address
-    return invitations.map(({ coachUser, ...invitation }) =>
+    return invitations.map(({ coachUser, token: _, ...invitation }) =>
       invitation.awaitingCapacity && coachUser
         ? {
             ...invitation,

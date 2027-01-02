@@ -290,7 +290,8 @@ export async function runCommand(
       await deps.prisma.$transaction([
         deps.prisma.user.update({
           where: { userId: user.userId },
-          data: { email: to },
+          // The new address is proven by its next password reset or sign-in
+          data: { email: to, emailVerifiedAt: null },
         }),
         // Open invitations find their person by address; answered ones keep
         // the address they were sent to

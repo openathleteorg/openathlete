@@ -333,6 +333,7 @@ export const routes = {
     acknowledgeReadiness: (athleteId: number) =>
       `/coach/athletes/${athleteId}/monitoring/acknowledge`,
     getPendingInvitations: '/coach/invitations/pending',
+    confirmInvitationEmail: '/coach/invitations/confirm-email',
     acceptInvitation: (invitationId: number) =>
       `/coach/invitations/${invitationId}/accept`,
     rejectInvitation: (invitationId: number) =>

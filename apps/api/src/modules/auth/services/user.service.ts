@@ -374,6 +374,10 @@ export class UserService {
         data: {
           email: normalizedEmail,
           password: hashedPassword,
+          // The provider vouches for the address; a coach invitation's token
+          // is only ever in the email sent to it
+          emailVerifiedAt:
+            emailFromProvider || coachInvitationToken ? new Date() : null,
           firstName: firstName,
           lastName: lastName,
           // The language the app was shown in; absent, the column's default
@@ -642,17 +646,58 @@ export class UserService {
       throw new UnauthorizedException();
     }
 
-    const hashedPassword = await this.hashPassword(body.password);
+    await this.replacePassword(user.userId, body.password);
+  };
 
+  /**
+   * Sets a password for someone who proved they read the mailbox, and closes
+   * every other way into the account: sessions, AI assistants, calendar
+   * subscription, push device and pending links.
+   */
+  private async replacePassword(userId: number, password: string) {
+    const hashedPassword = await this.hashPassword(password);
     if (!hashedPassword) {
       throw new BadRequestException('Failed to hash password');
     }
+    const now = new Date();
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { userId },
+        data: {
+          password: hashedPassword,
+          passwordChangedAt: now,
+          emailVerifiedAt: now,
+          pushToken: null,
+        },
+      }),
+      this.prisma.athlete.updateMany({
+        where: { userId },
+        data: { calendarFeedToken: null },
+      }),
+      this.prisma.mcpGrant.deleteMany({ where: { userId } }),
+      this.prisma.oAuthAuthorizationCode.deleteMany({ where: { userId } }),
+      this.prisma.token.deleteMany({ where: { userId } }),
+    ]);
+  }
 
+  /**
+   * A provider vouched for the address of an account nobody had proven yet.
+   * Whoever opened it with a password may be someone else: unless the
+   * account came from that provider, their access ends here.
+   */
+  async confirmEmailByProvider(
+    userId: number,
+    { keepAccess }: { keepAccess: boolean },
+  ): Promise<void> {
+    if (!keepAccess) {
+      await this.replacePassword(userId, randomBytes(32).toString('base64url'));
+      return;
+    }
     await this.prisma.user.update({
-      where: { userId: user.userId },
-      data: { password: hashedPassword, passwordChangedAt: new Date() },
+      where: { userId },
+      data: { emailVerifiedAt: new Date() },
     });
-  };
+  }
 
   public completeOnboarding = async (
     user: AuthUser,

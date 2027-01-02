@@ -552,8 +552,9 @@ describe('Coach plans, trial and earlier rights (PostgreSQL)', () => {
         'a coach accepts the athlete’s invitation in the app',
         async (coachUserId) => {
           const inviting = await athlete();
-          const me = await prisma.user.findUniqueOrThrow({
+          const me = await prisma.user.update({
             where: { userId: coachUserId },
+            data: { emailVerifiedAt: new Date() },
           });
           const { coachInvitationId } = await prisma.coachInvitation.create({
             data: {
