@@ -1,6 +1,7 @@
 import { useGetMyEquipmentQuery } from '@/api/equipment';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
+import { formatNumber } from '@/utils/number-format';
 
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 
@@ -37,7 +38,7 @@ export function EquipmentStat({ equipmentId, equipmentIds }: P) {
             <div key={item.equipmentId}>
               {item.name}:{' '}
               <span className="text-muted-foreground text-sm">
-                {units.distanceValue(item.totalDistance).toFixed(1)}{' '}
+                {formatNumber(units.distanceValue(item.totalDistance), 1)}{' '}
                 {units.distanceLabel}
               </span>
             </div>

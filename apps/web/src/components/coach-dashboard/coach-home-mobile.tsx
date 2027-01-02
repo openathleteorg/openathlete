@@ -11,6 +11,7 @@ import { UnreadBadge } from '@/components/ui/unread-badge';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { getPath } from '@/routes/paths';
+import { formatSigned } from '@/utils/number-format';
 import { cn } from '@/utils/shadcn';
 import { statusTextClass } from '@/utils/status-tone';
 import { endOfWeek, startOfWeek } from 'date-fns';
@@ -282,7 +283,7 @@ export function CoachHomeMobile({
             value={
               summary.averageTsb === null
                 ? '–'
-                : `${summary.averageTsb > 0 ? '+' : ''}${summary.averageTsb.toFixed(0)}`
+                : formatSigned(summary.averageTsb)
             }
           />
         </div>

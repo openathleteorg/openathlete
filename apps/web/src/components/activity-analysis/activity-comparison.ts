@@ -1,4 +1,5 @@
 import { m } from '@/paraglide/messages';
+import { formatNumber } from '@/utils/number-format';
 import { Units } from '@/utils/units';
 
 import {
@@ -138,8 +139,8 @@ interface Display {
 }
 
 const fixed = (digits: number): Pick<Display, 'text' | 'differenceText'> => ({
-  text: (shown) => shown.toFixed(digits),
-  differenceText: (shown) => shown.toFixed(digits),
+  text: (shown) => formatNumber(shown, digits),
+  differenceText: (shown) => formatNumber(shown, digits),
 });
 const round = (value: number, digits: number) =>
   Math.round(value * 10 ** digits) / 10 ** digits;

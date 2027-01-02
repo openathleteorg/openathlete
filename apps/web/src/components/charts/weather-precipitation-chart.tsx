@@ -1,5 +1,6 @@
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
+import { formatNumber } from '@/utils/number-format';
 import { useMemo } from 'react';
 import { Line, LineChart, XAxis, YAxis } from 'recharts';
 
@@ -42,7 +43,7 @@ export function WeatherPrecipitationChart({ samples }: P) {
             domain={xDomain}
             allowDataOverflow
             tickFormatter={(v) =>
-              `${units.distanceValue(v).toFixed(1)} ${units.distanceLabel}`
+              `${formatNumber(units.distanceValue(v), 1)} ${units.distanceLabel}`
             }
           />
           <YAxis hide />
@@ -59,8 +60,8 @@ export function WeatherPrecipitationChart({ samples }: P) {
                 formatter={(value) => (
                   <span className="text-foreground tabular-nums">
                     {units.unitSystem === 'IMPERIAL'
-                      ? `${(Number(value) / MM_PER_INCH).toFixed(2)} in`
-                      : `${Number(value).toFixed(1)} mm`}
+                      ? `${formatNumber(Number(value) / MM_PER_INCH, 2)} in`
+                      : `${formatNumber(Number(value), 1)} mm`}
                   </span>
                 )}
               />

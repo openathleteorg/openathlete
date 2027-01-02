@@ -2,6 +2,7 @@ import { useTrainingZones } from '@/hooks/use-training-zones';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
+import { formatPercent } from '@/utils/number-format';
 import { useMemo, useState } from 'react';
 
 import {
@@ -174,8 +175,7 @@ export function ZonesCard({ event, stream }: P) {
               <span className="text-right tabular-nums">
                 {formatDuration(Math.round(seconds))}
                 <span className="ml-2 inline-block w-10 text-muted-foreground">
-                  {Math.round(share * 100)}
-                  {m.percent_symbol()}
+                  {formatPercent(share)}
                 </span>
               </span>
             </li>

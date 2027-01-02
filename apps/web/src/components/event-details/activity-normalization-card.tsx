@@ -2,6 +2,7 @@ import { useGetEventNormalizationQuery } from '@/api/event';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
+import { formatPercent } from '@/utils/number-format';
 
 import {
   ActivityEvent,
@@ -80,8 +81,7 @@ export function ActivityNormalizationCard({ event }: { event: ActivityEvent }) {
                     )}
                   </TableCell>
                   <TableCell className="text-right">
-                    {Math.round(Math.max(0, factor.percent) * 100)}
-                    {m.percent_symbol()}
+                    {formatPercent(Math.max(0, factor.percent))}
                   </TableCell>
                 </TableRow>
               ))}

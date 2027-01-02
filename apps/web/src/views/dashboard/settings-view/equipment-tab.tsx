@@ -24,6 +24,7 @@ import {
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { sportTypeLabelMap } from '@/utils/label-map/core';
+import { formatNumber } from '@/utils/number-format';
 import {
   Archive,
   ArchiveRestore,
@@ -158,7 +159,7 @@ export function EquipmentTab() {
         description={[
           label(),
           item.sports.map((sport) => sportTypeLabelMap[sport]).join(', '),
-          `${units.distanceValue(item.totalDistance).toFixed(1)} ${units.distanceLabel}`,
+          `${formatNumber(units.distanceValue(item.totalDistance), 1)} ${units.distanceLabel}`,
         ].join(' · ')}
       >
         {actions.map(({ label, icon: ActionIcon, onSelect, disabled }) => (

@@ -7,6 +7,7 @@ import {
 } from '@/components/ui/card';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
+import { formatNumber } from '@/utils/number-format';
 
 import {
   BestRecordDto,
@@ -50,7 +51,7 @@ export function TrainingPacesCard({ recordSets }: P) {
         <CardTitle>{m.training_paces_title()}</CardTitle>
         <CardDescription>
           {m.training_paces_source({
-            vdot: effort.vdot.toFixed(1),
+            vdot: formatNumber(effort.vdot, 1),
             distance: formatRecordDistance(effort.distance, units.unitSystem),
             time: formatDuration(effort.seconds),
           })}

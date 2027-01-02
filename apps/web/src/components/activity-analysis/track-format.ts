@@ -1,6 +1,7 @@
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
+import { formatNumber } from '@/utils/number-format';
 import { useMemo } from 'react';
 
 import {
@@ -67,7 +68,7 @@ export function useTrackFormat(sport: SPORT_TYPE) {
         case 'power':
           return `${Math.round(value)} ${m.watts()}`;
         case 'wbal':
-          return `${(value / 1000).toFixed(1)} kJ`;
+          return `${formatNumber(value / 1000, 1)} kJ`;
         case 'torque':
           return `${Math.round(value)} Nm`;
         case 'heartrate':
@@ -81,9 +82,9 @@ export function useTrackFormat(sport: SPORT_TYPE) {
         case 'verticalOscillation':
           return `${value.toFixed(0)} mm`;
         case 'verticalRatio':
-          return `${value.toFixed(1)} %`;
+          return `${formatNumber(value, 1)} %`;
         case 'stepLength':
-          return `${(value / 1000).toFixed(2)} m`;
+          return `${formatNumber(value / 1000, 2)} m`;
         case 'respiration':
           return `${value.toFixed(0)} /min`;
         case 'stanceTime':
@@ -94,7 +95,7 @@ export function useTrackFormat(sport: SPORT_TYPE) {
           return `${100 - right} / ${right} %`;
         }
         case 'dfaAlpha1':
-          return value.toFixed(2);
+          return formatNumber(value, 2);
       }
     };
 

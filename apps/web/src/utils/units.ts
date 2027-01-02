@@ -1,5 +1,6 @@
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
+import { formatNumber } from '@/utils/number-format';
 
 import {
   KG_TO_LB,
@@ -64,7 +65,7 @@ export function unitsFor(unitSystem: UnitSystem) {
     /** "21.5 °C" or "70.7 °F" */
     formatTemp: (celsius: number) => {
       const { value, unit } = toUnitTemperature(celsius, unitSystem);
-      return `${value.toFixed(1)} ${unit}`;
+      return `${formatNumber(value, 1)} ${unit}`;
     },
     /** Whole feet or metres */
     elevation: (meters: number) => toUnitElevation(meters, unitSystem).value,

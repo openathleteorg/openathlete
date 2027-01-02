@@ -1,3 +1,5 @@
+import { formatTick } from '@/utils/number-format';
+
 import type { CreateWorkoutStepDto, UnitSystem } from '@openathlete/shared';
 import {
   METERS_PER_MILE,
@@ -32,11 +34,11 @@ export function formatKm(
 ): string {
   if (unitSystem === 'IMPERIAL') {
     const mi = meters / METERS_PER_MILE;
-    return `${Number(mi.toFixed(mi >= 10 ? 1 : 2))} mi`;
+    return `${formatTick(mi, mi >= 10 ? 1 : 2)} mi`;
   }
   if (meters < 1000) return `${Math.round(meters)} m`;
   const km = meters / 1000;
-  return `${Number(km.toFixed(km >= 10 ? 1 : 2))} km`;
+  return `${formatTick(km, km >= 10 ? 1 : 2)} km`;
 }
 
 /** The step length as written on its row: 10', 1'30, 400 m, 12 reps */

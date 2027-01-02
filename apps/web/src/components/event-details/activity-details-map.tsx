@@ -1,5 +1,6 @@
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
+import { formatPercent } from '@/utils/number-format';
 import { useMemo } from 'react';
 
 import { Climb } from '@openathlete/shared';
@@ -39,7 +40,7 @@ export function ActivityDetailsMap({
     label: m.activity_climb_label({
       n: i + 1,
       distance: `${units.formatDist(climb.lengthM)} ${units.distanceLabel}`,
-      grade: `${(climb.grade * 100).toFixed(1)}${m.percent_symbol()}`,
+      grade: formatPercent(climb.grade, { decimals: 1 }),
     }),
     onClick: series
       ? () => setDomain([series[climb.start], series[climb.end]])

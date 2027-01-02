@@ -1,5 +1,6 @@
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
+import { formatNumber } from '@/utils/number-format';
 import { useMemo } from 'react';
 import { Line, LineChart, XAxis, YAxis } from 'recharts';
 
@@ -41,7 +42,7 @@ export function WeatherRadiationChart({ samples }: P) {
             domain={xDomain}
             allowDataOverflow
             tickFormatter={(v) =>
-              `${units.distanceValue(v).toFixed(1)} ${units.distanceLabel}`
+              `${formatNumber(units.distanceValue(v), 1)} ${units.distanceLabel}`
             }
           />
           <YAxis hide />

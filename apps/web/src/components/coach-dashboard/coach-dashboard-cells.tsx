@@ -9,6 +9,7 @@ import { getLocale } from '@/paraglide/runtime';
 import { getPath } from '@/routes/paths';
 import { getDateFnsLocale } from '@/utils/locales';
 import { getMetricUnit } from '@/utils/metric-unit';
+import { formatPercent, formatSigned } from '@/utils/number-format';
 import { cn } from '@/utils/shadcn';
 import { statusTextClass } from '@/utils/status-tone';
 import { formatDistanceToNowStrict } from 'date-fns';
@@ -40,8 +41,7 @@ export function ComplianceBadge({ row }: { row: Row }) {
     <StatusBadge
       tone={compliance >= 80 ? 'ok' : compliance >= 50 ? 'watch' : 'alert'}
     >
-      {compliance}
-      {m.percent_symbol()}
+      {formatPercent(compliance / 100)}
     </StatusBadge>
   );
 }
@@ -54,13 +54,13 @@ export function Form({ row }: { row: Row }) {
   return (
     <div
       className="flex flex-col text-sm"
-      title={`${m.fitness_ctl()} ${ctl.toFixed(0)} · ${m.fatigue_atl()} ${atl.toFixed(0)} · ${m.tsb_balance()} ${tsb.toFixed(0)}`}
+      title={`${m.fitness_ctl()} ${ctl.toFixed(0)} · ${m.fatigue_atl()} ${atl.toFixed(0)} · ${m.tsb_balance()} ${formatSigned(tsb)}`}
     >
       <span className="tabular-nums">
         {ctl.toFixed(0)} / {atl.toFixed(0)}
       </span>
       <span className={cn('text-xs tabular-nums', formToneClass[tone])}>
-        {m.coach_form_value({ tsb: (tsb > 0 ? '+' : '') + tsb.toFixed(0) })}
+        {m.coach_form_value({ tsb: formatSigned(tsb) })}
       </span>
     </div>
   );

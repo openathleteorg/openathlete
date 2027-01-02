@@ -3,7 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { formatSpeed } from '@openathlete/shared';
 
-import { formatNumber, formatPercent, formatTick } from './number-format';
+import {
+  formatNumber,
+  formatPercent,
+  formatSigned,
+  formatTick,
+} from './number-format';
 
 vi.mock('@/paraglide/runtime', () => ({ getLocale: vi.fn(() => 'en') }));
 
@@ -47,11 +52,19 @@ describe('numbers in the language of the app', () => {
     expect(formatTick(-0.04)).toBe('0');
   });
 
+  it('signs a balance, except zero', () => {
+    speak('fr');
+    expect(formatSigned(18.2)).toBe('+18');
+    expect(formatSigned(-4)).toBe('-4');
+    expect(formatSigned(-0.3)).toBe('0');
+  });
+
   it('keeps ticks short', () => {
     speak('de');
     expect(formatTick(2)).toBe('2');
     expect(formatTick(1.5)).toBe('1,5');
     expect(formatTick(1500)).toBe('1500');
+    expect(formatTick(12.345, 2)).toBe('12,35');
   });
 });
 

@@ -35,12 +35,20 @@ export function formatNumber(value: number, decimals = 0): string {
   );
 }
 
-/** The tick of an axis: a decimal only where there is one, no grouping */
-export function formatTick(value: number): string {
+/** A balance, its sign written out: "+18", "-4", and a bare "0" */
+export function formatSigned(value: number): string {
   return numberFormat({
-    maximumFractionDigits: 1,
+    maximumFractionDigits: 0,
+    signDisplay: 'exceptZero',
+  }).format(noMinusZero(value, 0));
+}
+
+/** The tick of an axis: decimals only where there are some, no grouping */
+export function formatTick(value: number, decimals = 1): string {
+  return numberFormat({
+    maximumFractionDigits: decimals,
     useGrouping: false,
-  }).format(noMinusZero(value, 1));
+  }).format(noMinusZero(value, decimals));
 }
 
 /**

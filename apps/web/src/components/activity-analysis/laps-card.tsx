@@ -1,6 +1,7 @@
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
+import { formatPercent, formatTick } from '@/utils/number-format';
 import { cn } from '@/utils/shadcn';
 import { getStepTypeLabel } from '@/utils/workout/formatters';
 import { Square, SquareCheck } from 'lucide-react';
@@ -194,7 +195,7 @@ export function LapsCard({ event, options }: P) {
     return m.activity_laps_source_splits({
       distance:
         meters >= 1000
-          ? `${Number(units.distanceValue(meters).toFixed(2))} ${units.distanceLabel}`
+          ? `${formatTick(units.distanceValue(meters), 2)} ${units.distanceLabel}`
           : `${meters} ${m.meters()}`,
     });
   };
@@ -293,9 +294,7 @@ export function LapsCard({ event, options }: P) {
       )}
       {columns.climb && (
         <TableCell className="text-right">
-          {grade === undefined
-            ? '–'
-            : `${(grade * 100).toFixed(1)}${m.percent_symbol()}`}
+          {grade === undefined ? '–' : formatPercent(grade, { decimals: 1 })}
         </TableCell>
       )}
     </>
@@ -343,7 +342,7 @@ export function LapsCard({ event, options }: P) {
         </div>
       </CardHeader>
       <CardContent className="p-0">
-        <div className="flex min-h-11 items-center justify-between gap-2 px-4 text-xs">
+        <div className="flex min-h-11 items-center justify-between gap-2 px-4 text-xs md:px-6">
           <span role="status" className="text-muted-foreground">
             {selected.length
               ? m.activity_laps_selected({ count: selected.length })
@@ -369,7 +368,7 @@ export function LapsCard({ event, options }: P) {
             label={(row, index) => rowLabel(row, index + 1)}
           />
         )}
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto md:[&_:is(td,th):first-child]:pl-6 md:[&_:is(td,th):last-child]:pr-6">
           <Table>
             <TableHeader>
               <TableRow>

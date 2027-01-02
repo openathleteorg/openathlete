@@ -75,6 +75,7 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { getPath } from '@/routes/paths';
+import { formatPercent, formatSigned } from '@/utils/number-format';
 import { cn } from '@/utils/shadcn';
 import {
   Activity,
@@ -224,7 +225,7 @@ function GroupTiles({ rows, label }: { rows: Row[]; label: string }) {
           caption={
             summary.compliancePercent === null
               ? undefined
-              : `${summary.compliancePercent}${m.percent_symbol()}`
+              : formatPercent(summary.compliancePercent / 100)
           }
         />
         <MetricTile
@@ -234,11 +235,7 @@ function GroupTiles({ rows, label }: { rows: Row[]; label: string }) {
         <MetricTile
           label={m.coach_group_average_form()}
           value={
-            summary.averageTsb === null
-              ? '–'
-              : `${
-                  summary.averageTsb > 0 ? '+' : ''
-                }${summary.averageTsb.toFixed(0)}`
+            summary.averageTsb === null ? '–' : formatSigned(summary.averageTsb)
           }
           valueClassName={cn(tone && formToneClass[tone])}
         />
@@ -293,7 +290,7 @@ function GroupsOverview({
                   <span className="tabular-nums">
                     {summary.compliancePercent === null
                       ? '–'
-                      : `${summary.compliancePercent}${m.percent_symbol()}`}
+                      : formatPercent(summary.compliancePercent / 100)}
                   </span>
                   <span className="tabular-nums text-muted-foreground">
                     {formatSeconds(summary.completedTime)}

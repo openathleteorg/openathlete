@@ -6,6 +6,7 @@ import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
 import { metricTypeLabelMap } from '@/utils/label-map/core/metric-type.label-map';
 import { getMetricUnit } from '@/utils/metric-unit';
+import { formatSigned, formatTick } from '@/utils/number-format';
 import { Units, unitsFor } from '@/utils/units';
 
 import {
@@ -48,7 +49,7 @@ export function alertText(
           ? '–'
           : isType
             ? formatMetricValue(type, value, unitSystem)
-            : `${Number(value.toFixed(1))}${alert.unit ? ` ${alert.unit}` : ''}`;
+            : `${formatTick(value)}${alert.unit ? ` ${alert.unit}` : ''}`;
       const values = {
         metric,
         value: format(alert.current),
@@ -100,7 +101,7 @@ export function formatMeters(
   const label = units.distanceUnit;
   if (!meters) return `0 ${label}`;
   const dist = units.distanceValue(meters);
-  return dist % 1 === 0 ? `${dist} ${label}` : `${dist.toFixed(1)} ${label}`;
+  return `${formatTick(dist)} ${label}`;
 }
 
 /** The title of a dashboard column */
@@ -215,7 +216,7 @@ export function signalDetail(
   if (signal.current === null) return null;
   if (signal.kind === 'form') {
     return m.coach_form_value({
-      tsb: (signal.current > 0 ? '+' : '') + signal.current.toFixed(0),
+      tsb: formatSigned(signal.current),
     });
   }
   const format = signalValueFormatter(signal, unitSystem);

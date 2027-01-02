@@ -1,4 +1,5 @@
 import { m } from '@/paraglide/messages';
+import { formatTick } from '@/utils/number-format';
 
 import {
   UnitSystem,
@@ -57,7 +58,7 @@ export function formatDuration(
       if (imperial) return `${imperial.value} ${imperial.unit}`;
       if (durationValue >= 1000) {
         const km = durationValue / 1000;
-        return km % 1 === 0 ? `${km} km` : `${km.toFixed(1)} km`;
+        return `${formatTick(km)} km`;
       }
       return `${durationValue} m`;
     }

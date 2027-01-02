@@ -1,4 +1,5 @@
 import { m } from '@/paraglide/messages';
+import { formatNumber, formatTick } from '@/utils/number-format';
 
 import type { CreateWorkoutStepTarget, UnitSystem } from '@openathlete/shared';
 import {
@@ -57,8 +58,8 @@ export function formatSportSpeed(
     getSportConfig(sport)?.speedUnit ?? 'km/h',
     unitSystem,
   );
-  if (unit === 'km/h') return `${(speed * 3.6).toFixed(1)} km/h`;
-  if (unit === 'mph') return `${(speed * MS_TO_MPH).toFixed(1)} mph`;
+  if (unit === 'km/h') return `${formatNumber(speed * 3.6, 1)} km/h`;
+  if (unit === 'mph') return `${formatNumber(speed * MS_TO_MPH, 1)} mph`;
   const per =
     unit === 'min/100m'
       ? '/100m'
@@ -151,9 +152,9 @@ function speedRange(
     unitSystem,
   );
   if (unit === 'km/h')
-    return `${(low * 3.6).toFixed(1)}–${(high * 3.6).toFixed(1)} km/h`;
+    return `${formatNumber(low * 3.6, 1)}–${formatNumber(high * 3.6, 1)} km/h`;
   if (unit === 'mph')
-    return `${(low * MS_TO_MPH).toFixed(1)}–${(high * MS_TO_MPH).toFixed(1)} mph`;
+    return `${formatNumber(low * MS_TO_MPH, 1)}–${formatNumber(high * MS_TO_MPH, 1)} mph`;
   // Faster first: 3:50–4:00/km
   const faster = formatSportSpeed(Math.max(low, high), sport, unitSystem);
   const slower = formatSportSpeed(Math.min(low, high), sport, unitSystem);
@@ -249,11 +250,11 @@ export function describeTarget(
           sport === SPORT_TYPE.CYCLING ? ' rpm' : ' spm',
         );
       case WORKOUT_TARGET_TYPE.RPE:
-        return `RPE ${range(values, (v) => String(v), '')}`;
+        return `RPE ${range(values, (v) => formatTick(v), '')}`;
       case WORKOUT_TARGET_TYPE.WEIGHT:
         return unitSystem === 'IMPERIAL'
-          ? range(values, (v) => (v * KG_TO_LB).toFixed(1), ' lb')
-          : range(values, (v) => String(v), ' kg');
+          ? range(values, (v) => formatNumber(v * KG_TO_LB, 1), ' lb')
+          : range(values, (v) => formatTick(v, 2), ' kg');
       default:
         return null;
     }

@@ -1,6 +1,7 @@
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
+import { formatNumber, formatPercent } from '@/utils/number-format';
 import { cn } from '@/utils/shadcn';
 import { useMemo, useState } from 'react';
 
@@ -88,7 +89,7 @@ export function DecouplingCard({ stream, sport }: P) {
     usesPower
       ? `${Math.round(value)} ${m.watts()}`
       : `${formatSpeed(value, speedUnit, getLocale())} ${formatSpeedUnit(speedUnit)}`;
-  const efficiency = `${displayedEfficiencyFactor(result, output).toFixed(2)} ${
+  const efficiency = `${formatNumber(displayedEfficiencyFactor(result, output), 2)} ${
     usesPower ? m.activity_ef_unit_power() : m.activity_ef_unit_speed()
   }`;
 
@@ -109,8 +110,7 @@ export function DecouplingCard({ stream, sport }: P) {
             className="text-3xl font-semibold tabular-nums"
             data-decoupling-percent
           >
-            {result.percent.toFixed(1)}
-            {m.percent_symbol()}
+            {formatPercent(result.percent / 100, { decimals: 1 })}
           </span>
           <span className="flex items-center gap-1.5 text-muted-foreground">
             <span
