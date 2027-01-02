@@ -112,6 +112,11 @@ export class GarminPersonalScheduler {
     private readonly personal: GarminPersonalService,
     private readonly metrics: GarminPersonalMetricsService,
   ) {}
+  @Cron('*/5 * * * *', { waitForCompletion: true })
+  async recoverWellness() {
+    await this.metrics.recoverPending();
+  }
+
   @Cron('17 * * * *', { timeZone: 'UTC' })
   async sync() {
     // Activities of the last week only: what this sync creates notifies the
@@ -151,6 +156,7 @@ export class GarminPersonalScheduler {
           await this.metrics.enqueue(
             account.athlete.userId,
             personalMetricsRange(account.athlete.user.timeZone, new Date(), 2),
+            'hourly',
           );
         } catch {
           /* Health and activity imports retry independently next hour. */

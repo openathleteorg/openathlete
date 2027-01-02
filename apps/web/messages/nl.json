@@ -2851,6 +2851,7 @@
   "garmin_personal_metrics_hint": "Gebruikt de laatste 28 dagen van de gekozen periode. Handmatige invoer blijft behouden; ontbrekende of niet-ondersteunde gegevens worden apart vermeld.",
   "garmin_personal_metrics_title": "Dagelijkse gezondheidsgegevens",
   "garmin_personal_metrics_recalculating": "Trainingsbelasting en statistieken worden bijgewerkt…",
+  "garmin_personal_metrics_already_running": "Er loopt al een import van gezondheidsgegevens. De geselecteerde dagen zijn niet in de wachtrij geplaatst. Probeer het opnieuw nadat de import is voltooid.",
   "garmin_personal_metrics_failed": "De import van dagelijkse gezondheidsgegevens kon niet worden gestart of opgehaald. Probeer het opnieuw.",
   "garmin_personal_metrics_progress": "{state} · {done} van {total} dagen verwerkt",
   "garmin_personal_metrics_result": "Nieuw: {imported}. Bijgewerkt: {updated}. Behouden: {preserved}. Aanvragen zonder bruikbare waarden: {missing}. Mislukte dagen: {failed}.",

@@ -177,6 +177,13 @@ not a claim about Garmin's retention or API quota. Availability depends on the
 account, device, permissions and recorded data; no earliest historical date is
 assumed. A sleep night is stored under Garmin's date for the day on which it ends.
 
+Wellness starts with the most recent day. Each connection has at most two days
+dispatched at a time, including days waiting for a retry. The remaining days stay
+in the database. A second manual request during an active batch returns `queued: false`.
+An hourly refresh can add today or yesterday if the active batches do not cover
+them. These days get the next free slots, and the panel keeps showing the original
+range until it finishes. Activity imports run independently.
+
 The wellness panel shows the latest batch, counts and per-day tasks. The missing
 counter counts dataset queries that yielded no metrics, not duplicate activities.
 A malformed response raises an endpoint warning. Sleep accepts the Personal API's
@@ -198,7 +205,10 @@ Garmin quota. HTTP 429 pauses requests using `Retry-After` (or 60 seconds if abs
 and wellness tasks are delayed separately from transient-error retries, with at most
 three cooldown retries per daily task. Further rate limits mark that task failed.
 Transient wellness failures retry with backoff; exhausted failures are shown per day.
-An expired worker lease becomes a retryable failure, and a new import can retry it.
+Every five minutes, the scheduler checks unfinished days, even for manual imports.
+If a worker lease expires and its queue job is gone, the scheduler can dispatch
+that day again. It skips completed days and preserves the retry counts and cooldown.
+After three unsuccessful dispatches the day fails and the batch moves on.
 Turning wellness off, replacing a key or disconnecting cancels active wellness tasks.
 
 ## Credentials and disconnecting

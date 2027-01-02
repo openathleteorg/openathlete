@@ -69,7 +69,7 @@ export type GarminPersonalPreferences = z.infer<
 >;
 export type ConnectGarminPersonal = z.infer<typeof connectGarminPersonalSchema>;
 export type GarminPersonalSync = z.infer<typeof garminPersonalSyncSchema>;
-/** Activity sync response: queued is false when an existing import prevents new work. */
+/** Sync response: queued is false when an existing import prevents new work. */
 export const garminPersonalSyncResponseSchema = z
   .object({ queued: z.boolean() })
   .strict();

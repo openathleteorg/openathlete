@@ -40,6 +40,7 @@ import {
   PersonalMetricsJob,
   personalMetricsRange,
 } from './garmin-personal-metrics-service';
+import { GarminPersonalScheduler } from './garmin-personal-processor';
 import {
   GarminPersonalService,
   MAX_ACTIVITY_QUEUE_AGE_MS,
@@ -384,6 +385,209 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
     ).toBe(400);
     expect(metricJobs).toHaveLength(0);
   });
+  it('dispatches the latest days in bounded groups and declines a competing range', async () => {
+    await service.connect(DELETED_USER_ID, { ...dto, metrics: true });
+    healthResponses();
+    expect(await metrics.enqueue(DELETED_USER_ID, range)).toEqual({
+      queued: true,
+    });
+    const before = await metrics.status(DELETED_USER_ID);
+    expect(before).toMatchObject({ ...range, days: 28, completed: 0 });
+    expect(metricJobs.map((task) => task.date)).toEqual([
+      '2020-01-28',
+      '2020-01-27',
+    ]);
+    const response = await send('/metrics/sync', 'POST', history);
+    expect(response.status).toBe(202);
+    expect(await response.json()).toEqual({ queued: false });
+    expect(await metrics.status(DELETED_USER_ID)).toEqual(before);
+    await Promise.all(metricJobs.map((job) => metrics.run(job)));
+    expect(metricJobs.map((task) => task.date)).toEqual([
+      '2020-01-28',
+      '2020-01-27',
+      '2020-01-26',
+      '2020-01-25',
+    ]);
+    expect(await metrics.status(DELETED_USER_ID)).toMatchObject({
+      ...range,
+      completed: 2,
+    });
+  });
+
+  it('fills a free slot with the missing recent day during a manual cooldown, without repeating yesterday', async () => {
+    await service.connect(DELETED_USER_ID, {
+      ...dto,
+      activities: false,
+      metrics: true,
+      automatic: true,
+    });
+    healthResponses();
+    const scheduler = new GarminPersonalScheduler(prisma, service, metrics);
+    const now = new Date('2020-01-29T12:00:00Z');
+    const manual = await metrics.enqueue(DELETED_USER_ID, range);
+    expect(manual.queued).toBe(true);
+    const [yesterday, cooling] = metricJobs;
+    await metrics.run(yesterday);
+    client.get.mockRejectedValueOnce(
+      new GarminPersonalError('rate_limited', 3600000),
+    );
+    await expect(metrics.run(cooling)).rejects.toMatchObject({
+      code: 'rate_limited',
+    });
+    const previous = await metrics.status(DELETED_USER_ID);
+    expect(previous).toMatchObject({ ...range, completed: 1 });
+    const recent = personalMetricsRange('UTC', now, 2);
+    expect(await metrics.enqueue(DELETED_USER_ID, recent, 'hourly')).toEqual({
+      queued: true,
+    });
+    expect(await metrics.enqueue(DELETED_USER_ID, recent, 'hourly')).toEqual({
+      queued: false,
+    });
+    await scheduler.recoverWellness();
+    expect(await metrics.status(DELETED_USER_ID)).toEqual(previous);
+    expect(metricJobs.map((job) => job.date)).toEqual([
+      '2020-01-28',
+      '2020-01-27',
+      '2020-01-26',
+    ]);
+    await metrics.run(metricJobs[2]);
+    expect(metricJobs[3].date).toBe('2020-01-29');
+    await metrics.run(metricJobs[3]);
+    expect(metricJobs[4].date).toBe('2020-01-25');
+    expect(await metrics.status(DELETED_USER_ID)).toMatchObject({
+      ...range,
+      completed: 2,
+    });
+    expect(
+      client.get.mock.calls.filter(
+        ([, path, params]) =>
+          path.includes('dailySleep') && params.date === yesterday.date,
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('does not reserve more than two slots when a recent refresh races a manual completion', async () => {
+    await service.connect(DELETED_USER_ID, {
+      ...dto,
+      metrics: true,
+      automatic: true,
+    });
+    healthResponses();
+    await metrics.enqueue(DELETED_USER_ID, range);
+    const recent = { startDate: '2020-03-01', endDate: '2020-03-02' };
+    await Promise.all([
+      metrics.run(metricJobs[0]),
+      metrics.enqueue(DELETED_USER_ID, recent, 'hourly'),
+      metrics.enqueue(DELETED_USER_ID, recent, 'hourly'),
+    ]);
+    expect(metricJobs).toHaveLength(3);
+    await metrics.run(metricJobs[1]);
+    // The first free slot can be reserved before the refresh commits.
+    // Once the refresh is visible its newest day must take the next slot.
+    expect(metricJobs).toHaveLength(4);
+    expect([metricJobs[2].date, metricJobs[3].date]).toContain(recent.endDate);
+    await metrics.run(metricJobs[2]);
+    expect(
+      metricJobs
+        .map((job) => job.date)
+        .filter((date) => date >= recent.startDate),
+    ).toEqual([recent.endDate, recent.startDate]);
+    expect(await metrics.status(DELETED_USER_ID)).toMatchObject({
+      ...range,
+      days: 28,
+    });
+  });
+
+  it('recovers a lost wellness job without repeating completed days or resetting cooldowns', async () => {
+    await startHealth();
+    const [done, lost] = metricJobs;
+    await metrics.run(done);
+    client.get.mockRejectedValueOnce(
+      new GarminPersonalError('rate_limited', 120000),
+    );
+    await expect(metrics.run(lost)).rejects.toMatchObject({
+      code: 'rate_limited',
+    });
+    await metrics.recoverPending();
+    expect(queue.add).not.toHaveBeenCalled();
+    await prisma.garminPersonalMetricDay.updateMany({
+      where: { batchId: lost.batchId, status: 'queued' },
+      data: { leaseUntil: new Date(Date.now() - 6 * 60000) },
+    });
+    queue.getJob.mockRejectedValueOnce(new Error('Redis unavailable'));
+    await metrics.recoverPending();
+    expect(queue.add).not.toHaveBeenCalled();
+    await Promise.all([metrics.recoverPending(), metrics.recoverPending()]);
+    expect(queue.add).toHaveBeenCalledTimes(1);
+    const replacement = queue.add.mock.calls[0][1] as PersonalMetricsJob;
+    expect(replacement).toMatchObject({
+      date: lost.date,
+      batchId: lost.batchId,
+      rateLimitRetries: 1,
+      dispatch: 2,
+    });
+    client.get.mockClear();
+    await metrics.run(lost);
+    expect(client.get).not.toHaveBeenCalled();
+    await metrics.run(replacement);
+    expect(await metrics.status(DELETED_USER_ID)).toMatchObject({
+      ...history,
+      status: 'completed',
+      completed: 2,
+    });
+  });
+
+  it('restarts after a lost delivery and fences a worker whose lease expired', async () => {
+    queue.addBulk.mockRejectedValueOnce(new Error('Redis unavailable'));
+    await startHealth();
+    const days = await prisma.garminPersonalMetricDay.findMany({
+      orderBy: { date: 'desc' },
+    });
+    expect(days).toHaveLength(2);
+    const stale = new Date(Date.now() - 6 * 60000);
+    await prisma.garminPersonalMetricDay.update({
+      where: { id: days[0].id },
+      data: { status: 'running', leaseId: 'old-worker', leaseUntil: stale },
+    });
+    await prisma.garminPersonalMetricDay.update({
+      where: { id: days[1].id },
+      data: { updatedAt: stale, failures: 2 },
+    });
+    await metrics.recoverPending();
+    expect(queue.add).toHaveBeenCalledTimes(2);
+    expect(queue.add.mock.calls[1][2]).toMatchObject({ attempts: 1 });
+    const recovered = queue.add.mock.calls[0][1] as PersonalMetricsJob;
+    client.get.mockClear();
+    await metrics.run({ ...recovered, dispatch: 1 });
+    expect(client.get).not.toHaveBeenCalled();
+    await metrics.run(recovered);
+    expect(await metrics.status(DELETED_USER_ID)).toMatchObject({
+      completed: 1,
+      days: 2,
+    });
+  });
+
+  it('stops recovering a repeatedly lost job and frees its slot for the next day', async () => {
+    await service.connect(DELETED_USER_ID, { ...dto, metrics: true });
+    await metrics.enqueue(DELETED_USER_ID, range);
+    const first = metricJobs[0];
+    await prisma.garminPersonalMetricDay.updateMany({
+      where: { batchId: first.batchId, date: new Date(first.date) },
+      data: { dispatches: 3, updatedAt: new Date(Date.now() - 6 * 60000) },
+    });
+    await metrics.recoverPending();
+    expect(queue.add).not.toHaveBeenCalled();
+    expect(metricJobs.map((task) => task.date)).toEqual([
+      '2020-01-28',
+      '2020-01-27',
+      '2020-01-26',
+    ]);
+    expect(await metrics.status(DELETED_USER_ID)).toMatchObject({
+      failed: 1,
+      error: 'unavailable',
+    });
+  });
+
   it('imports inclusive historical dates once, preserves manual values and refreshes only Garmin values', async () => {
     await startHealth();
     await prisma.athleteMetric.createMany({
@@ -403,7 +607,7 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
         },
       ],
     });
-    expect(metricJobs.map((v) => v.date)).toEqual(['2020-01-01', '2020-01-02']);
+    expect(metricJobs.map((v) => v.date)).toEqual(['2020-01-02', '2020-01-01']);
     expect(JSON.stringify(metricJobs)).not.toContain(dto.apiKey);
     // Enqueuing activities changes the connection version, but must not cancel wellness.
     await service.enqueue(DELETED_USER_ID, history);
@@ -471,7 +675,7 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
   it('stores the flat Garmin sleep DTO and exposes pending derived recalculation', async () => {
     await startHealth();
     client.get.mockResolvedValueOnce({
-      calendarDate: history.startDate,
+      calendarDate: history.endDate,
       sleepTimeSeconds: 24600,
       deepSleepSeconds: 4680,
       lightSleepSeconds: 16200,
@@ -484,7 +688,7 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       await prisma.athleteMetric.count({
         where: {
           athleteId: 2001,
-          date: new Date(history.startDate),
+          date: new Date(history.endDate),
           type: {
             in: [
               'SLEEP_DURATION',
@@ -587,13 +791,13 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
         {
           athleteId: 2001,
           type: 'HR_MAX',
-          date: new Date(history.endDate),
+          date: new Date(history.startDate),
           value: 180,
         },
         {
           athleteId: 2001,
           type: 'HR_REST',
-          date: new Date(history.endDate),
+          date: new Date(history.startDate),
           value: 55,
         },
       ],
@@ -616,8 +820,8 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
     expect(await metrics.status(DELETED_USER_ID)).toMatchObject({
       failed: 1,
       tasks: [
-        expect.objectContaining({ status: 'failed', error: 'rate_limited' }),
         expect.anything(),
+        expect.objectContaining({ status: 'failed', error: 'rate_limited' }),
       ],
     });
   });
@@ -643,7 +847,7 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
     const records = await prisma.athleteMetric.findMany({
       where: {
         athleteId: 2001,
-        date: new Date(history.startDate),
+        date: new Date(history.endDate),
         type: {
           in: ['HR_REST', 'BODY_BATTERY_CHARGED', 'BODY_BATTERY_DRAINED'],
         },
@@ -708,12 +912,12 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       await prisma.athleteMetric.count({
         where: { athleteId: 2001, date: new Date('2020-01-01') },
       }),
-    ).toBe(8);
+    ).toBe(14);
     expect(
       await prisma.athleteMetric.count({
         where: { athleteId: 2001, date: new Date('2020-01-02') },
       }),
-    ).toBe(14);
+    ).toBe(8);
   });
   it('keeps rate-limited days queued, resumes idempotently and marks exhausted failures', async () => {
     await startHealth();
@@ -727,8 +931,8 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
     expect(await metrics.status(DELETED_USER_ID)).toMatchObject({
       status: 'queued',
       tasks: [
-        expect.objectContaining({ status: 'queued', error: 'rate_limited' }),
         expect.anything(),
+        expect.objectContaining({ status: 'queued', error: 'rate_limited' }),
       ],
     });
     await metrics.run(metricJobs[0]);

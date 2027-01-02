@@ -2851,6 +2851,7 @@
   "garmin_personal_metrics_hint": "Używa ostatnich 28 dni wybranego zakresu. Ręczne wpisy są zachowywane; brakujące lub nieobsługiwane dane są wskazywane osobno.",
   "garmin_personal_metrics_title": "Codzienne dane zdrowotne",
   "garmin_personal_metrics_recalculating": "Aktualizowanie obciążenia treningowego i statystyk…",
+  "garmin_personal_metrics_already_running": "Trwa już import danych o samopoczuciu. Wybrane dni nie zostały dodane do kolejki. Spróbuj ponownie po zakończeniu importu.",
   "garmin_personal_metrics_failed": "Nie udało się rozpocząć lub odczytać importu codziennych danych zdrowotnych. Spróbuj ponownie.",
   "garmin_personal_metrics_progress": "{state} · Przetworzono {done} z {total} dni",
   "garmin_personal_metrics_result": "Nowe: {imported}. Zaktualizowane: {updated}. Zachowane: {preserved}. Zapytania bez użytecznych wartości: {missing}. Dni z błędami: {failed}.",

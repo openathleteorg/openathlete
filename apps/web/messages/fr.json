@@ -2932,6 +2932,7 @@
   "garmin_personal_metrics_hint": "Utilise les 28 derniers jours de la période sélectionnée. Les saisies manuelles sont conservées ; les données absentes ou non prises en charge sont signalées séparément.",
   "garmin_personal_metrics_title": "Bien-être quotidien",
   "garmin_personal_metrics_recalculating": "Mise à jour de la charge et des statistiques…",
+  "garmin_personal_metrics_already_running": "Un import de bien-être est déjà en cours. Les dates sélectionnées n’ont pas été mises en file d’attente. Réessayez à la fin de cet import.",
   "garmin_personal_metrics_failed": "Impossible de lancer ou de consulter l’importation du bien-être quotidien. Réessayez.",
   "garmin_personal_metrics_progress": "{state} · {done} jours traités sur {total}",
   "garmin_personal_metrics_result": "Nouvelles : {imported}. Actualisées : {updated}. Conservées : {preserved}. Requêtes sans valeurs utilisables : {missing}. Jours en échec : {failed}.",

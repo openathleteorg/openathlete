@@ -2831,6 +2831,7 @@
   "garmin_personal_metrics_hint": "選択した期間の最後の 28 日間を対象にします。手入力した内容は保持され、不足しているデータや未対応のデータは別に報告されます。",
   "garmin_personal_metrics_title": "日々のウェルネス",
   "garmin_personal_metrics_recalculating": "トレーニング負荷と統計を更新中…",
+  "garmin_personal_metrics_already_running": "ウェルネスデータをインポート中です。選択した日付はキューに追加されませんでした。インポートが完了してからもう一度お試しください。",
   "garmin_personal_metrics_failed": "日々のウェルネスのインポートを開始できないか、読み取れませんでした。もう一度お試しください。",
   "garmin_personal_metrics_progress": "{state} · {total} 日中 {done} 日を処理",
   "garmin_personal_metrics_result": "新規：{imported}。更新：{updated}。保持：{preserved}。使える値のないクエリ：{missing}。失敗した日：{failed}。",

@@ -52,7 +52,10 @@ export class GarminPersonalMetricsController {
     summary:
       'Queue daily wellness for each Garmin calendar day in an inclusive range of up to 28 days',
   })
-  @ApiResponse({ status: 202, description: 'Daily tasks queued' })
+  @ApiResponse({
+    status: 202,
+    description: 'queued is false when a wellness batch is already active',
+  })
   sync(
     @JwtUser() user: AuthUser,
     @Body(new ZodValidationPipe(garminPersonalMetricsSyncSchema))

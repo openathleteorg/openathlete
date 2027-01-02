@@ -51,9 +51,19 @@ export interface PersonalMetricsJob {
   date: string;
   version: number;
   rateLimitRetries?: number;
+  dispatch?: number;
 }
 const DAY_MS = 86400000;
 const QUEUED_TTL = 5 * 60000;
+const MAX_IN_FLIGHT = 2;
+const MAX_DISPATCHES = 3;
+const MAX_ATTEMPTS = 3;
+const activeDays = ['queued', 'running'];
+
+function jobId(batchId: string, date: string, dispatch: number) {
+  const id = `personal-metrics-${batchId}-${date}`;
+  return dispatch === 1 ? id : `${id}-${dispatch}`;
+}
 const LEASE_MS = 3 * 60000;
 const credentialsSchema = z.object({
   apiKey: z.string().min(1),
@@ -142,49 +152,16 @@ export class GarminPersonalMetricsService {
         result: empty(),
         tasks: [],
       };
-    const rows = await this.prisma.garminPersonalMetricDay.findMany({
-      where: { connectionId: c.id, status: { in: ['queued', 'running'] } },
-    });
-    const now = Date.now();
-    // Conditional writes cannot erase a heartbeat or a newly claimed lease.
-    for (const row of rows) {
-      let expired =
-        row.status === 'running'
-          ? !row.leaseUntil || row.leaseUntil.getTime() <= now
-          : row.status === 'queued' &&
-            (row.leaseUntil ?? row.queuedAt).getTime() + QUEUED_TTL <= now;
-      if (expired && row.status === 'queued' && this.jobs) {
-        const job = await this.jobs.getJob(
-          `personal-metrics-${row.batchId}-${keyOf(row.date)}`,
-        );
-        const state = await job?.getState();
-        if (state && ['waiting', 'delayed', 'active'].includes(state))
-          expired = false;
-      }
-      if (
-        ['queued', 'running'].includes(row.status) &&
-        (expired || !c.metrics || !c.encryptedCredentials)
-      ) {
-        await this.prisma.garminPersonalMetricDay.updateMany({
-          where: {
-            id: row.id,
-            batchId: row.batchId,
-            updatedAt: row.updatedAt,
-            status: row.status,
-          },
-          data: {
-            status: 'failed',
-            error: expired ? 'unavailable' : 'cancelled',
-            leaseId: null,
-            leaseUntil: null,
-          },
-        });
-      }
-    }
-    const latest = await this.prisma.garminPersonalMetricDay.findFirst({
-      where: { connectionId: c.id },
-      orderBy: { queuedAt: 'desc' },
-    });
+    // Keep the original range visible while an hourly refresh catches up.
+    const latest =
+      (await this.prisma.garminPersonalMetricDay.findFirst({
+        where: { connectionId: c.id, status: { in: activeDays } },
+        orderBy: { queuedAt: 'asc' },
+      })) ??
+      (await this.prisma.garminPersonalMetricDay.findFirst({
+        where: { connectionId: c.id },
+        orderBy: { queuedAt: 'desc' },
+      }));
     if (!latest)
       return {
         status: 'idle',
@@ -252,7 +229,11 @@ export class GarminPersonalMetricsService {
     });
   }
 
-  async enqueue(userId: number, range: GarminPersonalSync) {
+  async enqueue(
+    userId: number,
+    range: GarminPersonalSync,
+    mode: 'manual' | 'hourly' = 'manual',
+  ) {
     if (!this.jobs) throw new BadRequestException('PROVIDER_NOT_CONFIGURED');
     range = garminPersonalMetricsSyncSchema.parse(range);
     const owner = await this.connection(userId);
@@ -260,9 +241,8 @@ export class GarminPersonalMetricsService {
       range.endDate > personalMetricsRange(owner?.athlete.user.timeZone).endDate
     )
       throw new BadRequestException('invalid_date_range');
-    await this.status(userId);
     const batchId = randomUUID();
-    const jobs = await this.prisma.$transaction(
+    const connectionId = await this.prisma.$transaction(
       async (tx) => {
         const c = await this.connection(userId, tx);
         if (!c?.encryptedCredentials || c.status === 'key_required')
@@ -277,17 +257,38 @@ export class GarminPersonalMetricsService {
           current.status === 'key_required'
         )
           throw new BadRequestException('imports_disabled');
-        const active = await tx.garminPersonalMetricDay.count({
-          where: { connectionId: c.id, status: { in: ['queued', 'running'] } },
+        const active = await tx.garminPersonalMetricDay.findMany({
+          where: { connectionId: c.id, status: { in: activeDays } },
+          select: { batchId: true },
+          distinct: ['batchId'],
         });
-        if (active > 0) return [];
-        const tasks: PersonalMetricsJob[] = [];
+        if (mode === 'hourly' && !current.automatic) return null;
+        if (active.length && mode === 'manual') return null;
+        const covered = new Set<number>();
+        if (active.length) {
+          // Include days already completed in an active batch. Replacing one
+          // would shrink its reported range and repeat its Garmin requests.
+          const days = await tx.garminPersonalMetricDay.findMany({
+            where: {
+              connectionId: c.id,
+              batchId: { in: active.map((day) => day.batchId) },
+              date: {
+                gte: dateOf(range.startDate),
+                lte: dateOf(range.endDate),
+              },
+            },
+            select: { date: true },
+          });
+          for (const day of days) covered.add(day.date.getTime());
+        }
         const queuedAt = new Date();
+        let added = false;
         for (
-          let time = dateOf(range.startDate).getTime();
-          time <= dateOf(range.endDate).getTime();
-          time += DAY_MS
+          let time = dateOf(range.endDate).getTime();
+          time >= dateOf(range.startDate).getTime();
+          time -= DAY_MS
         ) {
+          if (covered.has(time)) continue;
           const date = new Date(time);
           await tx.garminPersonalMetricDay.upsert({
             where: { connectionId_date: { connectionId: c.id, date } },
@@ -297,11 +298,17 @@ export class GarminPersonalMetricsService {
               batchId,
               version: current.version,
               queuedAt,
+              dispatches: 0,
+              failures: 0,
+              cooldowns: 0,
             },
             update: {
               batchId,
               version: current.version,
               queuedAt,
+              dispatches: 0,
+              failures: 0,
+              cooldowns: 0,
               status: 'queued',
               error: null,
               result: Prisma.DbNull,
@@ -309,39 +316,154 @@ export class GarminPersonalMetricsService {
               leaseUntil: null,
             },
           });
-          tasks.push({
-            connectionId: c.id,
-            batchId,
-            date: keyOf(date),
-            version: current.version,
-          });
+          added = true;
         }
-        return tasks;
+        return added ? c.id : null;
       },
       { timeout: 15000 },
     );
-    try {
-      await this.jobs.addBulk(
-        jobs.map((data) => ({
-          name: PERSONAL_METRICS_JOB,
-          data,
-          opts: {
-            jobId: `personal-metrics-${batchId}-${data.date}`,
-            attempts: 3,
-            backoff: { type: 'exponential', delay: 60000 },
-            removeOnComplete: { age: 86400, count: 1000 },
-            removeOnFail: { age: 604800, count: 1000 },
-          },
-        })),
-      );
-    } catch {
-      await this.prisma.garminPersonalMetricDay.updateMany({
-        where: { batchId, status: 'queued' },
-        data: { status: 'failed', error: 'unavailable' },
-      });
-      throw new BadRequestException('unavailable');
-    }
+    if (connectionId === null) return { queued: false };
+    // Acknowledgement means the range is durable. If Redis is unavailable,
+    // the recovery sweep can still deliver it without a second submission.
+    await this.advance(connectionId);
     return { queued: true };
+  }
+
+  // Keep existing slots, including cooldowns, before filling them newest first.
+  private slots(
+    connectionId: number,
+    db: Prisma.TransactionClient | PrismaService = this.prisma,
+  ) {
+    return db.garminPersonalMetricDay.findMany({
+      where: { connectionId, status: { in: activeDays } },
+      orderBy: [{ dispatches: 'desc' }, { date: 'desc' }],
+      take: MAX_IN_FLIGHT,
+    });
+  }
+
+  private async dispatch(connectionId: number) {
+    if (!this.jobs) return;
+    // An hourly refresh can insert a newer day while another worker is
+    // filling a slot. Serialize reservations, keeping Redis outside the lock.
+    const jobs = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(72469, ${connectionId}::integer)`;
+      const days = await this.slots(connectionId, tx);
+      const deliveries = [];
+      for (const day of days) {
+        if (day.dispatches || day.status !== 'queued') continue;
+        const reserved = await tx.garminPersonalMetricDay.updateMany({
+          where: {
+            id: day.id,
+            batchId: day.batchId,
+            status: 'queued',
+            dispatches: 0,
+          },
+          data: { dispatches: 1 },
+        });
+        if (!reserved.count) continue;
+        deliveries.push(
+          this.delivery(
+            {
+              connectionId,
+              batchId: day.batchId,
+              date: keyOf(day.date),
+              version: day.version,
+            },
+            0,
+          ),
+        );
+      }
+      return deliveries;
+    });
+    if (jobs.length) await this.jobs.addBulk(jobs);
+  }
+
+  private delivery(data: PersonalMetricsJob, failures: number) {
+    return {
+      name: PERSONAL_METRICS_JOB,
+      data,
+      opts: {
+        jobId: jobId(data.batchId, data.date, data.dispatch ?? 1),
+        attempts: MAX_ATTEMPTS - failures,
+        backoff: { type: 'exponential' as const, delay: 60000 },
+        removeOnComplete: { age: 86400, count: 1000 },
+        removeOnFail: { age: 604800, count: 1000 },
+      },
+    };
+  }
+
+  // Recover even when the athlete has disabled automatic imports and has
+  // closed Settings. A failed Redis lookup is not proof that a job was lost.
+  async recoverPending() {
+    if (!this.jobs || !this.config.get('GARMIN_PERSONAL_API_ENABLED')) return;
+    const connections = await this.prisma.garminPersonalMetricDay.findMany({
+      where: { status: { in: activeDays } },
+      select: { connectionId: true },
+      distinct: ['connectionId'],
+    });
+    for (const { connectionId } of connections) {
+      try {
+        await this.recover(connectionId);
+      } catch {
+        this.logger.warn(
+          'Garmin Personal wellness recovery will retry on the next sweep',
+        );
+      }
+    }
+  }
+
+  private async recover(connectionId: number) {
+    if (!this.jobs) return;
+    const days = await this.slots(connectionId);
+    for (const day of days) {
+      if (!day.dispatches) continue;
+      const expires =
+        day.status === 'running'
+          ? (day.leaseUntil?.getTime() ?? 0)
+          : (day.leaseUntil ?? day.updatedAt).getTime() + QUEUED_TTL;
+      if (expires > Date.now()) continue;
+      const date = keyOf(day.date);
+      const job = await this.jobs.getJob(
+        jobId(day.batchId, date, day.dispatches),
+      );
+      const state = await job?.getState();
+      if (
+        state &&
+        ['waiting', 'delayed', 'active', 'prioritized'].includes(state)
+      )
+        continue;
+      const exhausted = day.dispatches >= MAX_DISPATCHES;
+      const changed = await this.prisma.garminPersonalMetricDay.updateMany({
+        where: {
+          id: day.id,
+          batchId: day.batchId,
+          status: day.status,
+          updatedAt: day.updatedAt,
+          dispatches: day.dispatches,
+        },
+        data: {
+          status: exhausted ? 'failed' : 'queued',
+          error: exhausted ? 'unavailable' : day.error,
+          leaseId: null,
+          leaseUntil: null,
+          ...(exhausted ? {} : { dispatches: { increment: 1 } }),
+        },
+      });
+      if (!changed.count || exhausted) continue;
+      const next = this.delivery(
+        {
+          connectionId,
+          date,
+          batchId: day.batchId,
+          version: day.version,
+          dispatch: day.dispatches + 1,
+          rateLimitRetries: day.cooldowns,
+        },
+        day.failures,
+      );
+      await this.jobs.add(next.name, next.data, next.opts);
+    }
+    await this.dispatch(connectionId);
   }
 
   async run(job: PersonalMetricsJob, finalAttempt = false) {
@@ -354,10 +476,11 @@ export class GarminPersonalMetricsService {
       date: dateOf(job.date),
       batchId: job.batchId,
       version: job.version,
+      dispatches: job.dispatch ?? 1,
     };
     if (!c?.encryptedCredentials || !c.metrics || c.status === 'key_required') {
       await this.prisma.garminPersonalMetricDay.updateMany({
-        where: { ...where, status: { in: ['queued', 'running'] } },
+        where: { ...where, status: { in: activeDays } },
         data: {
           status: 'failed',
           error: 'cancelled',
@@ -623,7 +746,7 @@ export class GarminPersonalMetricsService {
         await this.processing.addTrainingLoadRecalcJob(c.athleteId);
       // Publish completion after derived work has been queued. A client must not
       // observe a completed import and an empty recalculation queue in between.
-      await this.prisma.garminPersonalMetricDay.updateMany({
+      const finished = await this.prisma.garminPersonalMetricDay.updateMany({
         where: { ...leased, status: 'running' },
         data: {
           status: result.warnings.length ? 'partial' : 'completed',
@@ -631,6 +754,7 @@ export class GarminPersonalMetricsService {
           leaseUntil: null,
         },
       });
+      if (finished.count) await this.advance(job.connectionId);
       return result;
     } catch (error) {
       const code =
@@ -650,6 +774,11 @@ export class GarminPersonalMetricsService {
         data: {
           status: terminal ? 'failed' : 'queued',
           error: code,
+          ...(terminal
+            ? {}
+            : code === 'rate_limited'
+              ? { cooldowns: (job.rateLimitRetries ?? 0) + 1 }
+              : { failures: { increment: 1 } }),
           leaseId: null,
           leaseUntil: terminal ? null : new Date(Date.now() + wait),
         },
@@ -663,10 +792,22 @@ export class GarminPersonalMetricsService {
           },
           data: { status: 'key_required', error: code },
         });
+      if (terminal) await this.advance(job.connectionId);
       this.logger.warn(`Garmin Personal wellness task: ${code}`);
       throw error instanceof GarminPersonalError
         ? error
         : new GarminPersonalError('unavailable');
+    }
+  }
+
+  // A queue outage after a committed day must never retry that day's reads.
+  private async advance(connectionId: number) {
+    try {
+      await this.dispatch(connectionId);
+    } catch {
+      this.logger.warn(
+        'Garmin Personal wellness dispatch will retry on the next sweep',
+      );
     }
   }
 
