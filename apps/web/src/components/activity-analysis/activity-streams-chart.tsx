@@ -29,7 +29,7 @@ import { formatAxisValue } from './format';
 import { SelectionStats } from './selection-stats';
 import { XAxisKind, indexRange, xAtClientX, xSeries } from './stream-range';
 import { useTrackFormat } from './track-format';
-import { ChartRow, TrackKey, buildChartRows } from './tracks';
+import { ChartRow, FIXED_EXTENTS, TrackKey, buildChartRows } from './tracks';
 import { useHiddenTracks } from './use-hidden-tracks';
 
 const TRACK_COLORS: Record<TrackKey, string> = {
@@ -381,7 +381,7 @@ export function ActivityStreamsChart({
                     Math.min(baseYDomain[0], 0.47),
                     Math.max(baseYDomain[1], 0.78),
                   ]
-                : baseYDomain;
+                : (FIXED_EXTENTS[track] ?? baseYDomain);
             return (
               <div key={track} data-track={track}>
                 <div className="flex items-baseline justify-between text-2xs text-muted-foreground">

@@ -25,6 +25,14 @@ export type TrackKey =
   | 'leftRightBalance'
   | 'dfaAlpha1';
 
+/**
+ * Tracks drawn on a scale of their own rather than on their extremes. Pedals
+ * can briefly read 0 or 100 %, which would flatten the rest of the ride.
+ */
+export const FIXED_EXTENTS: Partial<Record<TrackKey, [number, number]>> = {
+  leftRightBalance: [30, 70],
+};
+
 export type ChartRow = { index: number; x: number; time: number } & Partial<
   Record<TrackKey, number | null>
 >;

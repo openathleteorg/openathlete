@@ -232,4 +232,24 @@ describe('trackExtent', () => {
     expect(max).toBeCloseTo(155 + 1.75);
     expect(trackExtent(comparison, 'altitude')).toBeNull();
   });
+
+  it('keeps left/right balance on its own scale, whatever the extremes', () => {
+    const ride: ActivityStream = {
+      time: [0, 1, 2],
+      leftRightBalance: [0, 48, 100],
+    };
+    const bike = SPORT_TYPE.CYCLING;
+    expect(
+      trackExtent(
+        compareStreams(ride, undefined, bike, 'time'),
+        'leftRightBalance',
+      ),
+    ).toEqual([30, 70]);
+    expect(
+      trackExtent(
+        compareStreams(everyFive, undefined, bike, 'time'),
+        'leftRightBalance',
+      ),
+    ).toBeNull();
+  });
 });
