@@ -2836,6 +2836,8 @@
   "garmin_incident_occurrences": "Voorvallen: {count}",
   "garmin_incident_resolved": "Opgelost",
   "garmin_incident_unresolved": "Niet opgelost",
+  "garmin_incident_retry": "Activiteit opnieuw importeren",
+  "garmin_incident_retry_busy": "Er wordt al een activiteit geïmporteerd. De nieuwe poging is niet in de wachtrij geplaatst.",
   "garmin_incident_page": "Pagina {page} van {total}",
   "garmin_personal_metrics_tasks": "Dagelijkse taken bekijken",
   "garmin_personal_automatic": "Automatische synchronisatie inschakelen",

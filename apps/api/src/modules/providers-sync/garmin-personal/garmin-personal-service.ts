@@ -11,6 +11,7 @@ import {
   Inject,
   Injectable,
   Logger,
+  NotFoundException,
   Optional,
   forwardRef,
 } from '@nestjs/common';
@@ -51,6 +52,7 @@ import {
 } from './garmin-personal-client';
 import {
   PersonalActivityImportFailure,
+  canRetryIncident,
   personalActivityIncident,
   personalActivityReceiptIncident,
 } from './garmin-personal-import-incident';
@@ -68,6 +70,8 @@ export interface PersonalJob extends GarminPersonalSync {
   /** The hourly sync: what it creates is new. Manual ranges are history */
   automatic?: boolean;
   rateLimitRetries?: number;
+  /** Retry only the incident owned by this connection, without searching the range. */
+  retryIncidentId?: number;
 }
 
 interface PersonalAttempt {
@@ -471,6 +475,21 @@ export class GarminPersonalService {
     range: GarminPersonalSync,
     automatic = false,
   ): Promise<GarminPersonalSyncResponse> {
+    return this.queueActivity(userId, { range, automatic });
+  }
+
+  async retryIncident(userId: number, incidentId: number) {
+    if (incidentId < 1 || incidentId > 2147483647)
+      throw new BadRequestException('invalid_incident');
+    return this.queueActivity(userId, { incidentId });
+  }
+
+  private async queueActivity(
+    userId: number,
+    request:
+      | { range: GarminPersonalSync; automatic: boolean }
+      | { incidentId: number },
+  ): Promise<GarminPersonalSyncResponse> {
     if (!this.jobs) throw new BadRequestException('PROVIDER_NOT_CONFIGURED');
     const athleteId = await this.athlete(userId);
     await this.readConnection(athleteId);
@@ -482,8 +501,25 @@ export class GarminPersonalService {
       if (!c?.encryptedCredentials || c.status === 'key_required')
         throw new BadRequestException('key_required');
       if (!c.activities) throw new BadRequestException('imports_disabled');
+      let work: Omit<PersonalJob, 'connectionId' | 'version'>;
+      if ('incidentId' in request) {
+        const incident = await tx.garminPersonalImportIncident.findFirst({
+          where: { id: request.incidentId, connectionId: c.id },
+        });
+        if (!incident) throw new NotFoundException();
+        if (!canRetryIncident(incident))
+          throw new BadRequestException('incident_not_retryable');
+        work = {
+          startDate: incident.windowStart.toISOString().slice(0, 10),
+          endDate: incident.windowEnd.toISOString().slice(0, 10),
+          retryIncidentId: incident.id,
+          automatic: false,
+        };
+      } else {
+        work = { ...request.range, automatic: request.automatic };
+      }
       if (this.importInProgress(c)) return null;
-      return tx.garminPersonalConnection.update({
+      const updated = await tx.garminPersonalConnection.update({
         where: { id: c.id },
         data: {
           version: { increment: 1 },
@@ -495,27 +531,24 @@ export class GarminPersonalService {
           error: null,
         },
       });
+      return { connectionId: updated.id, version: updated.version, ...work };
     });
     if (!c) return { queued: false };
-    const jobId = `personal-${c.id}-${c.version}`;
+    const jobId = `personal-${c.connectionId}-${c.version}`;
     try {
-      await this.jobs.add(
-        'pull',
-        { connectionId: c.id, version: c.version, ...range, automatic },
-        {
-          jobId,
-          attempts: 3,
-          backoff: {
-            type: 'exponential',
-            delay: PERSONAL_ACTIVITY_RETRY_DELAY_MS,
-          },
-          removeOnComplete: { age: 86400, count: 1000 },
-          removeOnFail: { age: 604800, count: 1000 },
+      await this.jobs.add('pull', c, {
+        jobId,
+        attempts: 3,
+        backoff: {
+          type: 'exponential',
+          delay: PERSONAL_ACTIVITY_RETRY_DELAY_MS,
         },
-      );
+        removeOnComplete: { age: 86400, count: 1000 },
+        removeOnFail: { age: 604800, count: 1000 },
+      });
     } catch {
       await this.prisma.garminPersonalConnection.updateMany({
-        where: { id: c.id, version: c.version, status: 'queued' },
+        where: { id: c.connectionId, version: c.version, status: 'queued' },
         data: { status: 'failed', queuedAt: null, error: 'unavailable' },
       });
       throw new BadRequestException('unavailable');
@@ -561,6 +594,7 @@ export class GarminPersonalService {
     const incidents = rows.flatMap((row) => {
       const parsed = garminPersonalIncidentSchema.safeParse({
         ...row,
+        retryable: canRetryIncident(row),
         windowStart: row.windowStart.toISOString().slice(0, 10),
         windowEnd: row.windowEnd.toISOString().slice(0, 10),
         firstSeenAt: row.firstSeenAt.toISOString(),
@@ -651,6 +685,15 @@ export class GarminPersonalService {
         });
       });
     });
+  }
+
+  private async retryActivities(connectionId: number, id: number) {
+    // A queued incident may have been resolved or become ineligible.
+    const incident = await this.prisma.garminPersonalImportIncident.findFirst({
+      where: { id, connectionId },
+    });
+    if (!incident || !canRetryIncident(incident)) return [];
+    return [{ activityId: incident.externalId, activityName: incident.name }];
   }
 
   private async storeActivity(
@@ -904,7 +947,9 @@ export class GarminPersonalService {
       return;
     }
     const owned = { ...c, leaseId };
-    const windows = syncWindows(job.startDate, job.endDate);
+    const windows = job.retryIncidentId
+      ? [{ startDate: job.startDate, endDate: job.endDate }]
+      : syncWindows(job.startDate, job.endDate);
     const saved = checkpointSchema.safeParse(c.activityCheckpoint);
     const checkpoint =
       saved.success &&
@@ -972,14 +1017,16 @@ export class GarminPersonalService {
           const window = windows[position];
           for (let start = 0; start < 1000; start += 100) {
             await persist();
-            const activities = await request(() =>
-              this.client.activities(
-                credentials,
-                window.startDate,
-                window.endDate,
-                start,
-              ),
-            );
+            const activities = job.retryIncidentId
+              ? await this.retryActivities(c.id, job.retryIncidentId)
+              : await request(() =>
+                  this.client.activities(
+                    credentials,
+                    window.startDate,
+                    window.endDate,
+                    start,
+                  ),
+                );
             for (const activity of activities) {
               await persist();
               let incident: ReturnType<typeof personalActivityIncident> = null;

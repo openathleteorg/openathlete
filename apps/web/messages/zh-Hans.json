@@ -2893,6 +2893,8 @@
   "garmin_incident_occurrences": "发生次数：{count}",
   "garmin_incident_resolved": "已解决",
   "garmin_incident_unresolved": "未解决",
+  "garmin_incident_retry": "重试导入活动",
+  "garmin_incident_retry_busy": "活动正在导入中，重试请求未加入队列。",
   "garmin_incident_page": "第 {page} 页，共 {total} 页",
   "garmin_personal_metrics_tasks": "查看每日任务",
   "garmin_personal_automatic": "启用自动同步",

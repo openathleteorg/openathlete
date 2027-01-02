@@ -2897,6 +2897,8 @@
   "garmin_incident_occurrences": "Occurrences: {count}",
   "garmin_incident_resolved": "Resolved",
   "garmin_incident_unresolved": "Unresolved",
+  "garmin_incident_retry": "Retry activity",
+  "garmin_incident_retry_busy": "An activity import is already running. This retry was not queued.",
   "garmin_incident_page": "Page {page} of {total}",
   "garmin_personal_metrics_tasks": "View daily tasks",
   "garmin_personal_automatic": "Enable automatic sync",

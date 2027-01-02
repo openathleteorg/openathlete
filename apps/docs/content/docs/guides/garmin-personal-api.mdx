@@ -85,8 +85,13 @@ later import or processing dispatch marks the incident resolved.
 The records survive restarts and disconnection. They are available to the owner
 and included in the account export and deletion. Credentials, raw provider
 responses, FIT bytes and exception text are never stored in the incident record.
-This reporting does not alter automatic retry or quarantine behavior. Account-wide
-errors remain visible in the existing connection status.
+With activity imports enabled, choose **Retry activity** on an eligible unresolved
+incident. This queues just that recording without searching the date range again.
+If the recording was saved but processing is pending, the worker retries processing
+without downloading the FIT again. An active import prevents a second job from
+being queued. The retry uses the same pacing, cooldown and deadline as a range
+import. Resolved incidents, unsupported files and possible duplicates awaiting
+review have no retry action. Account-wide errors remain in the connection status.
 
 ## Data and duplicate handling
 

@@ -2917,6 +2917,8 @@
   "garmin_incident_occurrences": "Ocurrencias: {count}",
   "garmin_incident_resolved": "Resuelta",
   "garmin_incident_unresolved": "Sin resolver",
+  "garmin_incident_retry": "Reintentar actividad",
+  "garmin_incident_retry_busy": "Ya hay una importación de actividades en curso. El reintento no se puso en cola.",
   "garmin_incident_page": "Página {page} de {total}",
   "garmin_personal_metrics_tasks": "Ver tareas por día",
   "garmin_personal_automatic": "Activar sincronización automática",

@@ -18,6 +18,7 @@ const api = vi.hoisted(() => ({
   disconnect: vi.fn(),
   sync: vi.fn(),
   incidents: vi.fn(),
+  retryIncident: vi.fn(),
   metricsStatus: vi.fn(),
   syncMetrics: vi.fn(),
 }));
@@ -164,6 +165,7 @@ describe('Garmin Personal settings', () => {
       windowEnd: '2020-01-28',
       stage: 'parse',
       reason: 'fit_invalid',
+      retryable: true,
       occurrences: 2,
       firstSeenAt: '2026-12-22T00:00:00Z',
       lastSeenAt: '2026-12-22T01:00:00Z',
@@ -191,11 +193,19 @@ describe('Garmin Personal settings', () => {
     expect(element.textContent).toContain('Synthetic ride');
     expect(element.textContent).toContain('garmin_incident_fit_invalid');
     expect(element.textContent).toContain('garmin_incident_unresolved');
+    api.retryIncident.mockResolvedValue({ queued: false });
+    await act(async () => button('garmin_incident_retry').click());
+    await render();
+    expect(api.retryIncident).toHaveBeenCalledTimes(1);
+    expect(api.retryIncident.mock.calls[0][0]).toBe(1);
+    expect(api.sync).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith('garmin_incident_retry_busy');
     await act(async () => button('year_review_next').click());
     await render();
     expect(api.incidents).toHaveBeenCalledWith(2);
     expect(element.textContent).toContain('Resolved ride');
     expect(element.textContent).toContain('garmin_incident_resolved');
+    expect(button('garmin_incident_retry')).toBeUndefined();
   });
 
   it('shows queued work without claiming completion or starting it again', async () => {

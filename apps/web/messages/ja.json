@@ -2816,6 +2816,8 @@
   "garmin_incident_occurrences": "発生回数：{count}",
   "garmin_incident_resolved": "解決済み",
   "garmin_incident_unresolved": "未解決",
+  "garmin_incident_retry": "アクティビティの取り込みを再試行",
+  "garmin_incident_retry_busy": "アクティビティを取り込み中です。再試行はキューに追加されませんでした。",
   "garmin_incident_page": "{page} / {total} ページ",
   "garmin_personal_metrics_tasks": "日次タスクを表示",
   "garmin_personal_automatic": "自動同期を有効にする",
