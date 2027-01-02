@@ -51,6 +51,7 @@ export const paths: Paths = {
     coachMeasures: `${ROOTS.DASHBOARD}/coach/measures`,
     // The staff's weekly point, to print for Monday's meeting
     coachReport: `${ROOTS.DASHBOARD}/coach/report`,
+    coachSideBySide: `${ROOTS.DASHBOARD}/coach/side-by-side`,
     // One athlete's weeks of load and wellness, for their coach
     monitoring: {
       root: `${ROOTS.DASHBOARD}/monitoring`,

@@ -66,6 +66,10 @@ export const FEATURE_TEXTS: Record<Feature, FeatureTexts> = {
     title: m.feature_coach_monitoring_view_title,
     body: m.feature_coach_monitoring_view_body,
   },
+  [Feature.COACH_SIDE_BY_SIDE]: {
+    title: m.feature_coach_side_by_side_title,
+    body: m.feature_coach_side_by_side_body,
+  },
   [Feature.AI_WEEKLY_REVIEW]: {
     title: m.feature_ai_weekly_review_title,
     body: m.feature_ai_weekly_review_body,

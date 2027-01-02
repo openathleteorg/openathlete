@@ -43,6 +43,7 @@ import {
 } from '@/components/coach/demo-athlete';
 import { useCoachStartDialogs } from '@/components/coach/use-coach-start-dialogs';
 import { GarminAttribution } from '@/components/garmin-attribution/garmin-attribution';
+import { useSideBySideAccess } from '@/components/side-by-side/use-side-by-side-access';
 import { useFeaturePaywall } from '@/components/supporter-perks/feature-paywall';
 import { ButtonLock, SupporterMark } from '@/components/supporter-perks/locks';
 import { SupporterBadge } from '@/components/supporter-perks/supporter-badge';
@@ -82,6 +83,7 @@ import {
   Calendar,
   CheckCircle2,
   ClipboardList,
+  Columns2,
   Columns3,
   Eye,
   MessageCircle,
@@ -548,6 +550,7 @@ export function CoachDashboardView() {
   const compareTool = quiet(compareFeature);
   const bulkTool = quiet(bulkFeature);
   const reportTool = quiet(reportFeature);
+  const sideBySide = useSideBySideAccess();
   const thresholdsTool = quiet(thresholdsFeature);
   const measuresTool = quiet(customTool);
   const badges = useSupporterBadges(
@@ -756,6 +759,26 @@ export function CoachDashboardView() {
           <Link to={getPath(['dashboard', 'coachReport'])}>
             <ClipboardList className="h-4 w-4" />
             {m.staff_report_button()}
+          </Link>
+        </Button>
+      )}
+      {sideBySide.hidden ? null : sideBySide.locked ? (
+        <Button
+          variant="outline"
+          data-side-by-side-button
+          onClick={() =>
+            paywall.open(Feature.COACH_SIDE_BY_SIDE, 'coach_dashboard')
+          }
+        >
+          <Columns2 className="h-4 w-4" />
+          {m.side_by_side_button()}
+          <ButtonLock feature={Feature.COACH_SIDE_BY_SIDE} />
+        </Button>
+      ) : (
+        <Button variant="outline" asChild data-side-by-side-button>
+          <Link to={getPath(['dashboard', 'coachSideBySide'])}>
+            <Columns2 className="h-4 w-4" />
+            {m.side_by_side_button()}
           </Link>
         </Button>
       )}
