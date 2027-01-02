@@ -241,6 +241,11 @@ export class UserService {
   };
 
   public updatePushToken = async (user: AuthUser, pushToken: string) => {
+    // A device notifies the account signed in on it, not the one before
+    await this.prisma.user.updateMany({
+      where: { pushToken, userId: { not: user.userId } },
+      data: { pushToken: null },
+    });
     const currentUser = await this.prisma.user.findUnique({
       where: { userId: user.userId },
       select: { pushToken: true },
@@ -254,6 +259,15 @@ export class UserService {
       this.logger.log(`Updated push token for user ${user.userId}`);
     }
 
+    return { success: true };
+  };
+
+  /** Signed out of a device: another one registered since keeps its token */
+  public removePushToken = async (user: AuthUser, pushToken: string) => {
+    await this.prisma.user.updateMany({
+      where: { userId: user.userId, pushToken },
+      data: { pushToken: null },
+    });
     return { success: true };
   };
 

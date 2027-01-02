@@ -4,10 +4,13 @@ import { PushNotifications } from '@capacitor/push-notifications';
 
 import { PUSH_TOKEN_PATTERN } from '@openathlete/shared';
 
-import { getAccessToken } from './auth';
+import { getAccessToken, isValidToken } from './auth';
 import { isCapacitor } from './capacitor';
+import { ACCESS_TOKEN, getItem } from './local-storage';
 
 let pendingToken: string | null = null;
+/** What this device registered with, to forget it when signing out */
+let deviceToken: string | null = null;
 
 function decodeToken(token: string): string | null {
   if (/^[0-9A-Fa-f]{64}$/.test(token)) {
@@ -61,6 +64,7 @@ async function handleFCMToken(token: string): Promise<void> {
   if (!validatedToken) {
     return;
   }
+  deviceToken = validatedToken;
 
   const accessToken = await getAccessToken();
   if (!accessToken) {
@@ -100,6 +104,26 @@ async function register(): Promise<void> {
   }
 
   await PushNotifications.register();
+}
+
+/**
+ * Signing out: this device stops receiving the account's notifications, even
+ * offline, and the next sign-in registers it again. Call it before the
+ * session is cleared.
+ */
+export function unregisterPushNotifications(): void {
+  if (!isCapacitor()) return;
+  const accessToken = getItem(ACCESS_TOKEN);
+  if (deviceToken && accessToken && isValidToken(accessToken)) {
+    UserAPI.removePushToken(deviceToken, accessToken).catch((error) =>
+      console.error('[PushNotifications] Failed to remove token:', error),
+    );
+  }
+  deviceToken = null;
+  pendingToken = null;
+  PushNotifications.unregister().catch((error) =>
+    console.error('[PushNotifications] Failed to unregister:', error),
+  );
 }
 
 function toPermission(receive: string): PushPermission {

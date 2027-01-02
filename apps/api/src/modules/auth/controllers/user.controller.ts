@@ -800,6 +800,34 @@ export class UserController {
 
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)
   @ApiBearerAuth()
+  @Delete('push-token')
+  @ApiOperation({
+    summary: 'Stop push notifications on a device',
+    description:
+      'Called by the app when signing out: forgets the push token of the device, unless the user has registered another device since.',
+  })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: { pushToken: { type: 'string', minLength: 1 } },
+      required: ['pushToken'],
+    },
+  })
+  @ApiResponse({ status: 200, description: 'Push token forgotten' })
+  @ApiResponse({
+    status: 401,
+    description: 'Unauthorized - invalid or missing authentication token',
+  })
+  removePushToken(
+    @JwtUser() user: AuthUser,
+    @Body(new ZodValidationPipe(updatePushTokenDtoSchema))
+    body: UpdatePushTokenDto,
+  ) {
+    return this.userService.removePushToken(user, body.pushToken);
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
   @Delete()
   @ApiOperation({
     summary: 'Delete user account',

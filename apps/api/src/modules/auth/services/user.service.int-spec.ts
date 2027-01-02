@@ -54,6 +54,34 @@ describe('UserService.createAccount (PostgreSQL)', () => {
     );
   });
 
+  it('notifies a device for the account signed in on it only', async () => {
+    const [first, second] = await Promise.all(
+      ['first@example.com', 'second@example.com'].map((email) =>
+        prisma.user.create({
+          data: { email, password: 'x', firstName: 'A', lastName: 'B' },
+        }),
+      ),
+    );
+    const tokens = async () =>
+      (
+        await prisma.user.findMany({
+          where: { userId: { in: [first.userId, second.userId] } },
+          orderBy: { email: 'asc' },
+          select: { pushToken: true },
+        })
+      ).map((user) => user.pushToken);
+
+    await service.updatePushToken(first as never, 'phone');
+    await service.updatePushToken(second as never, 'phone');
+    expect(await tokens()).toEqual([null, 'phone']);
+
+    // Signed out of an older device: the current one stays
+    await service.removePushToken(second as never, 'tablet');
+    expect(await tokens()).toEqual([null, 'phone']);
+    await service.removePushToken(second as never, 'phone');
+    expect(await tokens()).toEqual([null, null]);
+  });
+
   const account = {
     email: 'Racer@Example.com',
     password: 'Race-Condition-1',

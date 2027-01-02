@@ -57,6 +57,17 @@ export class UserAPI {
     return res.data;
   }
 
+  /** With the session being closed, no longer in storage when this leaves */
+  static async removePushToken(
+    pushToken: string,
+    accessToken: string,
+  ): Promise<void> {
+    await client.delete(routes.user.updatePushToken, {
+      data: { pushToken },
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+  }
+
   /** All of the user's data as a JSON file (GDPR portability). */
   static async exportData(includeStreams: boolean): Promise<Blob> {
     const res = await client.get(routes.user.exportData, {
