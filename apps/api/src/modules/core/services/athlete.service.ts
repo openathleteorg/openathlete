@@ -5,7 +5,9 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import { Athlete, SportType } from '@openathlete/database';
 import { GarminDataAthletes } from '@openathlete/shared';
@@ -15,7 +17,10 @@ import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { AthleteInvitationService } from 'src/modules/auth/services/athlete-invitation.service';
 import { CoachInvitationService } from 'src/modules/auth/services/coach-invitation.service';
-import { cleanUpEndedCoaching } from 'src/modules/club/club-access';
+import {
+  cleanUpEndedCoaching,
+  endingCoaching,
+} from 'src/modules/club/club-access';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import { DemoAthleteService } from './demo-athlete.service';
@@ -47,6 +52,7 @@ export class AthleteService {
     private athleteInvitationService: AthleteInvitationService,
     private coachInvitationService: CoachInvitationService,
     private readonly demoAthletes: DemoAthleteService,
+    @Optional() private readonly events?: EventEmitter2,
   ) {}
 
   private async seedDefaultHeartrateZonesIfEmpty(athleteId: number) {
@@ -314,7 +320,7 @@ export class AthleteService {
    * goes when they leave the club, not from here.
    */
   private async unlink(pair: { userId: number; athleteId: number }) {
-    await this.prisma.$transaction(async (tx) => {
+    await endingCoaching(this.prisma, this.events, async (tx, ended) => {
       const { count } = await tx.coachAthlete.deleteMany({
         where: { ...pair, clubId: null },
       });
@@ -327,7 +333,7 @@ export class AthleteService {
           `The club ${clubLink.club?.name} manages this link: leave the club, or ask its admins`,
         );
       }
-      await cleanUpEndedCoaching(tx, [pair]);
+      ended.push(...(await cleanUpEndedCoaching(tx, [pair])));
     });
   }
 

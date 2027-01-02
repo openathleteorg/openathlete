@@ -217,4 +217,20 @@ describe("watching athletes' metrics (PostgreSQL)", () => {
     expect(await scheduler.notifyCrossedThresholds()).toBe(0);
     expect(sendPushNotification).toHaveBeenCalledTimes(1);
   });
+
+  it('says nothing to a coach who no longer coaches the athlete', async () => {
+    const { user, coach, ana } = await setUp();
+    await thresholds.set(user, {
+      athleteIds: [ana.athleteId],
+      metricType: 'HR_REST',
+      max: 58,
+    });
+    await prisma.coachAthlete.deleteMany({
+      where: { userId: coach.userId, athleteId: ana.athleteId },
+    });
+
+    await restingHr(ana.athleteId, 64);
+    expect(await scheduler.notifyCrossedThresholds()).toBe(0);
+    expect(sendPushNotification).not.toHaveBeenCalled();
+  });
 });

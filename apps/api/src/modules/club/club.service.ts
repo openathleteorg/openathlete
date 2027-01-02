@@ -5,6 +5,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import { ClubRole, Prisma, UserRole } from '@openathlete/database';
 import {
@@ -26,6 +27,7 @@ import {
   ClubFollowRefused,
   clubFollows,
   dissolveClubAccess,
+  endingCoaching,
   followClubAthlete,
   syncClubAccess,
   unfollowClubAthlete,
@@ -98,6 +100,7 @@ export class ClubService {
     private readonly prisma: PrismaService,
     @Optional() private readonly analytics?: AnalyticsService,
     @Optional() private readonly stripe?: StripeService,
+    @Optional() private readonly events?: EventEmitter2,
   ) {}
 
   /** Where nothing is sold, a club links its staff to every athlete */
@@ -266,9 +269,11 @@ export class ClubService {
   ): Promise<void> {
     const role = await requireClubRole(this.prisma, clubId, userId);
     if (!isClubStaff(role)) throw new ForbiddenException();
-    await this.prisma.$transaction((tx) =>
-      unfollowClubAthlete(tx, clubId, { userId, athleteId }),
-    );
+    await endingCoaching(this.prisma, this.events, async (tx, ended) => {
+      ended.push(
+        ...(await unfollowClubAthlete(tx, clubId, { userId, athleteId })),
+      );
+    });
   }
 
   async update(
@@ -302,8 +307,8 @@ export class ClubService {
   /** Callers stop the club's sessions first (ClubSessionService.stopAll) */
   async delete(userId: number, clubId: number): Promise<void> {
     await this.requireOwner(userId, clubId);
-    await this.prisma.$transaction(async (tx) => {
-      await dissolveClubAccess(tx, clubId);
+    await endingCoaching(this.prisma, this.events, async (tx, ended) => {
+      ended.push(...(await dissolveClubAccess(tx, clubId)));
       await tx.club.delete({ where: { clubId } });
     });
   }
@@ -339,22 +344,25 @@ export class ClubService {
     if (newRole === ClubRole.OWNER) {
       throw new BadRequestException('Transfer the club to change its owner');
     }
-    await this.prisma.$transaction(async (tx) => {
+    await endingCoaching(this.prisma, this.events, async (tx, ended) => {
       const actorRole = await requireClubRole(tx, clubId, actorUserId);
       const targetRole = await requireClubRole(tx, clubId, targetUserId);
       this.assertCanManage(actorRole, targetRole, newRole);
       if (targetRole === newRole) return;
+      // The coaches see an athlete's training: that is the athlete's choice,
+      // made by joining with an athlete link or invitation
       if (newRole === ClubRole.ATHLETE) {
         throw new BadRequestException(
           'This member has to leave the club, then join it as an athlete',
         );
       }
+      await ensureCoachRole(tx, targetUserId);
       await tx.clubMember.update({
         where: { clubId_userId: { clubId, userId: targetUserId } },
         data: { role: newRole },
       });
       await clearRoleData(tx, clubId, targetUserId, newRole);
-      await syncClubAccess(tx, clubId, this.followAll);
+      ended.push(...(await syncClubAccess(tx, clubId, this.followAll)));
     });
     return this.get(actorUserId, clubId);
   }
@@ -365,7 +373,7 @@ export class ClubService {
     clubId: number,
     targetUserId: number,
   ): Promise<void> {
-    await this.prisma.$transaction(async (tx) => {
+    await endingCoaching(this.prisma, this.events, async (tx, ended) => {
       const actorRole = await requireClubRole(tx, clubId, actorUserId);
       const targetRole = await requireClubRole(tx, clubId, targetUserId);
       if (actorUserId === targetUserId) {
@@ -381,7 +389,7 @@ export class ClubService {
       await tx.clubMember.delete({
         where: { clubId_userId: { clubId, userId: targetUserId } },
       });
-      await syncClubAccess(tx, clubId, this.followAll);
+      ended.push(...(await syncClubAccess(tx, clubId, this.followAll)));
     });
   }
 
@@ -391,7 +399,7 @@ export class ClubService {
     clubId: number,
     targetUserId: number,
   ): Promise<ClubDetailCore> {
-    await this.prisma.$transaction(async (tx) => {
+    await endingCoaching(this.prisma, this.events, async (tx, ended) => {
       const actorRole = await requireClubRole(tx, clubId, actorUserId);
       if (actorRole !== ClubRole.OWNER) {
         throw new ForbiddenException('Only the owner can transfer the club');
@@ -413,7 +421,7 @@ export class ClubService {
         data: { role: ClubRole.ADMIN },
       });
       await clearRoleData(tx, clubId, targetUserId, ClubRole.OWNER);
-      await syncClubAccess(tx, clubId, this.followAll);
+      ended.push(...(await syncClubAccess(tx, clubId, this.followAll)));
     });
     return this.get(actorUserId, clubId);
   }
