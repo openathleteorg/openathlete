@@ -166,7 +166,11 @@ describe('access to an account (PostgreSQL)', () => {
     prisma.user.findUniqueOrThrow({
       where: { userId },
       omit: { password: false, pushToken: false },
-      include: { athlete: true, mcpGrants: true, tokens: true },
+      include: {
+        athlete: { omit: { calendarFeedToken: false } },
+        mcpGrants: true,
+        tokens: true,
+      },
     });
   const CLOSED = {
     pushToken: null,

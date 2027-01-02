@@ -127,8 +127,10 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
   let enabled = true;
   const config = {
     get: (key: string) =>
-      key === 'GARMIN_PERSONAL_API_ENABLED' ? enabled : undefined,
-    getOrThrow: () => 'test-only-instance-pepper',
+      ({
+        GARMIN_PERSONAL_API_ENABLED: enabled,
+        HASH_PEPPER: 'test-only-instance-pepper',
+      })[key],
   };
   const jobs = new Map<
     string,
