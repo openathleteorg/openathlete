@@ -352,8 +352,17 @@ describe('planned workout ZWO', () => {
       'unsupported',
     );
   });
-  it('uses the local session day and a safe filename', () => {
-    expect(workoutZwoFileName(event())).toBe('2026-12-06-A-B-ride.zwo');
+  it('uses the athlete’s session day and a safe filename', () => {
+    const session = event(undefined, {
+      startDate: new Date('2026-12-06T02:00:00Z'),
+    });
+    expect(workoutZwoFileName(session, 'America/Bogota')).toBe(
+      '2026-12-05-A-B-ride.zwo',
+    );
+    expect(workoutZwoFileName(session)).toBe('2026-12-06-A-B-ride.zwo');
+    expect(workoutZwoFileName(session, 'Invalid/Zone')).toBe(
+      '2026-12-06-A-B-ride.zwo',
+    );
   });
 });
 

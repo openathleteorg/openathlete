@@ -9,6 +9,10 @@ import { WorkoutZwoDownload } from './workout-zwo-download';
 
 const state = vi.hoisted(() => ({
   native: false,
+  user: { roles: ['ATHLETE'], timeZone: 'UTC' },
+  own: { athleteId: 9 },
+  coached: [{ athleteId: 9, user: { timeZone: 'America/Bogota' } }],
+  coachedPending: false,
   metrics: undefined as unknown,
   pending: false,
   query: vi.fn(),
@@ -18,6 +22,16 @@ const state = vi.hoisted(() => ({
   zones: [] as unknown[],
   zoneQuery: vi.fn(),
   zonesPending: false,
+}));
+vi.mock('@/contexts/auth', () => ({
+  useAuthContext: () => ({ user: state.user }),
+}));
+vi.mock('@/api/athlete', () => ({
+  useGetMyAthleteQuery: () => ({ data: state.own, isPending: false }),
+  useGetMyCoachedAthletesQuery: () => ({
+    data: state.coached,
+    isPending: state.coachedPending,
+  }),
 }));
 vi.mock('@/api/training-zone', () => ({
   useGetTrainingZones: (...args: unknown[]) => {
@@ -84,6 +98,9 @@ describe('ZWO session download', () => {
     document.body.appendChild(container);
     root = createRoot(container);
     state.native = false;
+    state.user = { roles: ['ATHLETE'], timeZone: 'UTC' };
+    state.own = { athleteId: 9 };
+    state.coachedPending = false;
     state.metrics = undefined;
     state.pending = false;
     state.zones = [];
@@ -109,6 +126,39 @@ describe('ZWO session download', () => {
       expect.any(Blob),
     );
     expect(state.query).toHaveBeenLastCalledWith(9, { enabled: true });
+  });
+  it.each([false, true])(
+    'uses the coached athlete’s day across New Year (native: %s)',
+    (native) => {
+      state.native = native;
+      state.user = { roles: ['COACH', 'ATHLETE'], timeZone: 'Europe/Paris' };
+      state.own = { athleteId: 10 };
+      state.coachedPending = true;
+      const session = { ...event, startDate: new Date('2027-01-01T02:00:00Z') };
+      render(session);
+      click('[data-workout-zwo-open]');
+      expect(
+        container.querySelector<HTMLButtonElement>(
+          '[data-workout-zwo-download]',
+        )!.disabled,
+      ).toBe(true);
+      state.coachedPending = false;
+      render(session);
+      click('[data-workout-zwo-download]');
+      const name = '2026-12-31-Recovery.zwo';
+      if (native) expect(state.shareFile.mock.calls[0][0].name).toBe(name);
+      else expect(state.download).toHaveBeenCalledWith(name, expect.any(Blob));
+    },
+  );
+  it('uses the account time zone when a coach exports their own workout', () => {
+    state.user = { roles: ['ATHLETE', 'COACH'], timeZone: 'Europe/Paris' };
+    render({ ...event, startDate: new Date('2026-12-31T23:30:00Z') });
+    click('[data-workout-zwo-open]');
+    click('[data-workout-zwo-download]');
+    expect(state.download).toHaveBeenCalledWith(
+      '2027-01-01-Recovery.zwo',
+      expect.any(Blob),
+    );
   });
   it.each(['blocks', 'duration'] as const)(
     'disables export and explains an excessive %s limit without fetching FTP',
