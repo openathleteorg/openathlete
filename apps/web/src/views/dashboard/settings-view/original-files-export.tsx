@@ -24,7 +24,10 @@ const number = (value: number) =>
 export function OriginalFilesExport() {
   const { data: files } = useOriginalFilesSummaryQuery();
   const [isExporting, setIsExporting] = useState(false);
-  if (!files?.count) return null;
+  // The apps hold the archive in memory and encode it to share it: past this
+  // size the phone closes them, and the web app is the way
+  if (!files?.count || (isCapacitor() && files.size > 100 * 1024 * 1024))
+    return null;
 
   const handleExport = async () => {
     setIsExporting(true);
