@@ -7,6 +7,7 @@ import { OAuthClientsService } from './auth/oauth-clients.service';
 import { OAuthTokensModule } from './auth/oauth-tokens.module';
 import { OAuthService } from './auth/oauth.service';
 import { McpConnectionsController } from './controllers/mcp-connections.controller';
+import { McpFilesController } from './controllers/mcp-files.controller';
 import { McpController } from './controllers/mcp.controller';
 import { OAuthController } from './controllers/oauth.controller';
 import { WellKnownController } from './controllers/well-known.controller';
@@ -20,8 +21,10 @@ import { McpServerFactory } from './server/mcp-server.factory';
 @Module({
   imports: [AuthModule, CoreModule, MessagesModule, OAuthTokensModule],
   controllers: [
-    // Before McpController: /mcp/connections must not reach its catch-all
+    // Before McpController: /mcp/connections and /mcp/files must not reach
+    // its catch-all
     McpConnectionsController,
+    McpFilesController,
     McpController,
     OAuthController,
     WellKnownController,
