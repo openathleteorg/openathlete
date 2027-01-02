@@ -420,6 +420,14 @@ export class AccountExportService {
           },
           orderBy: { grantedAt: 'asc' },
         },
+        // The coaches whose AI assistants may use the data
+        mcpCoachAccesses: {
+          select: {
+            grantedAt: true,
+            coach: { select: { firstName: true, lastName: true } },
+          },
+          orderBy: { grantedAt: 'asc' },
+        },
         availability: true,
         trainingPlans: true,
         cycles: { include: { weeks: true } },

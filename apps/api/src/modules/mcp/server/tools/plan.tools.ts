@@ -59,13 +59,20 @@ export const registerPlanReadTools: ToolRegistrar = (server, ctx, deps) => {
     },
     ({ athleteId }) =>
       run(plansOutput, async () => {
-        const scope = await ctx.athlete(athleteId);
+        // The library is the user's own: a coach whose athletes' data is not
+        // available still reads it
+        const scope =
+          athleteId === undefined && !ctx.athleteIds.length
+            ? null
+            : await ctx.athlete(athleteId);
         const [library, applied] = await Promise.all([
           deps.plans.listTemplates(ctx.user),
-          deps.plans.listApplied(ctx.user, {
-            athleteId: scope.athleteId,
-            includeArchived: false,
-          }),
+          scope
+            ? deps.plans.listApplied(ctx.user, {
+                athleteId: scope.athleteId,
+                includeArchived: false,
+              })
+            : [],
         ]);
         return {
           library: library.map((plan) => ({

@@ -1,7 +1,11 @@
-import { expect, test } from '@playwright/test';
+import { type APIRequestContext, expect, test } from '@playwright/test';
 import { createHash, randomBytes } from 'node:crypto';
 
-import { apiHeaders, createAthlete } from '../../support/api';
+import {
+  apiHeaders,
+  createAthlete,
+  createCoachWithAthlete,
+} from '../../support/api';
 import { signIn } from '../../support/browser';
 import { API_URL, WEB_URL } from '../../support/env';
 import { trackPageProblems } from '../../support/page-health';
@@ -142,4 +146,71 @@ test('an invalid authorization request is shown, never redirected', async ({
     'Invalid connection request',
   );
   await expect(page).toHaveURL(/\/oauth\/authorize/);
+});
+
+/** A tool call as an agent with this token sends it: its text, or its error */
+async function callTool(
+  request: APIRequestContext,
+  token: string,
+  name: string,
+  args: Record<string, unknown> = {},
+) {
+  const response = await request.post(`${WEB_URL}/api/mcp`, {
+    headers: {
+      ...apiHeaders(undefined, token),
+      Accept: 'application/json, text/event-stream',
+      'MCP-Protocol-Version': '2025-06-18',
+    },
+    data: {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name, arguments: args },
+    },
+  });
+  expect(response.status(), await response.text()).toBe(200);
+  const { result } = (await response.json()) as {
+    result: { isError?: boolean; content: { text: string }[] };
+  };
+  return { isError: result.isError ?? false, text: result.content[0].text };
+}
+
+test("an athlete allows a coach's AI assistant in the settings, and withdraws it", async ({
+  page,
+  request,
+}) => {
+  const { coach, athlete, athleteId } = await createCoachWithAthlete(request);
+  const created = await request.post(`${API_URL}/mcp/tokens`, {
+    headers: apiHeaders(undefined, coach.accessToken),
+    data: { name: 'Coach agent', scopes: ['read', 'write'], expiresInDays: 30 },
+  });
+  expect(created.status(), await created.text()).toBe(201);
+  const { token } = (await created.json()) as { token: string };
+  const readAthlete = () =>
+    callTool(request, token, 'get_athlete_context', { athleteId });
+
+  // Refused until the athlete says otherwise, and the agent can tell why
+  const refused = await readAthlete();
+  expect(refused.isError).toBe(true);
+  expect(refused.text).toContain('has not allowed');
+  expect((await callTool(request, token, 'list_athletes')).text).toContain(
+    '"aiAccess":false',
+  );
+
+  await signIn(page, athlete);
+  const problems = trackPageProblems(page);
+  await page.goto('/dashboard/settings?tab=coaches');
+  const access = page.locator('[id^="coach-ai-access-"]');
+  await expect(access).not.toBeChecked();
+  await access.click();
+  await expect(access).toBeChecked();
+  expect((await readAthlete()).isError).toBe(false);
+
+  // Kept after a reload, and withdrawn for the very next request
+  await page.reload();
+  await expect(access).toBeChecked();
+  await access.click();
+  await expect(access).not.toBeChecked();
+  expect((await readAthlete()).isError).toBe(true);
+  expect(problems).toEqual([]);
 });

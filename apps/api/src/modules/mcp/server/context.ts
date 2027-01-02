@@ -72,8 +72,23 @@ export class ToolContext {
    */
   get offersCoachTools() {
     return (
-      this.healthFree || (this.principal.user.coachAthletes ?? []).length > 0
+      this.healthFree ||
+      (this.principal.user.coachAthletes ?? []).length > 0 ||
+      // Every athlete withheld: the tools say so, and what to do
+      this.withheldAthletes.length > 0
     );
+  }
+
+  /** Athletes coached by the user who have not let their AI assistants in */
+  get withheldAthletes() {
+    return this.principal.withheldAthletes;
+  }
+
+  /** Why these athletes cannot be worked on, and what the coach can do */
+  withheldReason(names: string[]) {
+    return names.length === 1
+      ? `${names[0]} has not allowed their coach's AI assistant to read their data. They can allow it in their OpenAthlete settings; you can ask them from the app.`
+      : `None of the athletes you coach has allowed their coach's AI assistant to read their data (${names.join(', ')}). They can allow it in their OpenAthlete settings; you can ask them from the app.`;
   }
 
   /** Athletes the user may work on: themselves, then those they coach */
@@ -90,9 +105,17 @@ export class ToolContext {
     const coached = (this.principal.user.coachAthletes ?? []).map(
       (entry) => entry.athleteId,
     );
-    const id =
-      athleteId ?? own ?? (coached.length === 1 ? coached[0] : undefined);
+    const withheld = this.withheldAthletes;
+    // A coach of several athletes names one, even when only one allowed it:
+    // the user may mean another
+    const onlyOne = coached.length === 1 && withheld.length === 0;
+    const id = athleteId ?? own ?? (onlyOne ? coached[0] : undefined);
     if (!id) {
+      if (!coached.length && withheld.length) {
+        throw new ToolError(
+          this.withheldReason(withheld.map((entry) => entry.name)),
+        );
+      }
       throw new ToolError(
         coached.length
           ? 'You coach several athletes: pass athleteId (see list_athletes).'
@@ -100,6 +123,8 @@ export class ToolContext {
       );
     }
     if (!this.athleteIds.includes(id)) {
+      const refused = withheld.find((entry) => entry.athleteId === id);
+      if (refused) throw new ToolError(this.withheldReason([refused.name]));
       throw new ToolError(
         `No access to athlete ${id}: list_athletes shows the athletes you can work on.`,
       );

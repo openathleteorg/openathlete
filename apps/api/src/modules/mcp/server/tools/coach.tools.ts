@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { Prisma } from '@openathlete/database';
 import {
   COACH_NOTE_CONTENT_MAX,
   COACH_NOTE_TITLE_MAX,
@@ -9,7 +10,7 @@ import {
 
 import { formatZoned } from 'src/common/utils/time-zone';
 
-import { ToolError, athleteIdInput, run } from '../context';
+import { ToolContext, ToolError, athleteIdInput, run } from '../context';
 import { HEALTH_METRICS } from '../presenters';
 import { READ_ONLY, ToolRegistrar, WRITE, registerTool } from './deps';
 
@@ -134,11 +135,21 @@ export const registerCoachTools: ToolRegistrar = (server, ctx, deps) => {
       },
       () =>
         run(overviewOutput, async () => {
+          if (!ctx.user.coachAthletes?.length && ctx.withheldAthletes.length) {
+            throw new ToolError(
+              ctx.withheldReason(ctx.withheldAthletes.map(({ name }) => name)),
+            );
+          }
           const dashboard = await deps.coach.getCoachDashboard(ctx.user);
+          // The dashboard reads the coach's links itself: it also holds the
+          // athletes whose data is withheld from AI assistants
+          const rows = dashboard.athletes.filter((row) =>
+            ctx.athleteIds.includes(row.athleteId),
+          );
           const now = Date.now();
           return {
             period: `${dashboard.period.start.slice(0, 10)} to ${dashboard.period.end.slice(0, 10)}`,
-            athletes: dashboard.athletes.map((row) => ({
+            athletes: rows.map((row) => ({
               athleteId: row.athleteId,
               name: `${row.firstName ?? ''} ${row.lastName ?? ''}`.trim(),
               plannedSessions: row.plannedSessions,
@@ -258,6 +269,7 @@ export const registerCoachTools: ToolRegistrar = (server, ctx, deps) => {
                 AND: [
                   { participants: { some: { userId: ctx.user.userId } } },
                   { participants: { some: { userId: athleteUserId } } },
+                  withoutWithheldAthletes(ctx),
                   ...(eventId
                     ? [
                         {
@@ -306,6 +318,38 @@ export const registerCoachTools: ToolRegistrar = (server, ctx, deps) => {
         }),
     );
 };
+
+/**
+ * Threads free of what withheld athletes wrote. Asking for one's own messages
+ * matches every thread one is in, and a group can hold several athletes. The
+ * comments on a session follow its athlete: on the user's own sessions they
+ * stay, even from a coach whom the user coaches in return.
+ */
+function withoutWithheldAthletes(
+  ctx: ToolContext,
+): Prisma.MessageThreadWhereInput {
+  const reachable = { athleteId: { in: ctx.athleteIds } };
+  return {
+    OR: [
+      { eventActivity: { event: reachable } },
+      { eventTraining: { event: reachable } },
+      {
+        eventActivityId: null,
+        eventTraining: { is: null },
+        participants: {
+          none: {
+            user: {
+              athlete: {
+                athleteId: { notIn: ctx.athleteIds },
+                coachAthletes: { some: { userId: ctx.user.userId } },
+              },
+            },
+          },
+        },
+      },
+    ],
+  };
+}
 
 const toNote = (note: {
   coachNoteId: number;

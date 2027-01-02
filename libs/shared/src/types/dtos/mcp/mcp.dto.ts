@@ -59,6 +59,15 @@ export type CreatedPersonalToken = {
   token: string;
 };
 
+/** A coach of the athlete, and whether their AI assistants may use the data */
+export type McpCoachAccessDto = {
+  coachUserId: number;
+  firstName: string;
+  lastName: string;
+  /** null: refused, as for every coach until the athlete allows it */
+  grantedAt: Date | null;
+};
+
 /** Where agents connect, shown in the settings */
 export type McpServerInfo = {
   url: string;

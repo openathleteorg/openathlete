@@ -22,10 +22,12 @@ async function offered({
   client = 'claude',
   scopes = ['read', 'write'],
   coaches = true,
+  withheld = false,
 }: {
   client?: McpClientCategory;
   scopes?: McpScope[];
   coaches?: boolean;
+  withheld?: boolean;
 } = {}) {
   const server = factory.create({
     user: {
@@ -33,6 +35,7 @@ async function offered({
       athlete: { athleteId: 1 },
       coachAthletes: coaches ? [{ athleteId: 2 }] : [],
     },
+    withheldAthletes: withheld ? [{ athleteId: 3, name: 'Ada' }] : [],
     scopes,
     client,
   } as unknown as McpPrincipal);
@@ -101,6 +104,12 @@ describe('What a connection offers', () => {
     expect(athlete.prompts).toEqual(
       coach.prompts.filter((name) => name !== 'review_athletes'),
     );
+  });
+
+  it('keeps the coach tools when every athlete withholds their data', async () => {
+    // They tell the coach why, and what to ask
+    const coach = await offered({ coaches: false, withheld: true });
+    expect(coach.tools).toEqual(expect.arrayContaining(COACH_TOOLS));
   });
 
   it('tells a read-only agent what to do with the changes it suggests', async () => {

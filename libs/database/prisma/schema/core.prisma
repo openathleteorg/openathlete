@@ -196,6 +196,7 @@ model User {
   referrals                 User[]                       @relation("Referrals")
   trainingPlanTemplates     TrainingPlanTemplate[]
   menstrualShares           MenstrualShare[]
+  mcpCoachAccesses          McpCoachAccess[]
 
   // timestamps
   createdAt DateTime @default(now()) @map("created_at")

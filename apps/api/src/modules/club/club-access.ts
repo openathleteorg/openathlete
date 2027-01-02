@@ -176,8 +176,9 @@ async function relinkFromAnotherClub(
 /**
  * A coach who no longer coaches an athlete at all takes the athlete out of
  * their own groups, as when they part ways directly, and loses the menstrual
- * cycle data shared with them: should they come back, they start with nothing.
- * Returns the pairs that did end, for endingCoaching.
+ * cycle data shared with them and the access of their AI assistants: should
+ * they come back, they start with nothing. Returns the pairs that did end, for
+ * endingCoaching.
  */
 export async function cleanUpEndedCoaching(
   tx: Tx,
@@ -198,6 +199,9 @@ export async function cleanUpEndedCoaching(
       },
     });
     await tx.menstrualShare.deleteMany({
+      where: { athleteId: pair.athleteId, coachUserId: pair.userId },
+    });
+    await tx.mcpCoachAccess.deleteMany({
       where: { athleteId: pair.athleteId, coachUserId: pair.userId },
     });
   }

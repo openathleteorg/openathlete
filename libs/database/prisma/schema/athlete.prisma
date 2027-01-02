@@ -52,6 +52,7 @@ model Athlete {
   menstrualPeriods         MenstrualPeriod[]
   menstrualDayLogs         MenstrualDayLog[]
   menstrualShares          MenstrualShare[]
+  mcpCoachAccesses         McpCoachAccess[]
 
   // timestamps
   createdAt DateTime @default(now()) @map("created_at")
