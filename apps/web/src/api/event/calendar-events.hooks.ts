@@ -94,13 +94,15 @@ export function useCalendarEventsQuery(
         ...request,
         signal,
         fetchEvents,
-        onVisible: navigating
-          ? (events) => {
-              // A cancelled fetch keeps manual writes. Mark the preview
-              // stale so revisiting the range still loads missing neighbours.
-              cache.setQueryData(queryKey, events, { updatedAt: 0 });
-            }
-          : undefined,
+        // Once the range is on screen, a partial list would make days vanish
+        onVisible:
+          navigating && cache.getQueryData(queryKey) === undefined
+            ? (events) => {
+                // A cancelled fetch keeps manual writes. Mark the preview
+                // stale so revisiting the range still loads missing neighbours.
+                cache.setQueryData(queryKey, events, { updatedAt: 0 });
+              }
+            : undefined,
       });
     },
   });

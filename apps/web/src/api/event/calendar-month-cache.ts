@@ -106,6 +106,8 @@ function readCalendarMonths({
 
 export function cachedCalendarEvents(request: CalendarRequest) {
   const { cached } = readCalendarMonths(request);
+  // The neighbours alone would show the visible month as empty
+  if (cached.length === 3 && !cached[1]) return undefined;
   const lists = cached.filter((events) => events !== undefined);
   if (!lists.length) return undefined;
   return mergeCalendarEvents(lists, request.range, request.athleteId);
