@@ -4,6 +4,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { m } from '@/paraglide/messages';
 import { getDominantSport } from '@/utils/insights';
 import { sportTypeLabelMap } from '@/utils/label-map/core';
+import { formatSigned } from '@/utils/number-format';
 
 import { SPORT_TYPE } from '@openathlete/shared';
 
@@ -37,10 +38,8 @@ function WhatChanged({
   // The size of its two lines: the figures below do not jump
   if (isPending) return <Skeleton className="h-24 w-full md:h-12" />;
   if (!data?.compared || data.compared.movingTime === 0) return null;
-  const percent = (key: 'movingTime' | 'load') => {
-    const delta = data.totals[key] / data.compared![key] - 1;
-    return `${delta > 0 ? '+' : ''}${Math.round(delta * 100)}`;
-  };
+  const percent = (key: 'movingTime' | 'load') =>
+    formatSigned((data.totals[key] / data.compared![key] - 1) * 100);
   return (
     <QuickRead
       lines={[
