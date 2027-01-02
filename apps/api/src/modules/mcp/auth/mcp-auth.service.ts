@@ -133,6 +133,32 @@ export class McpAuthService {
     };
   }
 
+  /**
+   * Who an access reads for, when it still may: for a download link, which
+   * carries no token of its own. Null once revoked or expired. An OAuth
+   * access whose refresh token was replayed keeps its row without any token:
+   * it is over as well.
+   */
+  async readerOf(mcpGrantId: number): Promise<AuthUser | null> {
+    const live = { gt: new Date() };
+    const grant = await this.prisma.mcpGrant.findFirst({
+      where: {
+        mcpGrantId,
+        OR: [
+          { kind: 'PERSONAL_TOKEN', expiresAt: null },
+          { kind: 'PERSONAL_TOKEN', expiresAt: live },
+          {
+            kind: 'OAUTH',
+            tokens: { some: { resource: 'MCP', expiresAt: live } },
+          },
+        ],
+      },
+      include: { user: { select: USER_SELECT } },
+    });
+    if (!grant) return null;
+    return scopesFor(grant.scopes, 'MCP').includes('read') ? grant.user : null;
+  }
+
   async list(user: AuthUser): Promise<McpConnection[]> {
     const grants = await this.prisma.mcpGrant.findMany({
       where: { userId: user.userId },

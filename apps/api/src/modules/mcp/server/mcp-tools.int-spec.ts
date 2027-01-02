@@ -52,6 +52,7 @@ import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { FeatureAccessService } from 'src/modules/subscription/services/feature-access.service';
 
 import { McpClientCategory } from '../auth/client-category';
+import { readFileLink } from './file-link';
 import { McpServerFactory } from './mcp-server.factory';
 import { WORKOUT_STEPS_INCLUDE } from './presenters';
 
@@ -164,6 +165,7 @@ describe('MCP tools (PostgreSQL)', () => {
       new EquipmentService(prisma),
       new ConfigService({
         JWT_SECRET_KEY: 'in...32ch',
+        APP_URL: 'https://oa.example.com',
       }) as unknown as ConfigService<ApiEnvSchemaType, true>,
       new TrainingPlanLibraryService(prisma, abilities, events),
     );
@@ -275,6 +277,49 @@ describe('MCP tools (PostgreSQL)', () => {
       // ChatGPT's app review requires every tool to say whether it destroys data
       expect(typeof tool.annotations?.destructiveHint).toBe('boolean');
     }
+  });
+
+  it('links to the original file of their own activities only', async () => {
+    const { call } = await connect(athlete);
+    // The fixture's run, with its file
+    const file = data<{ url: string; expiresAt: string }>(
+      await call('get_activity_file', { eventId: 3002 }),
+    );
+    expect(file).toMatchObject({
+      format: 'FIT',
+      sizeBytes: 100,
+      sha256: 'fixture-sha256',
+    });
+    const [base, token] = file.url.split('/files/');
+    expect(base).toBe('https://oa.example.com/api/mcp');
+    expect(readFileLink('in...32ch', token)).toEqual({
+      eventId: 3002,
+      grantId: 1,
+    });
+
+    // Entered by hand, or imported before files were kept
+    const without = await prisma.event.create({
+      data: activityData('No file', 'mcp-int-spec-no-file'),
+    });
+    expect(
+      errorOf(await call('get_activity_file', { eventId: without.eventId })),
+    ).toContain('no original file');
+
+    // The athlete they coach: readable, but its route is not for a coach
+    const coached = await prisma.event.create({
+      data: {
+        ...activityData('Coached', 'mcp-int-spec-coached'),
+        athleteId: COACH_ATHLETE_ID,
+      },
+    });
+    data(await call('get_activity', { eventId: coached.eventId }));
+    expect(
+      errorOf(await call('get_activity_file', { eventId: coached.eventId })),
+    ).toContain('only to the athlete');
+
+    const chatgpt = await connect(athlete, ['read', 'write'], 'chatgpt');
+    const { tools } = await chatgpt.client.listTools();
+    expect(tools.map((tool) => tool.name)).not.toContain('get_activity_file');
   });
 
   it('deletes recorded activities only after a matching confirm token', async () => {

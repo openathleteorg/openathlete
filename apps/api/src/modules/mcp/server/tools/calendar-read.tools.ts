@@ -11,6 +11,7 @@ import {
 } from 'src/modules/core/helpers/stored-stream';
 import { libraryWhere } from 'src/modules/core/helpers/template-library';
 
+import { mcpUrls } from '../../mcp-urls';
 import {
   MAX_STREAM_POINTS,
   STREAM_CHANNELS,
@@ -18,6 +19,7 @@ import {
 } from '../activity-streams';
 import { ToolError, athleteIdInput, run } from '../context';
 import { localDate, localRange } from '../dates';
+import { FILE_LINK_TTL_MS, signFileLink } from '../file-link';
 import {
   CALENDAR_INCLUDE,
   EVENT_TYPE_OF_KIND,
@@ -118,6 +120,15 @@ const streamsBase = z.object({
     .describe(
       "The source's attribution notice, present on Garmin-sourced activities",
     ),
+});
+
+const activityFileOutput = z.object({
+  eventId: z.number(),
+  format: z.enum(['FIT', 'GPX', 'TCX']),
+  sizeBytes: z.number(),
+  sha256: z.string().describe('Of the file, to check the download'),
+  url: z.string().describe('Opens with a plain GET, without any header'),
+  expiresAt: z.string().describe('When the url stops working, in UTC'),
 });
 
 // The ChatGPT profile never serves positions, so its schemas don't name them
@@ -603,6 +614,60 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
         };
       }),
   );
+
+  // Not in the ChatGPT profile: the file holds the route, and that profile's
+  // tools stay as reviewed by OpenAI
+  if (!ctx.healthFree) {
+    registerTool(
+      server,
+      'get_activity_file',
+      {
+        title: 'Original activity file',
+        description: `A link to download the file an activity was imported from (FIT, GPX or TCX), exactly as the watch or app wrote it, on your own activities only. Use it for what get_activity_streams does not give, such as the developer fields of a FIT, and only if you can run code: download the url (curl --fail-with-body -o) and parse the file with a library, never read it into the conversation. The link works for ${FILE_LINK_TTL_MS / 60_000} minutes and opens the file, route included, to anyone who has it: do not show or send it.`,
+        inputSchema: {
+          eventId: z.number().int().describe('eventId of the activity'),
+        },
+        outputSchema: activityFileOutput,
+        annotations: READ_ONLY,
+      },
+      ({ eventId }) =>
+        run(activityFileOutput, async () => {
+          const { scope, event } = await readEvent(eventId);
+          // The file holds the route: same rule as position in the streams
+          if (!scope.isSelf) {
+            throw new ToolError(
+              'Original files are served only to the athlete, on their own activities.',
+            );
+          }
+          if (!event.activity) {
+            throw new ToolError(
+              `Event ${eventId} is not an activity: use get_session for planned sessions.`,
+            );
+          }
+          const file = await prisma.activityFile.findUnique({
+            where: { eventActivityId: event.activity.eventActivityId },
+            select: { format: true, size: true, sha256: true },
+          });
+          if (!file) {
+            throw new ToolError(
+              `Activity ${eventId} has no original file: not every source sends one, and this OpenAthlete instance may not have kept it. get_activity_streams gives its recorded data.`,
+            );
+          }
+          const { token, expiresAt } = signFileLink(
+            deps.config.get('JWT_SECRET_KEY'),
+            { eventId, grantId: ctx.principal.grantId },
+          );
+          return {
+            eventId,
+            format: file.format,
+            sizeBytes: file.size,
+            sha256: file.sha256,
+            url: `${mcpUrls(deps.config).resource}/files/${token}`,
+            expiresAt: expiresAt.toISOString(),
+          };
+        }),
+    );
+  }
 
   registerTool(
     server,
