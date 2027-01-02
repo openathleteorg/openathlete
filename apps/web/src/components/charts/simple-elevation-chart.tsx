@@ -29,7 +29,7 @@ export function SimpleElevationChart({ altitudeStream, distanceStream }: P) {
 
   const chartData = useMemo(() => {
     return altitudeStream.map((altitude, i) => ({
-      altitude: units.elevation(altitude),
+      altitude: altitude === null ? null : units.elevation(altitude),
       time: distanceStream[i],
     }));
     // eslint-disable-next-line react-hooks/exhaustive-deps

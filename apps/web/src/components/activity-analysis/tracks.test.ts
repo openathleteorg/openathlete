@@ -149,3 +149,23 @@ describe('buildChartRows', () => {
     });
   });
 });
+
+describe('buildChartRows over a sensor gap', () => {
+  it('leaves heart rate and altitude empty where none was recorded', () => {
+    const open = (values: number[]) =>
+      values.map((value, i) => (i >= 4 && i < 7 ? null : value));
+    const { rows } = buildChartRows(
+      {
+        time: range(11, (i) => i * 10),
+        distance: range(11, (i) => i * 30),
+        heartrate: open(range(11, () => 150)),
+        altitude: open(range(11, () => 200)),
+      },
+      SPORT_TYPE.RUNNING,
+      'time',
+    );
+    expect(rows[5].heartrate ?? null).toBeNull();
+    expect(rows[5].altitude ?? null).toBeNull();
+    expect(rows[10]).toMatchObject({ heartrate: 150, altitude: 200 });
+  });
+});

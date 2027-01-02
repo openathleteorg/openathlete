@@ -140,18 +140,26 @@ function maxOf(
   return max > 0 ? max : undefined;
 }
 
-function elevationChange(altitude: number[], start: number, end: number) {
+/** Null when no sample of the range has an altitude; gaps are passed over */
+function elevationChange(
+  altitude: (number | null)[],
+  start: number,
+  end: number,
+) {
   let gain = 0;
   let loss = 0;
-  let reference = altitude[start];
-  for (let i = start + 1; i <= end; i++) {
-    const delta = altitude[i] - reference;
+  let reference: number | null = null;
+  for (let i = start; i <= end; i++) {
+    const value = altitude[i];
+    if (value === null || value === undefined) continue;
+    reference ??= value;
+    const delta = value - reference;
     if (Math.abs(delta) < ELEVATION_NOISE_M) continue;
     if (delta > 0) gain += delta;
     else loss -= delta;
-    reference = altitude[i];
+    reference = value;
   }
-  return { gain, loss };
+  return reference === null ? null : { gain, loss };
 }
 
 /** The figures of the samples [start, end] of an activity's streams */
@@ -190,9 +198,9 @@ export function computeRangeStats(
   );
   stats.averageTorque = timeWeightedMean(stream.torque, time, start, end);
   if (stream.altitude?.length) {
-    const { gain, loss } = elevationChange(stream.altitude, start, end);
-    stats.elevationGainM = gain;
-    stats.elevationLossM = loss;
+    const change = elevationChange(stream.altitude, start, end);
+    stats.elevationGainM = change?.gain;
+    stats.elevationLossM = change?.loss;
   }
   return stats;
 }

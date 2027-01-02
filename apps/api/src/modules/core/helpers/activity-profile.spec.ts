@@ -259,3 +259,37 @@ describe('cycling profile eligibility', () => {
     expect(activityProfile(stream, sport)).toEqual([]);
   });
 });
+
+describe('activityProfile over a sensor gap (#423)', () => {
+  it('reads no slope where the altitude is missing', () => {
+    const climb = steady(30, 2, 0.1);
+    const altitude = climb.altitude!.map((a, i) =>
+      i >= 100 && i < 200 ? null : a,
+    );
+    const whole = activityProfile(climb, SPORT_TYPE.TRAIL_RUNNING);
+    const bins = activityProfile(
+      { ...climb, altitude },
+      SPORT_TYPE.TRAIL_RUNNING,
+    );
+    expect(dominant(bins).bin).toBe(10);
+    expect(dominant(bins).value).toBeCloseTo(720, -1);
+    expect(dominant(bins).seconds).toBeLessThan(dominant(whole).seconds);
+    // Nothing read against 0 m
+    expect(Math.max(...bins.map(({ bin }) => Math.abs(bin)))).toBe(10);
+  });
+
+  it('averages the heart rate measured only', () => {
+    const stream = steady(20, 3);
+    stream.gap = stream.time!.map(() => 3);
+    stream.heartrate = stream.time!.map((t) =>
+      t >= 600 && t < 900 ? null : 150,
+    );
+    expect(
+      activityProfile(stream, SPORT_TYPE.RUNNING).filter(
+        ({ kind }) => kind === 'SPEED',
+      ),
+    ).toEqual([
+      { kind: 'SPEED', bin: 21, seconds: expect.any(Number), value: 150 },
+    ]);
+  });
+});

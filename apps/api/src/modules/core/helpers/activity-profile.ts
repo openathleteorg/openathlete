@@ -35,6 +35,17 @@ const POWER_BAND_W = 10;
 /** Shorter outings say nothing of how an effort holds */
 const DRIFT_MIN_SECONDS = 60 * 60;
 
+/** Metres gained between two samples, null when either has no altitude */
+function climbBetween(
+  altitude: (number | null)[],
+  from: number,
+  to: number,
+): number | null {
+  const a = altitude[from];
+  const b = altitude[to];
+  return a === null || b === null ? null : b - a;
+}
+
 /** Vertical speed by slope, over stretches of about 50 m in motion */
 function gradeBins(stream: ActivityStream): ProfileBin[] {
   const { time, distance, altitude } = stream;
@@ -48,8 +59,12 @@ function gradeBins(stream: ActivityStream): ProfileBin[] {
     const metres = distance[i] - distance[start];
     if (metres < GRADE_SEGMENT_M) continue;
     const seconds = time[i] - time[start];
-    const climbed = smooth[i] - smooth[start];
-    if (seconds > 0 && metres / seconds >= MIN_MOVING_SPEED) {
+    const climbed = climbBetween(smooth, start, i);
+    if (
+      climbed !== null &&
+      seconds > 0 &&
+      metres / seconds >= MIN_MOVING_SPEED
+    ) {
       const percent = Math.round((climbed / metres) * 100);
       if (percent !== 0 && Math.abs(percent) <= MAX_GRADE_PERCENT) {
         const bin = bins.get(percent) ?? { seconds: 0, vertical: 0 };
@@ -74,7 +89,8 @@ const FLAT_GRADE = 0.04;
 /**
  * Which samples lie on about flat ground: the run is cut into stretches of
  * about 50 m, their slope read on smoothed altitude, as for the slopes.
- * Null without altitude: a treadmill run is flat all along.
+ * Null without altitude: a treadmill run is flat all along. Where only a part
+ * has none, its slope is unknown and it does not count as flat.
  */
 function flatStretches(stream: ActivityStream): boolean[] | null {
   const { time, distance, altitude } = stream;
@@ -86,8 +102,10 @@ function flatStretches(stream: ActivityStream): boolean[] | null {
   for (let i = 1; i < n; i++) {
     const metres = distance[i] - distance[start];
     if (metres < GRADE_SEGMENT_M && i < n - 1) continue;
-    const grade = metres > 0 ? (smooth[i] - smooth[start]) / metres : 0;
-    if (Math.abs(grade) <= FLAT_GRADE) flat.fill(true, start, i);
+    const climbed = climbBetween(smooth, start, i);
+    const grade = metres > 0 && climbed !== null ? climbed / metres : 0;
+    if (climbed !== null && Math.abs(grade) <= FLAT_GRADE)
+      flat.fill(true, start, i);
     start = i;
   }
   return flat;
@@ -109,10 +127,11 @@ function outputBins(
   for (let i = 0; i < n - 1; i++) {
     const seconds = time[i + 1] - time[i];
     const produced = output[i] ?? 0;
+    const heart = heartrate[i] ?? 0;
     if (
       time[i] - time[0] < HEART_RATE_WARMUP_S ||
       !(seconds > 0) ||
-      !(heartrate[i] > 0) ||
+      !(heart > 0) ||
       !(produced > 0) ||
       (keep && !keep[i])
     ) {
@@ -121,7 +140,7 @@ function outputBins(
     const key = band(produced);
     const bin = bins.get(key) ?? { seconds: 0, beats: 0 };
     bin.seconds += seconds;
-    bin.beats += heartrate[i] * seconds;
+    bin.beats += heart * seconds;
     bins.set(key, bin);
   }
   return [...bins].map(([bin, { seconds, beats }]) => ({

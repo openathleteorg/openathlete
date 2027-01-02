@@ -18,6 +18,8 @@ export const MAX_MANUAL_FIT_RECORDS = 100_000;
 /** Channels whose samples may be null where the sensor recorded none */
 const NULLABLE_SENSOR_CHANNELS = new Set([
   'speed',
+  'altitude',
+  'heartrate',
   'cadence',
   'watts',
   'verticalOscillation',

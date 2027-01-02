@@ -30,6 +30,22 @@ describe('activityToGpx', () => {
     expect(gpx.match(/<gpxtpx:cad>/g)).toHaveLength(1);
   });
 
+  it('writes no heart rate or altitude where none was recorded', () => {
+    const gpx = activityToGpx(activity, {
+      time: [0, 10, 20],
+      latlng: [
+        [47.6, 11.2],
+        [47.6001, 11.2002],
+        [47.6002, 11.2004],
+      ],
+      altitude: [640, null, 642],
+      heartrate: [120, null, 131],
+    })!;
+    expect(gpx.match(/<trkpt /g)).toHaveLength(3);
+    expect(gpx.match(/<ele>/g)).toHaveLength(2);
+    expect(gpx.match(/<gpxtpx:hr>/g)).toHaveLength(2);
+  });
+
   it('starts a new segment after a GPS gap', () => {
     const gpx = activityToGpx(activity, {
       time: [0, 1, 2],

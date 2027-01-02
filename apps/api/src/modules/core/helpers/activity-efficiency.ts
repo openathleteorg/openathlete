@@ -73,7 +73,8 @@ const empty = (): Totals => ({
  * - Stretches that are not descents give the power efficiency factor,
  *   average power over average heart rate (Coggan; Friel, "Efficiency
  *   Factor and Decoupling", TrainingPeaks).
- * Without altitude, the whole run is taken as flat.
+ * Without altitude, the whole run is taken as flat; where only a part has
+ * none, its slope is unknown and it counts for neither.
  */
 export function activityEfficiency(
   stream: ActivityStream,
@@ -113,11 +114,16 @@ export function activityEfficiency(
     }
     const metres = distance[i] - distance[start];
     if (metres < SEGMENT_M && i < n - 1) continue;
+    const from = smooth?.[start];
+    const to = smooth?.[i];
+    const unknown = from === null || to === null;
     const grade =
-      smooth && metres > 0 ? (smooth[i] - smooth[start]) / metres : 0;
+      metres > 0 && typeof from === 'number' && typeof to === 'number'
+        ? (to - from) / metres
+        : 0;
     // Only stretches with power all along count: a dropout would read as
     // free metres
-    if (segment.powerSeconds >= segment.seconds * 0.9) {
+    if (!unknown && segment.powerSeconds >= segment.seconds * 0.9) {
       if (Math.abs(grade) <= FLAT_GRADE) add(flat, segment);
       if (grade >= DOWNHILL_GRADE) add(notDown, segment);
     }

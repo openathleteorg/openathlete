@@ -115,6 +115,20 @@ describe('activityToFit', () => {
     expect(records[2].cadence).toBe(0);
   });
 
+  it('leaves missing heart rate and altitude out of the records', () => {
+    const records = decode(
+      activityToFit(ride, {
+        ...stream,
+        heartrate: [130, null, null, 145, 148, 150],
+        altitude: [200, null, null, 201.2, 201.6, 202],
+      })!,
+    ).recordMesgs;
+    expect(records).toHaveLength(6);
+    expect(records[1].heartRate).toBeUndefined();
+    expect(records[1].enhancedAltitude ?? records[1].altitude).toBeUndefined();
+    expect(records[3].heartRate).toBe(145);
+  });
+
   it('keeps the totals the importer reads through an export and a re-import', async () => {
     const totals = {
       ...ride,

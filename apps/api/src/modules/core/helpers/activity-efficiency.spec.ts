@@ -113,4 +113,16 @@ describe('activityEfficiency', () => {
       9,
     );
   });
+
+  it('counts the time without altitude as neither flat nor climbing', () => {
+    // The altitude drops out for ten minutes ridden at another power
+    const stream = flat(3600);
+    const altitude = stream.altitude.map((a, i) =>
+      i >= 1200 && i < 1800 ? null : a,
+    );
+    for (let i = 1200; i < 1800; i++) stream.watts[i] = 400;
+    const efficiency = activityEfficiency({ ...stream, altitude }, run);
+    expect(efficiency.flatSpeedPerWatt).toBeCloseTo(4 / 300, 3);
+    expect(efficiency.powerEfficiencyFactor).toBeCloseTo(2, 1);
+  });
 });

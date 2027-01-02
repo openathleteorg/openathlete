@@ -6,6 +6,7 @@ import {
 
 import {
   compressActivityStream,
+  omitMisalignedChannels,
   reductActivityStreamToResolution,
   uncompressActivityStream,
 } from './activity-stream';
@@ -121,5 +122,33 @@ describe('GPS gaps in shared provider streams', () => {
     );
     expect(speed400?.value).toBeGreaterThan(115);
     expect(speed400?.value).toBeLessThan(125);
+  });
+});
+
+describe('omitMisalignedChannels', () => {
+  it('removes a channel shorter than time, and keeps one with gaps', () => {
+    const stream: ActivityStream = {
+      time: [0, 1, 2],
+      heartrate: [140, null, 142],
+      altitude: [200, 201],
+    };
+    expect(omitMisalignedChannels(stream)).toBe(true);
+    expect(stream).toEqual({ time: [0, 1, 2], heartrate: [140, null, 142] });
+    expect(omitMisalignedChannels(stream)).toBe(false);
+  });
+});
+
+describe('heart rate and altitude gaps in storage', () => {
+  it('round-trips them through JSON compression', () => {
+    const stream = {
+      time: [0, 1, 2, 3, 4, 5],
+      heartrate: [null, 140, null, null, null, 142],
+      altitude: [0, null, null, null, 210.4, null],
+    };
+    expect(
+      uncompressActivityStream(
+        JSON.parse(JSON.stringify(compressActivityStream(stream))),
+      ),
+    ).toEqual(stream);
   });
 });
