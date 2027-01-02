@@ -145,12 +145,26 @@ function PersonalConnection({
     },
     onError: failed,
   });
+  const refreshActivityStatus = () => {
+    status.restartPolling();
+    void cache.invalidateQueries({ queryKey: key });
+  };
   const sync = useMutation({
     mutationFn: GarminPersonalAPI.sync,
     onSuccess: ({ queued }) => {
       if (!queued) toast.error(m.garmin_personal_activity_already_running());
-      status.restartPolling();
-      void cache.invalidateQueries({ queryKey: key });
+      refreshActivityStatus();
+    },
+    onError: importFailed,
+  });
+  const retry = useMutation({
+    mutationFn: GarminPersonalAPI.retryIncident,
+    onSuccess: ({ queued }) => {
+      if (!queued) toast.error(m.garmin_incident_retry_busy());
+      refreshActivityStatus();
+      void cache.invalidateQueries({
+        queryKey: garminPersonalKeys.incidents(userId),
+      });
     },
     onError: importFailed,
   });
@@ -165,6 +179,7 @@ function PersonalConnection({
     preferences.isPending ||
     disconnect.isPending ||
     sync.isPending ||
+    retry.isPending ||
     syncMetrics.isPending;
   const running = value?.status === 'queued' || value?.status === 'running';
   const selected = value?.connected
@@ -408,7 +423,14 @@ function PersonalConnection({
                       : ''}
                   </p>
                 )}
-                <GarminPersonalIncidents userId={userId} running={running} />
+                <GarminPersonalIncidents
+                  userId={userId}
+                  running={running}
+                  canRetry={
+                    selected.activities && !busy && !running && !healthRunning
+                  }
+                  onRetry={(id) => retry.mutate(id)}
+                />
                 {selected.metrics && (
                   <div className="space-y-2" aria-live="polite">
                     <p>{m.garmin_personal_metrics_title()}</p>

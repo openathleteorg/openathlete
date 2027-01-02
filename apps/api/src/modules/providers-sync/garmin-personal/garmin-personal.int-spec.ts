@@ -781,6 +781,7 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       ['', 'POST'],
       ['', 'PATCH'],
       ['/sync', 'POST'],
+      ['/incidents/1/retry', 'POST'],
       ['/metrics', 'GET'],
       ['/metrics/sync', 'POST'],
     ]) {
@@ -1327,14 +1328,17 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
         processingPending: false,
       });
       expect((await connection()).status).toBe('completed');
-      expect(
-        await prisma.garminPersonalImportIncident.findFirstOrThrow(),
-      ).toMatchObject({
+      const incident =
+        await prisma.garminPersonalImportIncident.findFirstOrThrow();
+      expect(incident).toMatchObject({
         stage: 'parse',
         reason: reason.toLowerCase(),
         occurrences: 1,
         resolvedAt: null,
       });
+      expect(
+        (await send(`/incidents/${incident.id}/retry`, 'POST')).status,
+      ).toBe(400);
     },
   );
   it('leaves out the sports of its filter until the filter changes, deleting nothing', async () => {
@@ -1415,6 +1419,7 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
           windowEnd: range.endDate,
           stage: 'parse',
           reason: 'invalid_response',
+          retryable: true,
           occurrences: 2,
           resolvedAt: null,
         },
@@ -1491,6 +1496,75 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
     expect(await run()).toMatchObject({ imported: 1, failed: 0, skipped: 0 });
     expect(client.download).toHaveBeenCalledTimes(2);
   });
+  it('retries just the selected incident, with ownership checks and no range search', async () => {
+    await service.connect(DELETED_USER_ID, dto);
+    await service.connect(COACH_USER_ID, dto);
+    client.activities.mockResolvedValue([
+      { activityId: '111' },
+      { activityId: '222' },
+    ]);
+    client.download.mockRejectedValue(new GarminPersonalError('access_denied'));
+    expect(await run()).toMatchObject({ failed: 2 });
+    const target = await prisma.garminPersonalImportIncident.findFirstOrThrow({
+      where: { externalId: '222' },
+    });
+    const path = `/incidents/${target.id}/retry`;
+    expect((await send(path, 'POST', undefined, COACH_USER_ID)).status).toBe(
+      404,
+    );
+    expect((await send(path, 'POST', undefined, 0)).status).toBe(401);
+    expect((await send('/incidents/bad/retry', 'POST')).status).toBe(400);
+    expect((await send(path, 'POST')).status).toBe(202);
+    expect(await (await send(path, 'POST')).json()).toEqual({ queued: false });
+    const c = await connection();
+    const job = jobs.get(`personal-${c.id}-${c.version}`)!.data;
+    expect(job).toMatchObject({ retryIncidentId: target.id, automatic: false });
+    expect(JSON.stringify(job)).not.toContain(dto.apiKey);
+    client.activities.mockClear();
+    client.download.mockClear().mockResolvedValue(activityZip());
+    expect(await service.run(job, finalAttempt)).toMatchObject({
+      imported: 1,
+      failed: 0,
+    });
+    expect(client.activities).not.toHaveBeenCalled();
+    expect(client.download).toHaveBeenCalledTimes(1);
+    expect(client.download).toHaveBeenCalledWith(expect.anything(), '222');
+    expect(await personalActivities()).toBe(1);
+    expect(
+      await prisma.garminPersonalImportIncident.findUniqueOrThrow({
+        where: { id: target.id },
+      }),
+    ).toMatchObject({ resolvedAt: expect.any(Date) });
+    expect(
+      await prisma.garminPersonalImportIncident.count({
+        where: { resolvedAt: null },
+      }),
+    ).toBe(1);
+    expect((await send(path, 'POST')).status).toBe(400);
+  });
+
+  it('retries pending processing without downloading a second FIT', async () => {
+    await service.connect(DELETED_USER_ID, dto);
+    processing.addActivityProcessingJob.mockRejectedValueOnce(
+      new Error('Queue unavailable'),
+    );
+    expect(await run()).toMatchObject({ imported: 1, pending: 1 });
+    const target = await prisma.garminPersonalImportIncident.findFirstOrThrow();
+    expect(await service.retryIncident(DELETED_USER_ID, target.id)).toEqual({
+      queued: true,
+    });
+    const c = await connection();
+    const job = jobs.get(`personal-${c.id}-${c.version}`)!.data;
+    expect(await service.run(job, finalAttempt)).toMatchObject({
+      matched: 1,
+      pending: 0,
+    });
+    expect(client.activities).toHaveBeenCalledTimes(1);
+    expect(client.download).toHaveBeenCalledTimes(1);
+    expect(processing.addActivityProcessingJob).toHaveBeenCalledTimes(2);
+    expect(await personalActivities()).toBe(1);
+  });
+
   it('keeps transient download failures retryable without a permanent receipt', async () => {
     await service.connect(DELETED_USER_ID, dto);
     client.download.mockRejectedValueOnce(

@@ -7,6 +7,23 @@ import type {
 
 import { GarminPersonalError } from './garmin-personal-client';
 
+export function canRetryIncident(incident: {
+  resolvedAt: Date | null;
+  stage: string;
+  reason: string;
+}) {
+  return (
+    !incident.resolvedAt &&
+    ['download', 'parse', 'store', 'processing'].includes(incident.stage) &&
+    ![
+      'fit_not_activity',
+      'fit_multisport_unsupported',
+      'fit_limit',
+      'matching_review',
+    ].includes(incident.reason)
+  );
+}
+
 export class PersonalActivityImportFailure extends Error {
   constructor(
     readonly stage: 'download' | 'parse',

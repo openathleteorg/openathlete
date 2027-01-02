@@ -207,6 +207,7 @@ export const garminPersonalIncidentSchema = z.object({
   firstSeenAt: z.string().datetime(),
   lastSeenAt: z.string().datetime(),
   resolvedAt: z.string().datetime().nullable(),
+  retryable: z.boolean(),
 });
 export type GarminPersonalIncident = z.infer<
   typeof garminPersonalIncidentSchema

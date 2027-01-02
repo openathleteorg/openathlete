@@ -9,6 +9,8 @@ import {
   Get,
   HttpCode,
   Injectable,
+  Param,
+  ParseIntPipe,
   Patch,
   Post,
   Query,
@@ -145,6 +147,20 @@ export class GarminPersonalController {
   disconnect(@JwtUser() user: AuthUser) {
     return this.service.disconnect(user.userId);
   }
+  @Post('incidents/:id/retry')
+  @RequiresGarminPersonal()
+  @HttpCode(202)
+  @Throttle(RATE_LIMITS.providerSync)
+  @ApiOperation({
+    summary: 'Retry one of your unresolved Garmin Personal activity imports',
+  })
+  retryIncident(
+    @JwtUser() user: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.service.retryIncident(user.userId, id);
+  }
+
   @Post('sync')
   @RequiresGarminPersonal()
   @HttpCode(202)

@@ -2840,6 +2840,8 @@
   "garmin_incident_occurrences": "Wystąpienia: {count}",
   "garmin_incident_resolved": "Rozwiązano",
   "garmin_incident_unresolved": "Nierozwiązano",
+  "garmin_incident_retry": "Ponów import aktywności",
+  "garmin_incident_retry_busy": "Import aktywności już trwa. Ponowna próba nie została dodana do kolejki.",
   "garmin_incident_page": "Strona {page} z {total}",
   "garmin_personal_metrics_tasks": "Pokaż zadania według dni",
   "garmin_personal_automatic": "Włącz automatyczną synchronizację",
