@@ -24,7 +24,8 @@ const startDate = new Date('2026-12-14');
 function setup() {
   const seoPlan = {
     getTemporaryPlan: jest.fn(async () => ({ plan: { name: 'Marathon' } })),
-    markAsImported: jest.fn(async () => undefined),
+    claimImport: jest.fn(async () => undefined),
+    releaseImport: jest.fn(async () => undefined),
   };
   let nextId = 1;
   const trainingPlans = {
@@ -55,6 +56,7 @@ describe('SeoPlanController.importPlan', () => {
       expect.anything() as SEOPlanData,
       startDate,
       undefined,
+      'seo:token',
     );
     expect(result).toEqual({ name: 'Marathon', trainingPlanIds: [1] });
   });
@@ -73,8 +75,9 @@ describe('SeoPlanController.importPlan', () => {
       expect.anything() as SEOPlanData,
       startDate,
       COACHED,
+      'seo:token',
     );
-    expect(seoPlan.markAsImported).toHaveBeenCalled();
+    expect(seoPlan.claimImport).toHaveBeenCalled();
     expect(result.trainingPlanIds).toEqual([1]);
   });
 
@@ -88,6 +91,27 @@ describe('SeoPlanController.importPlan', () => {
       }),
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(trainingPlans.importSeoPlan).not.toHaveBeenCalled();
-    expect(seoPlan.markAsImported).not.toHaveBeenCalled();
+    expect(seoPlan.claimImport).not.toHaveBeenCalled();
+  });
+
+  it('writes nothing when another request has taken the plan', async () => {
+    const { controller, trainingPlans, seoPlan } = setup();
+    seoPlan.claimImport.mockRejectedValue(new Error('already imported'));
+
+    await expect(
+      controller.importPlan(user, 'token', { startDate }),
+    ).rejects.toThrow('already imported');
+    expect(trainingPlans.importSeoPlan).not.toHaveBeenCalled();
+    expect(seoPlan.releaseImport).not.toHaveBeenCalled();
+  });
+
+  it('gives the plan back when the import fails', async () => {
+    const { controller, trainingPlans, seoPlan } = setup();
+    trainingPlans.importSeoPlan.mockRejectedValue(new Error('refused'));
+
+    await expect(
+      controller.importPlan(user, 'token', { startDate }),
+    ).rejects.toThrow('refused');
+    expect(seoPlan.releaseImport).toHaveBeenCalledWith('token');
   });
 });

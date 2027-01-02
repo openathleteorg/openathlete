@@ -1,8 +1,10 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
 
 import { SEOPlanData, seoPlanDataSchema } from '@openathlete/shared';
 
@@ -10,6 +12,8 @@ import { PrismaService } from '../prisma/services/prisma.service';
 
 @Injectable()
 export class SeoPlanService {
+  private readonly logger = new Logger(SeoPlanService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   async createTemporaryPlan(planData: unknown): Promise<{ token: string }> {
@@ -67,10 +71,35 @@ export class SeoPlanService {
     return validationResult.data;
   }
 
-  async markAsImported(token: string): Promise<void> {
-    await this.prisma.temporaryTrainingPlan.update({
-      where: { id: token },
+  /** Taken before anything is written, so that one import runs at a time */
+  async claimImport(token: string): Promise<void> {
+    const { count } = await this.prisma.temporaryTrainingPlan.updateMany({
+      where: { id: token, importedAt: null },
       data: { importedAt: new Date() },
     });
+    if (count === 0) {
+      throw new BadRequestException('Plan has already been imported');
+    }
+  }
+
+  /** The import failed: the user may try again */
+  async releaseImport(token: string): Promise<void> {
+    await this.prisma.temporaryTrainingPlan.updateMany({
+      where: { id: token },
+      data: { importedAt: null },
+    });
+  }
+
+  /** Nobody can import them any more. Idempotent across containers */
+  @Cron('50 3 * * *', { timeZone: 'UTC' })
+  async deleteExpired(): Promise<void> {
+    try {
+      const { count } = await this.prisma.temporaryTrainingPlan.deleteMany({
+        where: { expiresAt: { lt: new Date() } },
+      });
+      if (count) this.logger.log(`Deleted ${count} expired website plan(s)`);
+    } catch (error) {
+      this.logger.error('Website plan cleanup failed', error);
+    }
   }
 }

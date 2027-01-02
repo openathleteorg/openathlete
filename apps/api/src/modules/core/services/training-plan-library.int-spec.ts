@@ -25,6 +25,7 @@ import {
 } from 'src/modules/auth/services/account-deletion.fixture';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
+import { SeoPlanService } from '../../seo/seo-plan.service';
 import { MissingAthleteTargetsException } from '../helpers/athlete-targets';
 import { EventService } from './event.service';
 import { TrainingPlanLibraryService } from './training-plan-library.service';
@@ -925,5 +926,45 @@ describe('training plan library (PostgreSQL)', () => {
       athleteId: DELETED_ATHLETE_ID,
       createdById: coach.userId,
     });
+
+    // The same import tried again finds the plan it wrote
+    const again = () =>
+      service.importSeoPlan(
+        athlete,
+        website,
+        new Date(`${Y}-03-05T23:00:00Z`),
+        undefined,
+        'seo:token',
+      );
+    const first = await again();
+    expect((await again())?.trainingPlanId).toBe(first?.trainingPlanId);
+  });
+
+  it('lets one import take a website plan, and deletes it once expired', async () => {
+    const website = new SeoPlanService(prisma);
+    const plan = (days: number) =>
+      prisma.temporaryTrainingPlan.create({
+        data: {
+          planData: {},
+          expiresAt: new Date(Date.now() + days * 86_400_000),
+        },
+      });
+    const current = await plan(1);
+    const expired = await plan(-1);
+
+    const claims = await Promise.allSettled([
+      website.claimImport(current.id),
+      website.claimImport(current.id),
+    ]);
+    expect(claims.filter((c) => c.status === 'fulfilled')).toHaveLength(1);
+    await website.releaseImport(current.id);
+    await expect(website.claimImport(current.id)).resolves.toBeUndefined();
+
+    await website.deleteExpired();
+    const kept = await prisma.temporaryTrainingPlan.findMany({
+      where: { id: { in: [current.id, expired.id] } },
+      select: { id: true },
+    });
+    expect(kept).toEqual([{ id: current.id }]);
   });
 });

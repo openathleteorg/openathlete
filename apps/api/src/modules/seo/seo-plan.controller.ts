@@ -195,18 +195,24 @@ export class SeoPlanController {
       }
     }
 
+    await this.seoPlanService.claimImport(token);
     const trainingPlanIds: number[] = [];
-    for (const athleteId of athleteIds) {
-      const trainingPlan = await this.trainingPlanService.importSeoPlan(
-        user,
-        planData,
-        body.startDate,
-        athleteId,
-      );
-      if (trainingPlan) trainingPlanIds.push(trainingPlan.trainingPlanId);
+    try {
+      for (const athleteId of athleteIds) {
+        const trainingPlan = await this.trainingPlanService.importSeoPlan(
+          user,
+          planData,
+          body.startDate,
+          athleteId,
+          // Tried again, the calendars already written are left as they are
+          `seo:${token}`,
+        );
+        if (trainingPlan) trainingPlanIds.push(trainingPlan.trainingPlanId);
+      }
+    } catch (error) {
+      await this.seoPlanService.releaseImport(token);
+      throw error;
     }
-
-    await this.seoPlanService.markAsImported(token);
 
     return { name: planData.plan.name, trainingPlanIds };
   }
