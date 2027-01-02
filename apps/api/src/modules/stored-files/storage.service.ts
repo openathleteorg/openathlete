@@ -83,9 +83,10 @@ export class StorageService {
     );
   }
 
-  async get(key: string): Promise<Readable> {
+  async get(key: string, abortSignal?: AbortSignal): Promise<Readable> {
     const object = await this.s3().send(
       new GetObjectCommand({ Bucket: this.bucket(), Key: key }),
+      { abortSignal },
     );
     return object.Body as Readable;
   }

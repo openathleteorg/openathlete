@@ -19,7 +19,7 @@ import { StorageService } from './storage.service';
 export const ACTIVITY_FILE_KEY_PREFIX = 'activity-files/';
 
 /** One call to the bucket waits this long at most, retries included */
-const BUCKET_TIMEOUT_MS = 10_000;
+export const BUCKET_TIMEOUT_MS = 10_000;
 
 /** An object without its row for that long is not an upload under way */
 const ORPHAN_GRACE_MS = 24 * 60 * 60 * 1000;
@@ -76,7 +76,7 @@ export class ActivityFileService {
       if (!kept) await this.store(eventActivityId, file);
     } catch (error) {
       this.logger.error(
-        `Original file of activity ${eventActivityId} not kept: ${message(error)}`,
+        `Original file of activity ${eventActivityId} not kept: ${bucketErrorMessage(error)}`,
       );
     }
   }
@@ -192,7 +192,9 @@ export class ActivityFileService {
       await this.storage
         .delete([key], AbortSignal.timeout(BUCKET_TIMEOUT_MS))
         .catch((cleanup) =>
-          this.logger.error(`Object ${key} left behind: ${message(cleanup)}`),
+          this.logger.error(
+            `Object ${key} left behind: ${bucketErrorMessage(cleanup)}`,
+          ),
         );
       throw error;
     }
@@ -200,7 +202,7 @@ export class ActivityFileService {
 }
 
 /** An unreachable bucket fails with an empty message, and only a code */
-const message = (error: unknown) =>
+export const bucketErrorMessage = (error: unknown) =>
   error instanceof Error
     ? error.message || (error as NodeJS.ErrnoException).code || error.name
     : String(error);

@@ -27,9 +27,26 @@ test('exports the account data as a JSON download', async ({ request }) => {
   expect(text).not.toContain('"password"');
 });
 
-test('requires authentication', async ({ request }) => {
-  const response = await request.get(`${API_URL}/user/me/export`, {
-    headers: apiHeaders(),
-  });
-  expect(response.status()).toBe(401);
+// This stack has no bucket, so no original file either
+test('has no archive of original files without a bucket', async ({
+  request,
+}) => {
+  const athlete = await createAthlete(request);
+  const headers = apiHeaders(undefined, athlete.accessToken);
+  const url = `${API_URL}/user/me/export/original-files`;
+
+  const summary = await request.get(`${url}/summary`, { headers });
+  expect(await summary.json()).toEqual({ count: 0, size: 0 });
+  expect((await request.get(url, { headers })).status()).toBe(404);
 });
+
+for (const path of ['', '/original-files', '/original-files/summary']) {
+  test(`requires authentication: /user/me/export${path}`, async ({
+    request,
+  }) => {
+    const response = await request.get(`${API_URL}/user/me/export${path}`, {
+      headers: apiHeaders(),
+    });
+    expect(response.status()).toBe(401);
+  });
+}

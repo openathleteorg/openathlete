@@ -147,7 +147,11 @@ interface ExportDocument {
   events: {
     eventId: number;
     training?: { workout: { steps: unknown[] }; route: unknown };
-    activity?: { feedbackQuestions: unknown[]; stream?: unknown };
+    activity?: {
+      feedbackQuestions: unknown[];
+      stream?: unknown;
+      file: unknown;
+    };
     questionnaire?: {
       answers: { valueNumber: number | null; question: { label: string } }[];
     };
@@ -302,6 +306,17 @@ describe('AccountExportService (PostgreSQL)', () => {
     expect(activity).toMatchObject({ distance: 10000, sport: 'RUNNING' });
     expect(activity?.feedbackQuestions).toHaveLength(1);
     expect(activity?.stream).toBeUndefined();
+  });
+
+  it('describes the original file of an activity, without its place in the bucket', async () => {
+    const { data, text } = await exportOf(USER_ID);
+
+    expect(data.events[1].activity?.file).toMatchObject({
+      format: 'FIT',
+      size: 100,
+      sha256: 'fixture-sha256',
+    });
+    expect(text).not.toContain('activity-files/run');
   });
 
   it('includes activity streams only when asked', async () => {

@@ -65,7 +65,8 @@ import { ActivityFileService } from 'src/modules/stored-files/activity-file.serv
 import { CoachActivityNoticeEvent } from '../../../events/coach-activity-notice.event';
 import { ProviderExportService } from '../../providers-sync/export.service';
 import { TrainingLoadEstimationService } from '../../queue/services/training-load-estimation.service';
-import { activityToFit, fitFileName } from '../helpers/activity-fit';
+import { fitFileName } from '../helpers/activity-file-name';
+import { activityToFit } from '../helpers/activity-fit';
 import {
   activityToGpx,
   garminSourceLabel,

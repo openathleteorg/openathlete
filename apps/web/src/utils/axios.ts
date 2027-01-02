@@ -29,6 +29,8 @@ export const routes = {
     signupAttribution: '/user/me/signup-attribution',
     referralCode: '/user/me/referral-code',
     exportData: '/user/me/export',
+    originalFiles: '/user/me/export/original-files',
+    originalFilesSummary: '/user/me/export/original-files/summary',
     updateLanguage: '/user/language',
     passwordReset: '/user/password-reset',
     passwordResetRequest: '/user/password-reset/request',
