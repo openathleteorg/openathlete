@@ -77,7 +77,7 @@ test('one join link links any athlete to the coach, until it is reset', async ({
   expect(old.status()).toBe(404);
 });
 
-test('an athlete who opens the link signed out is linked once signed in', async ({
+test('an athlete who opens the link signed out confirms once signed in', async ({
   page,
   request,
 }) => {
@@ -103,11 +103,15 @@ test('an athlete who opens the link signed out is linked once signed in', async 
     page.getByText('Ana A. is waiting for you on OpenAthlete'),
   ).toBeVisible();
 
-  // Signing in (here with the API's tokens) brings them to the dashboard,
-  // which spends the remembered link
+  // Signing in (here with the API's tokens) brings them back to the link's
+  // page: whoever signs in on this browser has to agree
   await signIn(page, athlete);
   const problems = trackPageProblems(page);
   await page.goto('/dashboard');
+  const join = page.getByRole('button', { name: 'Join Ana A.' });
+  await expect(join).toBeVisible();
+  expect(await coachedEmails(request, coach)).toEqual([]);
+  await join.click();
   await expect(page.getByText('Ana A. is now your coach')).toBeVisible();
   // No watch yet: the first thing they read is what their coach waits for
   await expect(page.locator('[data-coach-awaits-watch]')).toContainText(
@@ -117,6 +121,28 @@ test('an athlete who opens the link signed out is linked once signed in', async 
     .poll(() => coachedEmails(request, coach))
     .toEqual([athlete.email]);
   expect(problems).toEqual([]);
+});
+
+test('an athlete who says no to a remembered link is not asked again', async ({
+  page,
+  request,
+}) => {
+  const coach = await createAthlete(request, {
+    roles: ['COACH'],
+    firstName: 'Ana',
+  });
+  const athlete = await createAthlete(request);
+  const { token } = await joinLinkOf(request, coach);
+  await page.goto(`/join/${token}`);
+  await expect(page.getByRole('link', { name: 'Log in' })).toBeVisible();
+
+  await signIn(page, athlete);
+  await page.goto('/dashboard');
+  await page.getByRole('link', { name: 'Not now' }).click();
+  await expect(page).toHaveURL(/\/dashboard/);
+  await page.goto('/dashboard/calendar');
+  await expect(page).toHaveURL(/\/dashboard\/calendar/);
+  expect(await coachedEmails(request, coach)).toEqual([]);
 });
 
 test('a signed-in athlete joins only once they confirm', async ({

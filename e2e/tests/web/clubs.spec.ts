@@ -244,7 +244,7 @@ test('a coach creates a club, sorts its athletes in groups and filters the dashb
   expect(problems).toEqual([]);
 });
 
-test('an athlete who opens a club link signed out joins once signed in', async ({
+test('an athlete who opens a club link signed out confirms once signed in', async ({
   page,
   request,
 }) => {
@@ -268,6 +268,7 @@ test('an athlete who opens a club link signed out joins once signed in', async (
   await signIn(page, athlete);
   const problems = trackPageProblems(page);
   await page.goto('/dashboard');
+  await page.getByRole('button', { name: 'Join Swim Club' }).click();
   await expect(page.getByText('You joined Swim Club')).toBeVisible();
   await expect
     .poll(() => coachedEmails(request, owner))

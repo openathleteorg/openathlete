@@ -23,7 +23,6 @@ import { m } from '@/paraglide/messages';
 import { getPath } from '@/routes/paths';
 import { AnalyticsEvent, isLeavingForOauth } from '@/utils/analytics-events';
 import { onboardingPlatform } from '@/utils/capacitor';
-import { readPendingCoachJoinToken } from '@/utils/coach-join';
 import { migrationPath } from '@/utils/coach-tool';
 import { connectorProviderLabelMap } from '@/utils/label-map/core/connector-provider.label-map';
 import { takeReturnTo } from '@/utils/return-to';
@@ -180,7 +179,7 @@ export function OnboardingView() {
 
   const context = useMemo(
     () => ({
-      hasCoach: (coaches?.length ?? 0) > 0 || !!readPendingCoachJoinToken(),
+      hasCoach: (coaches?.length ?? 0) > 0,
       referred: user?.acquisitionSource === 'REFERRAL',
     }),
     [coaches, user?.acquisitionSource],

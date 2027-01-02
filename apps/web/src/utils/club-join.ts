@@ -1,8 +1,7 @@
 /**
  * A club join link opened while signed out: the token waits in localStorage
- * through sign-up or login, and the dashboard spends it once the user is
- * signed in (usePendingClubJoin). The page they opened showed the club and
- * its staff before they chose to create an account.
+ * through sign-up or login, and the dashboard opens the link's page again once
+ * the user is signed in, to confirm (pendingJoinPath).
  */
 export const CLUB_JOIN_TOKEN_STORAGE_KEY = 'openathlete-pending-club-join';
 
