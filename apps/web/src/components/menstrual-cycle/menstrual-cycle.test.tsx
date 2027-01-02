@@ -186,6 +186,19 @@ describe('day dialog', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it('closes on save without a note: bleeding and symptoms are optional', async () => {
+    const onClose = vi.fn();
+    await render(<MenstrualDayDialog date={DAY} onClose={onClose} />);
+    await click(buttons('menstrual_period_start')[0]);
+    expect(api.createPeriod).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+
+    await click(buttons('save')[0]);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(api.saveDayLog).not.toHaveBeenCalled();
+    expect(api.deleteDayLog).not.toHaveBeenCalled();
+  });
+
   it('deletes the entry once everything is taken back', async () => {
     api.getCycle.mockResolvedValue(
       cycle({

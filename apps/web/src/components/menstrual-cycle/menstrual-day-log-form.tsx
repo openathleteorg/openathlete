@@ -59,6 +59,9 @@ export function MenstrualDayLogForm({
   const { flow = null, symptoms } = useWatch({ control });
 
   const onSubmit = handleSubmit((values) => {
+    // Always available: a period is saved as soon as it is tapped, and the
+    // button then only closes the day
+    if (!isDirty) return onSaved();
     const noted = SYMPTOMS.flatMap((symptom) => {
       const severity = values.symptoms[symptom];
       return severity === null ? [] : [{ symptom, severity }];
@@ -121,9 +124,9 @@ export function MenstrualDayLogForm({
                 key={symptom}
                 role="group"
                 aria-labelledby={labelId}
-                className="grid gap-1 sm:grid-cols-[minmax(0,1fr)_20rem] sm:items-center sm:gap-3"
+                className="grid gap-1 sm:grid-cols-[minmax(0,1fr)_17rem] sm:items-center sm:gap-3"
               >
-                <span id={labelId} className="text-sm">
+                <span id={labelId} className="min-w-0 text-sm wrap-break-word">
                   {SYMPTOM_LABELS[symptom]()}
                 </span>
                 <div className="grid grid-cols-4 overflow-hidden rounded-lg border">
@@ -164,7 +167,6 @@ export function MenstrualDayLogForm({
         <Button
           type="submit"
           className="max-md:h-12 max-md:w-full max-md:text-base"
-          disabled={!isDirty}
           isLoading={save.isPending || remove.isPending}
         >
           {m.save()}
