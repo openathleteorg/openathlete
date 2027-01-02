@@ -4,8 +4,8 @@ import { useFeature } from '@/hooks/use-feature';
 import { Feature } from '@openathlete/shared';
 
 /**
- * Who may plan side by side. The view needs two athletes and a coach has one
- * demo athlete at most, so a pair is open as soon as the demo is in it.
+ * Who may plan side by side. Without a Coach plan, only the column
+ * of the demo athlete opens, as with the other coach tools.
  */
 export function useSideBySideAccess() {
   const { locked, hidden } = useFeature(Feature.COACH_SIDE_BY_SIDE);
@@ -16,11 +16,11 @@ export function useSideBySideAccess() {
   return {
     /** Nothing to show: this build sells no Coach plan, or there is no pair */
     hidden: hidden || athletes.length < 2,
-    /** No pair of this coach is open */
+    /** No athlete of this coach is open */
     locked: locked && demoId === undefined,
-    /** Shown first when only the pairs with the demo athlete are open */
+    /** Shown first when only the demo athlete is open */
     firstId: locked ? demoId : undefined,
-    isLocked: (...pair: (number | undefined)[]) =>
-      locked && (demoId === undefined || !pair.includes(demoId)),
+    isLocked: (athleteId: number | undefined) =>
+      locked && (demoId === undefined || athleteId !== demoId),
   };
 }

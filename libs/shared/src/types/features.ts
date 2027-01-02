@@ -205,6 +205,7 @@ export const FEATURES: Record<Feature, FeatureRule> = {
   // is free: they check the coach's rights on that athlete, not the plan
   [Feature.COACH_SIDE_BY_SIDE]: {
     perk: 'coachTools',
+    earlyAccess: { since: '2027-01-02' },
     teaser: 'locked-entry',
     serverEnforced: false,
   },

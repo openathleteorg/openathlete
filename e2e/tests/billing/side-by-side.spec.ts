@@ -4,8 +4,7 @@ import { apiHeaders, createAthlete, linkCoach } from '../../support/api';
 import { signIn } from '../../support/browser';
 import { BILLING_API_URL } from '../../support/env';
 
-// A coach has one demo athlete at most, and the view shows two: on the free
-// plan it opens as soon as the demo is one of them
+// On the free plan, only the column of the demo athlete opens
 test('a free coach plans side by side with the demo athlete only', async ({
   page,
   request,
@@ -40,6 +39,14 @@ test('a free coach plans side by side with the demo athlete only', async ({
   await expect(
     page.locator(`[data-board-cell^="${demoId}/"]`).first(),
   ).toBeVisible();
+  // Beside it, a real athlete's plan stays closed
+  await expect(
+    page.locator('[data-locked-feature="coach-side-by-side"]'),
+  ).toBeVisible();
+  for (const athleteId of [ana, ben])
+    await expect(
+      page.locator(`[data-board-cell^="${athleteId}/"]`),
+    ).toHaveCount(0);
 
   await page.goto(`/dashboard/coach/side-by-side?left=${ana}&right=${ben}`);
   await expect(
