@@ -5,6 +5,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import { ClubRole, Prisma } from '@openathlete/database';
 import {
@@ -17,7 +18,7 @@ import {
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { StripeService } from 'src/modules/subscription/services/stripe.service';
 
-import { syncClubAccess } from './club-access';
+import { endingCoaching, syncClubAccess } from './club-access';
 import { requireClubRole } from './club.service';
 
 type Db = PrismaService | Prisma.TransactionClient;
@@ -54,6 +55,7 @@ export class AthleteGroupService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly stripe?: StripeService,
+    @Optional() private readonly events?: EventEmitter2,
   ) {}
 
   /** Where nothing is sold, a club links its staff to every athlete */
@@ -173,12 +175,12 @@ export class AthleteGroupService {
   }
 
   async delete(userId: number, athleteGroupId: number): Promise<void> {
-    await this.prisma.$transaction(async (tx) => {
+    await endingCoaching(this.prisma, this.events, async (tx, ended) => {
       const group = await this.requireManageable(tx, userId, athleteGroupId);
       // Sub-groups, members and assistants cascade
       await tx.athleteGroup.delete({ where: { athleteGroupId } });
       if (group.clubId !== null)
-        await syncClubAccess(tx, group.clubId, this.followAll);
+        ended.push(...(await syncClubAccess(tx, group.clubId, this.followAll)));
     });
   }
 
@@ -235,7 +237,7 @@ export class AthleteGroupService {
     athleteGroupId: number,
     athleteIds: number[],
   ): Promise<AthleteGroupDto> {
-    return this.prisma.$transaction(async (tx) => {
+    return endingCoaching(this.prisma, this.events, async (tx, ended) => {
       const group = await this.requireManageable(tx, userId, athleteGroupId);
       await this.assertEligible(tx, group, athleteIds);
       await tx.athleteGroupMember.createMany({
@@ -243,7 +245,7 @@ export class AthleteGroupService {
         skipDuplicates: true,
       });
       if (group.clubId !== null)
-        await syncClubAccess(tx, group.clubId, this.followAll);
+        ended.push(...(await syncClubAccess(tx, group.clubId, this.followAll)));
       return toDto(
         await tx.athleteGroup.findUniqueOrThrow({
           where: { athleteGroupId },
@@ -258,13 +260,13 @@ export class AthleteGroupService {
     athleteGroupId: number,
     athleteId: number,
   ): Promise<AthleteGroupDto> {
-    return this.prisma.$transaction(async (tx) => {
+    return endingCoaching(this.prisma, this.events, async (tx, ended) => {
       const group = await this.requireManageable(tx, userId, athleteGroupId);
       await tx.athleteGroupMember.deleteMany({
         where: { athleteGroupId, athleteId },
       });
       if (group.clubId !== null)
-        await syncClubAccess(tx, group.clubId, this.followAll);
+        ended.push(...(await syncClubAccess(tx, group.clubId, this.followAll)));
       return toDto(
         await tx.athleteGroup.findUniqueOrThrow({
           where: { athleteGroupId },
@@ -280,7 +282,7 @@ export class AthleteGroupService {
     athleteGroupId: number,
     userIds: number[],
   ): Promise<AthleteGroupDto> {
-    return this.prisma.$transaction(async (tx) => {
+    return endingCoaching(this.prisma, this.events, async (tx, ended) => {
       const group = await this.requireManageable(tx, userId, athleteGroupId);
       if (group.clubId === null) {
         throw new BadRequestException('Only club groups have assistants');
@@ -305,7 +307,7 @@ export class AthleteGroupService {
           userId: staffUserId,
         })),
       });
-      await syncClubAccess(tx, group.clubId, this.followAll);
+      ended.push(...(await syncClubAccess(tx, group.clubId, this.followAll)));
       return toDto(
         await tx.athleteGroup.findUniqueOrThrow({
           where: { athleteGroupId },

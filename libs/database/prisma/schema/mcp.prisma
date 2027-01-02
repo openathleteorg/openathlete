@@ -155,3 +155,24 @@ model OAuthAuthorizationCode {
   @@index([expiresAt])
   @@map("oauth_authorization_code")
 }
+
+/// The athlete lets the AI assistants of one of their coaches use their data,
+/// to read and to write. No row: refused. It goes with the coaching link: a
+/// coach who comes back later starts with nothing.
+model McpCoachAccess {
+  // primary key
+  mcpCoachAccessId Int @id @default(autoincrement()) @map("mcp_coach_access_id")
+
+  // fields
+  grantedAt DateTime @default(now()) @map("granted_at")
+
+  // relationships
+  athlete     Athlete @relation(fields: [athleteId], references: [athleteId], onDelete: Cascade)
+  athleteId   Int     @map("athlete_id")
+  coach       User    @relation(fields: [coachUserId], references: [userId], onDelete: Cascade)
+  coachUserId Int     @map("coach_user_id")
+
+  @@unique([athleteId, coachUserId])
+  @@index([coachUserId])
+  @@map("mcp_coach_access")
+}

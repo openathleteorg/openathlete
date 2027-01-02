@@ -1,4 +1,5 @@
 import { m } from '@/paraglide/messages';
+import { formatPercent } from '@/utils/number-format';
 import { cn } from '@/utils/shadcn';
 import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
 import { ReactNode } from 'react';
@@ -63,9 +64,7 @@ function Delta({ current, compared }: { current: number; compared: number }) {
       title={m.statistics_delta_hint()}
     >
       <Icon className="size-3" />
-      {delta > 0 ? '+' : ''}
-      {delta}
-      {m.percent_symbol()}
+      {formatPercent(delta / 100, { signed: true })}
     </span>
   );
 }

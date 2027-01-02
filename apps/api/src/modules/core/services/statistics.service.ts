@@ -13,6 +13,7 @@ import {
   SportType,
 } from '@openathlete/database';
 import {
+  GetStatisticsDurabilityQueryDto,
   GetStatisticsOverviewQueryDto,
   GetStatisticsSectionQueryDto,
   GetStatisticsTrendsQueryDto,
@@ -560,7 +561,13 @@ export class StatisticsService {
   /** How efforts hold over time, by the length of the outing. */
   async getDurability(
     user: AuthUser,
-    { athleteId, from, to, sport }: GetStatisticsTrendsQueryDto,
+    {
+      athleteId,
+      from,
+      to,
+      sport,
+      groundContact,
+    }: GetStatisticsDurabilityQueryDto,
   ): Promise<StatisticsDurabilityDto> {
     await this.assertCanRead(user, athleteId);
     const rows = await this.prisma.$queryRaw<
@@ -575,7 +582,10 @@ export class StatisticsService {
       FROM activity_profile_bin p
       JOIN event_activity a ON a.event_activity_id = p.event_activity_id
       JOIN event e ON e.event_id = a.event_id
-      WHERE p.kind IN ('DRIFT_PACE', 'DRIFT_POWER', 'DRIFT_HEARTRATE')
+      WHERE p.kind IN (
+        'DRIFT_PACE', 'DRIFT_POWER', 'DRIFT_HEARTRATE'
+        ${groundContact ? Prisma.sql`, 'DRIFT_GROUND_CONTACT'` : Prisma.empty}
+      )
         AND e.athlete_id = ${athleteId}
         AND e.type = 'ACTIVITY'
         AND e.start_date >= ${from}

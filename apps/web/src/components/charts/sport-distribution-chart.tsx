@@ -1,5 +1,6 @@
 import { m } from '@/paraglide/messages';
 import { sportTypeLabelMap } from '@/utils/label-map/core';
+import { formatPercent } from '@/utils/number-format';
 import { useMemo } from 'react';
 import { Pie, PieChart } from 'recharts';
 
@@ -75,11 +76,8 @@ export function SportDistributionChart({
                       }
                     />
                     {name}
-                    <div className="ml-auto flex items-baseline gap-0.5 font-medium tabular-nums text-foreground">
-                      {Math.round((Number(value) / total) * 100)}
-                      <span className="font-normal text-muted-foreground">
-                        {m.percent_symbol()}
-                      </span>
+                    <div className="ml-auto font-medium tabular-nums text-foreground">
+                      {formatPercent(Number(value) / total)}
                     </div>
                     {formatter && <div>{formatter(Number(value))}</div>}
                   </div>
@@ -116,9 +114,8 @@ export function SportDistributionChart({
               <span className="whitespace-nowrap tabular-nums">
                 {formatter ? formatter(slice.value) : slice.value}
               </span>
-              <span className="w-10 text-right text-muted-foreground tabular-nums">
-                {Math.round((slice.value / total) * 100)}
-                {m.percent_symbol()}
+              <span className="w-12 text-right text-muted-foreground tabular-nums">
+                {formatPercent(slice.value / total)}
               </span>
             </span>
           </li>

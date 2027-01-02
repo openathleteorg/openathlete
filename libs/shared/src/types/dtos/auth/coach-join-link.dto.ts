@@ -61,3 +61,12 @@ export type AcceptAthleteInvitationResponseDto = z.infer<
 export type AcceptCoachJoinLinkResponseDto = z.infer<
   typeof acceptCoachJoinLinkResponseSchema
 >;
+
+/** The token of a coach invitation email, proof that its reader owns the address */
+export const confirmCoachEmailDtoSchema = z.object({
+  token: z.string().uuid(),
+});
+export type ConfirmCoachEmailDto = z.infer<typeof confirmCoachEmailDtoSchema>;
+
+/** Error code: the coach has not proven they read the invited mailbox */
+export const COACH_EMAIL_UNCONFIRMED = 'COACH_EMAIL_UNCONFIRMED';

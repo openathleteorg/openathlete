@@ -99,7 +99,7 @@ export const INITIAL_PROGRESS: OnboardingProgress = {
 };
 
 export interface FlowContext {
-  /** Already linked to a coach, or about to be through a join link */
+  /** Already linked to a coach */
   hasCoach: boolean;
   /** Came through a member's invitation link: the API knows the source */
   referred?: boolean;

@@ -139,14 +139,31 @@ describe('renderEmail', () => {
     expect(text).toContain('You get tips because you have an account.');
   });
 
-  it('draws a letter without the card or logo', () => {
-    const card = renderEmail({ title: 'T', blocks: [paragraph('x')] });
-    const letter = renderEmail({
-      title: 'T',
-      blocks: [paragraph('x')],
-      variant: 'letter',
+  describe('logo', () => {
+    const appUrl = process.env.APP_URL;
+    afterEach(() => {
+      if (appUrl === undefined) delete process.env.APP_URL;
+      else process.env.APP_URL = appUrl;
     });
-    expect(card.html).toContain('logo_dark.png');
-    expect(letter.html).not.toContain('logo_dark.png');
+    const render = (variant?: 'letter') =>
+      renderEmail({ title: 'T', blocks: [paragraph('x')], variant }).html;
+
+    it('comes from the app of the instance, never from ours', () => {
+      process.env.APP_URL = 'https://training.example/';
+      const html = render();
+      expect(html).toContain('src="https://training.example/logo_dark.png"');
+      expect(html).not.toContain('openathlete.org');
+    });
+
+    it('leaves the name alone when the instance has no address', () => {
+      delete process.env.APP_URL;
+      expect(render()).not.toContain('<img');
+      expect(render()).toContain('OpenAthlete</span>');
+    });
+
+    it('is not in a letter', () => {
+      process.env.APP_URL = 'https://training.example';
+      expect(render('letter')).not.toContain('logo_dark.png');
+    });
   });
 });

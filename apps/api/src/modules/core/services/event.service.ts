@@ -41,6 +41,7 @@ import {
   readRecordingMetadata,
   startOfDay,
   supportsCyclingAnalysis,
+  torqueStream,
   updateWorkoutSchema,
   wbalStream,
 } from '@openathlete/shared';
@@ -64,7 +65,8 @@ import { ActivityFileService } from 'src/modules/stored-files/activity-file.serv
 import { CoachActivityNoticeEvent } from '../../../events/coach-activity-notice.event';
 import { ProviderExportService } from '../../providers-sync/export.service';
 import { TrainingLoadEstimationService } from '../../queue/services/training-load-estimation.service';
-import { activityToFit, fitFileName } from '../helpers/activity-fit';
+import { fitFileName } from '../helpers/activity-file-name';
+import { activityToFit } from '../helpers/activity-fit';
 import {
   activityToGpx,
   garminSourceLabel,
@@ -86,6 +88,7 @@ import {
   getHeartRateProfile,
 } from '../helpers/training-load';
 import { routeCopy } from '../helpers/training-route';
+import { copyableBy } from './event-copy';
 import { CALENDAR_EVENT_INCLUDES, EVENT_INCLUDES } from './event-includes';
 import { WbalService } from './wbal.service';
 import { WorkoutService } from './workout.service';
@@ -1766,10 +1769,21 @@ export class EventService {
       }
     }
 
+    // Torque on the fly too: derived from `watts` and `cadence`, never stored
+    const torque =
+      selectedStreams.includes('torque') &&
+      sport !== undefined &&
+      supportsCyclingAnalysis(sport, 'torque') &&
+      watts &&
+      stream.cadence
+        ? torqueStream(watts, stream.cadence)
+        : null;
+
     const compressedStreams: Partial<ActivityStream> = {};
 
     for (const key of selectedStreams) {
-      const streamValue = key === 'wbal' ? wbal : stream[key];
+      const streamValue =
+        key === 'wbal' ? wbal : key === 'torque' ? torque : stream[key];
       if (!streamValue) {
         continue;
       }
@@ -2034,6 +2048,7 @@ export class EventService {
     if (!event) {
       throw new NotFoundException('Event not found');
     }
+    await copyableBy(this.prisma, user.userId, [event]);
 
     const { startDate, endDate, name, type, athleteId } = event;
 

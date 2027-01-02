@@ -10,7 +10,7 @@ import {
 } from 'src/common/utils/time-zone';
 import { groupZoneSets } from 'src/modules/core/helpers/zone-sets';
 
-import { athleteIdInput, run } from '../context';
+import { ToolContext, athleteIdInput, run } from '../context';
 import { daysBetween } from '../dates';
 import { injuriesSchema, toInjury } from '../injuries';
 import { HEALTH_METRICS, periodSchema, toPeriod } from '../presenters';
@@ -131,7 +131,10 @@ const baseContextOutput = z.object({
 });
 
 /** Without health data: no injuries, and illness or injury periods read as time off */
-const contextOutput = (healthFree: boolean) => {
+const contextOutput = ({
+  healthFree,
+  mentionsWriteTools,
+}: Pick<ToolContext, 'healthFree' | 'mentionsWriteTools'>) => {
   const output = baseContextOutput.extend({
     periods: z
       .array(periodSchema(healthFree))
@@ -139,7 +142,9 @@ const contextOutput = (healthFree: boolean) => {
         'Current and coming periods: blocks, and times without training',
       ),
   });
-  return healthFree ? output : output.extend({ injuries: injuriesSchema() });
+  return healthFree
+    ? output
+    : output.extend({ injuries: injuriesSchema(mentionsWriteTools) });
 };
 
 const listAthletesOutput = z.object({
@@ -148,6 +153,18 @@ const listAthletesOutput = z.object({
       athleteId: z.number(),
       name: z.string(),
       isYou: z.boolean(),
+    }),
+  ),
+});
+
+// Not in the ChatGPT profile, whose tools stay as reviewed by OpenAI
+const listAthletesWithAccessOutput = z.object({
+  athletes: z.array(
+    listAthletesOutput.shape.athletes.element.extend({
+      aiAccess: z
+        .boolean()
+        .describe('false: you coach them, but their data is not available'),
+      reason: z.string().optional().describe('Why, when aiAccess is false'),
     }),
   ),
 });
@@ -163,7 +180,10 @@ const WEEKDAYS = [
 ];
 
 export const registerAthleteTools: ToolRegistrar = (server, ctx, deps) => {
-  const context = contextOutput(ctx.healthFree);
+  const athletesOutput = ctx.healthFree
+    ? listAthletesOutput
+    : listAthletesWithAccessOutput;
+  const context = contextOutput(ctx);
 
   registerTool(
     server,
@@ -409,14 +429,15 @@ export const registerAthleteTools: ToolRegistrar = (server, ctx, deps) => {
     'list_athletes',
     {
       title: 'Athletes',
-      description:
-        'Athletes you can work on: yourself and, for coaches, the athletes you coach. Pass their athleteId to the other tools.',
+      description: ctx.healthFree
+        ? 'Athletes you can work on: yourself and, for coaches, the athletes you coach. Pass their athleteId to the other tools.'
+        : 'Athletes you can work on: yourself and, for coaches, the athletes you coach. Pass their athleteId to the other tools. With aiAccess false, the athlete has not allowed it: tell the user, with the reason.',
       inputSchema: {},
-      outputSchema: listAthletesOutput,
+      outputSchema: athletesOutput,
       annotations: READ_ONLY,
     },
     () =>
-      run(listAthletesOutput, async () => {
+      run(athletesOutput, async () => {
         const athletes = await deps.prisma.athlete.findMany({
           where: { athleteId: { in: ctx.athleteIds } },
           select: {
@@ -426,17 +447,27 @@ export const registerAthleteTools: ToolRegistrar = (server, ctx, deps) => {
         });
         const own = ctx.user.athlete?.athleteId;
         return {
-          athletes: athletes
-            .map((athlete) => ({
+          athletes: [
+            ...athletes.map((athlete) => ({
               athleteId: athlete.athleteId,
               name: `${athlete.user.firstName} ${athlete.user.lastName}`.trim(),
               isYou: athlete.athleteId === own,
-            }))
-            .sort(
-              (a, b) =>
-                Number(b.isYou) - Number(a.isYou) ||
-                a.name.localeCompare(b.name),
-            ),
+              aiAccess: true,
+            })),
+            // Without the field that says so, they would read as available
+            ...(ctx.healthFree
+              ? []
+              : ctx.withheldAthletes.map(({ athleteId, name }) => ({
+                  athleteId,
+                  name,
+                  isYou: false,
+                  aiAccess: false,
+                  reason: ctx.withheldReason([name]),
+                }))),
+          ].sort(
+            (a, b) =>
+              Number(b.isYou) - Number(a.isYou) || a.name.localeCompare(b.name),
+          ),
         };
       }),
   );

@@ -59,6 +59,7 @@ export class EventAPI {
     startDate?: Date,
     endDate?: Date,
     calendarSummary = false,
+    signal?: AbortSignal,
   ): Promise<Event[]> {
     const params: Record<string, unknown> = { coach: isCoach, athleteId };
 
@@ -71,7 +72,7 @@ export class EventAPI {
 
     if (calendarSummary) params.calendarSummary = true;
 
-    const res = await client.get(routes.event.getMyEvents, { params });
+    const res = await client.get(routes.event.getMyEvents, { params, signal });
     const data = res.data as Event[];
     return data.map((event) => mapEvent(event));
   }

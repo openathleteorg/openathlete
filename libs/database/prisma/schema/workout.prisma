@@ -57,6 +57,10 @@ model WorkoutStep {
   tempo          String?
   /// Which side works: each side in turn, one side or alternating
   side           ExerciseSide?
+  /// Swimming: the stroke, the drill and the equipment, as the watch shows them
+  swimStroke     SwimStroke?         @map("swim_stroke")
+  swimDrill      SwimDrill?          @map("swim_drill")
+  swimEquipment  SwimEquipment?      @map("swim_equipment")
 
   // relationships
   workout          Workout?            @relation(fields: [workoutId], references: [workoutId], onDelete: Cascade)

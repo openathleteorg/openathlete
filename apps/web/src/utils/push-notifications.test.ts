@@ -5,14 +5,26 @@ const plugin = vi.hoisted(() => ({
   requestPermissions: vi.fn(),
   addListener: vi.fn(),
   register: vi.fn(),
+  unregister: vi.fn().mockResolvedValue(undefined),
+}));
+const api = vi.hoisted(() => ({
+  updatePushToken: vi.fn().mockResolvedValue({ success: true }),
+  removePushToken: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock('@capacitor/push-notifications', () => ({
   PushNotifications: plugin,
 }));
 vi.mock('./capacitor', () => ({ isCapacitor: () => true }));
-vi.mock('./auth', () => ({ getAccessToken: vi.fn() }));
-vi.mock('@/api/user/user.api', () => ({ UserAPI: {} }));
+vi.mock('./auth', () => ({
+  getAccessToken: vi.fn().mockResolvedValue({ accessToken: 'session' }),
+  isValidToken: () => true,
+}));
+vi.mock('./local-storage', () => ({
+  ACCESS_TOKEN: 'access_token',
+  getItem: () => 'session',
+}));
+vi.mock('@/api/user/user.api', () => ({ UserAPI: api }));
 
 describe('push notifications', () => {
   beforeEach(() => {
@@ -49,6 +61,23 @@ describe('push notifications', () => {
 
     await expect(enablePushNotifications()).resolves.toBe('granted');
     expect(plugin.register).toHaveBeenCalledOnce();
+  });
+
+  it('forgets the device when signing out, with the session being closed', async () => {
+    const fcm = `${'d'.repeat(22)}:APA91b${'x_-'.repeat(46)}`;
+    plugin.checkPermissions.mockResolvedValue({ receive: 'granted' });
+    const { initializePushNotifications, unregisterPushNotifications } =
+      await import('./push-notifications');
+    await initializePushNotifications();
+    const [, registered] = plugin.addListener.mock.calls.find(
+      ([name]) => name === 'registration',
+    )!;
+    await registered({ value: fcm });
+
+    unregisterPushNotifications();
+
+    expect(api.removePushToken).toHaveBeenCalledWith(fcm, 'session');
+    expect(plugin.unregister).toHaveBeenCalledOnce();
   });
 
   describe('token decoding', () => {

@@ -68,6 +68,12 @@ export const useReferralCodeQuery = (opt?: { enabled?: boolean }) =>
     staleTime: Infinity,
   });
 
+export const useOriginalFilesSummaryQuery = () =>
+  useQuery({
+    queryFn: UserAPI.getOriginalFilesSummary,
+    queryKey: [userKeys.getOriginalFilesSummary],
+  });
+
 export const usePasswordResetRequestMutation = (
   opt?: MutationOptions<
     Awaited<ReturnType<typeof UserAPI.passwordResetRequest>>,

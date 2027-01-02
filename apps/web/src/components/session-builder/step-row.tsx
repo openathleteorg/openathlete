@@ -62,6 +62,7 @@ import {
 } from './step-format';
 import { STEP_TONE, formatStepLength } from './step-summary';
 import { stepTypeLabel } from './step-type-label';
+import { describeSwim } from './swim-labels';
 import type { BuilderEnv } from './use-builder-env';
 import { replaceTargets } from './zone-type';
 import { ZoneTypeSwitch } from './zone-type-switch';
@@ -357,7 +358,14 @@ function LineEditor({
     dispatch({
       type: 'update',
       uid: step.uid,
-      patch: { ...first, repeatBlock: undefined },
+      patch: {
+        // What the line no longer says is removed
+        swimStroke: null,
+        swimDrill: null,
+        swimEquipment: null,
+        ...first,
+        repeatBlock: undefined,
+      },
     });
     if (rest.length) dispatch({ type: 'insert', steps: rest, after: step.uid });
     onDone();
@@ -437,6 +445,7 @@ export function StepRow({
     .filter((label): label is TargetLabel => label !== null);
   const zoneColor = labels.find((label) => label.color)?.color;
   const tone = zoneColor ?? STEP_TONE[step.stepType];
+  const swim = describeSwim(step, env.sport);
   const update = (patch: Partial<BuilderStep>) =>
     dispatch({ type: 'update', uid: step.uid, patch });
 
@@ -509,6 +518,11 @@ export function StepRow({
             labels={labels}
             onChange={(targets) => update({ targets })}
           />
+          {swim && (
+            <span className="min-w-0 truncate text-xs" data-step-swim>
+              {swim}
+            </span>
+          )}
           {step.name && (
             <span className="min-w-0 truncate text-sm text-muted-foreground">
               {step.name}

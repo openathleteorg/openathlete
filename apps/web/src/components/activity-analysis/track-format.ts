@@ -1,5 +1,6 @@
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
+import { getLocale } from '@/paraglide/runtime';
 import { useMemo } from 'react';
 
 import {
@@ -31,6 +32,8 @@ export function useTrackFormat(sport: SPORT_TYPE) {
           return m.power();
         case 'wbal':
           return m.wbal();
+        case 'torque':
+          return m.torque();
         case 'heartrate':
           return m.heart_rate();
         case 'altitude':
@@ -49,6 +52,8 @@ export function useTrackFormat(sport: SPORT_TYPE) {
           return m.respiration();
         case 'stanceTime':
           return m.ground_contact_time();
+        case 'leftRightBalance':
+          return m.left_right_balance();
         case 'dfaAlpha1':
           return m.dfa_alpha1();
       }
@@ -58,11 +63,13 @@ export function useTrackFormat(sport: SPORT_TYPE) {
       switch (track) {
         case 'speed':
         case 'gap':
-          return `${formatSpeed(value, speedUnit)} ${formatSpeedUnit(speedUnit)}`;
+          return `${formatSpeed(value, speedUnit, getLocale())} ${formatSpeedUnit(speedUnit)}`;
         case 'power':
           return `${Math.round(value)} ${m.watts()}`;
         case 'wbal':
           return `${(value / 1000).toFixed(1)} kJ`;
+        case 'torque':
+          return `${Math.round(value)} Nm`;
         case 'heartrate':
           return `${Math.round(value)} ${m.bpm()}`;
         case 'altitude':
@@ -81,6 +88,11 @@ export function useTrackFormat(sport: SPORT_TYPE) {
           return `${value.toFixed(0)} /min`;
         case 'stanceTime':
           return `${Math.round(value)} ms`;
+        case 'leftRightBalance': {
+          // Stored as the right share, written left first like the label
+          const right = Math.round(value);
+          return `${100 - right} / ${right} %`;
+        }
         case 'dfaAlpha1':
           return value.toFixed(2);
       }

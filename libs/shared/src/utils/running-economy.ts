@@ -23,8 +23,9 @@ export function runEnergyPerMetre(stream: ActivityStream): number | null {
     const dt = time[i] - time[i - 1];
     const dd = distance[i] - distance[i - 1];
     if (!(dt > 0 && dt <= MAX_SAMPLE_SECONDS) || !(dd > 0)) continue;
-    if (dd / dt < MIN_RUNNING_SPEED || !(watts[i] > 0)) continue;
-    work += watts[i] * dt;
+    const power = watts[i] ?? 0;
+    if (dd / dt < MIN_RUNNING_SPEED || !(power > 0)) continue;
+    work += power * dt;
     metres += dd;
     seconds += dt;
   }

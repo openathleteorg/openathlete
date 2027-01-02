@@ -8,6 +8,7 @@ import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import { AuthUser } from '../decorators/user.decorator';
 import { accountFixtureSql } from './account-deletion.fixture';
+import { TokenService } from './token.service';
 import { UserService } from './user.service';
 
 // Integration test: needs a migrated, disposable PostgreSQL database.
@@ -53,6 +54,34 @@ describe('UserService.createAccount (PostgreSQL)', () => {
     );
   });
 
+  it('notifies a device for the account signed in on it only', async () => {
+    const [first, second] = await Promise.all(
+      ['first@example.com', 'second@example.com'].map((email) =>
+        prisma.user.create({
+          data: { email, password: 'x', firstName: 'A', lastName: 'B' },
+        }),
+      ),
+    );
+    const tokens = async () =>
+      (
+        await prisma.user.findMany({
+          where: { userId: { in: [first.userId, second.userId] } },
+          orderBy: { email: 'asc' },
+          select: { pushToken: true },
+        })
+      ).map((user) => user.pushToken);
+
+    await service.updatePushToken(first as never, 'phone');
+    await service.updatePushToken(second as never, 'phone');
+    expect(await tokens()).toEqual([null, 'phone']);
+
+    // Signed out of an older device: the current one stays
+    await service.removePushToken(second as never, 'tablet');
+    expect(await tokens()).toEqual([null, 'phone']);
+    await service.removePushToken(second as never, 'phone');
+    expect(await tokens()).toEqual([null, null]);
+  });
+
   const account = {
     email: 'Racer@Example.com',
     password: 'Race-Condition-1',
@@ -74,6 +103,122 @@ describe('UserService.createAccount (PostgreSQL)', () => {
     await expect(
       prisma.user.count({ where: { email: 'racer@example.com' } }),
     ).resolves.toBe(1);
+  });
+});
+
+describe('access to an account (PostgreSQL)', () => {
+  let prisma: PrismaService;
+  let service: UserService;
+
+  beforeAll(async () => {
+    prisma = new PrismaService({ datasourceUrl: databaseUrl });
+    await prisma.$connect();
+    service = new UserService(
+      prisma,
+      {
+        get: (key: string) =>
+          ({ HASH_PEPPER: 'test-pepper-at-least-32-characters-long' })[key],
+      } as never,
+      { emit: jest.fn() } as never,
+      new TokenService(prisma),
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+  });
+
+  afterAll(async () => {
+    await prisma.$disconnect();
+  });
+
+  beforeEach(async () => {
+    await prisma.$executeRawUnsafe(
+      'TRUNCATE "user", athlete RESTART IDENTITY CASCADE',
+    );
+  });
+
+  /** An account with every other way in: assistant, calendar, push, link */
+  async function openAccount() {
+    const { userId } = await service.createAccount({
+      email: 'ana@example.com',
+      password: 'First-Password-1',
+      firstName: 'Ana',
+      lastName: 'Runner',
+    });
+    await prisma.user.update({
+      where: { userId },
+      data: {
+        pushToken: 'device',
+        athlete: { update: { calendarFeedToken: 'feed' } },
+        mcpGrants: {
+          create: {
+            kind: 'PERSONAL_TOKEN',
+            name: 'Assistant',
+            tokenHash: 'hash',
+          },
+        },
+        tokens: { create: { token: 'reset-link', type: 'PASSWORD_RESET' } },
+      },
+    });
+    return userId;
+  }
+  const accessOf = (userId: number) =>
+    prisma.user.findUniqueOrThrow({
+      where: { userId },
+      omit: { password: false, pushToken: false },
+      include: {
+        athlete: { omit: { calendarFeedToken: false } },
+        mcpGrants: true,
+        tokens: true,
+      },
+    });
+  const CLOSED = {
+    pushToken: null,
+    athlete: { calendarFeedToken: null },
+    mcpGrants: [],
+    tokens: [],
+    passwordChangedAt: expect.any(Date),
+    emailVerifiedAt: expect.any(Date),
+  };
+
+  it('closes every way in when the password is reset', async () => {
+    const userId = await openAccount();
+    expect(await accessOf(userId)).toMatchObject({ emailVerifiedAt: null });
+
+    await service.passwordReset({
+      token: 'reset-link',
+      password: 'Second-Password-2',
+    });
+
+    const account = await accessOf(userId);
+    expect(account).toMatchObject(CLOSED);
+    await service.comparePasswords({
+      pass_hash: account.password,
+      pass_string: 'Second-Password-2',
+    });
+  });
+
+  it('closes them too when a provider proves the address later', async () => {
+    const userId = await openAccount();
+    const { password } = await accessOf(userId);
+
+    await service.confirmEmailByProvider(userId, { keepAccess: false });
+
+    const account = await accessOf(userId);
+    expect(account).toMatchObject(CLOSED);
+    expect(account.password).not.toBe(password);
+  });
+
+  it('only records the proof on an account the provider opened', async () => {
+    const userId = await openAccount();
+    await service.confirmEmailByProvider(userId, { keepAccess: true });
+    expect(await accessOf(userId)).toMatchObject({
+      emailVerifiedAt: expect.any(Date),
+      passwordChangedAt: null,
+      pushToken: 'device',
+      athlete: { calendarFeedToken: 'feed' },
+      mcpGrants: [{ name: 'Assistant' }],
+    });
   });
 });
 

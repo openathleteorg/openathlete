@@ -5,6 +5,13 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { m } from '@/paraglide/messages';
 import { cn } from '@/utils/shadcn';
@@ -37,6 +44,11 @@ import { describeTarget } from './step-format';
 import { TargetChip } from './step-row';
 import { STEP_TONE } from './step-summary';
 import { stepTypeLabel } from './step-type-label';
+import {
+  SWIM_DRILL_LABEL,
+  SWIM_EQUIPMENT_LABEL,
+  SWIM_STROKE_LABEL,
+} from './swim-labels';
 import type { BuilderEnv } from './use-builder-env';
 import { replaceTargets, toggleZoneTarget } from './zone-type';
 import { ZoneTypeSwitch } from './zone-type-switch';
@@ -452,7 +464,8 @@ function TargetPopover({
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       <PopoverContent
         align="start"
-        className="max-h-[70vh] w-[22rem] overflow-y-auto p-4"
+        collisionPadding={12}
+        className="max-h-[min(70vh,var(--radix-popover-content-available-height))] w-[22rem] max-w-(--radix-popover-content-available-width) overflow-y-auto overscroll-contain p-4"
         onKeyDown={(event) => event.stopPropagation()}
       >
         <TargetForm
@@ -649,6 +662,41 @@ function IntensitySection({
   );
 }
 
+const NOT_SET = 'NOT_SET';
+
+/** One optional choice, its name shown while nothing is chosen */
+function SwimSelect<T extends string>({
+  label,
+  options,
+  value,
+  onValue,
+}: {
+  label: string;
+  options: Record<T, () => string>;
+  value: T | null | undefined;
+  onValue: (value: T | null) => void;
+}) {
+  return (
+    <Select
+      value={value ?? ''}
+      onValueChange={(next) => onValue(next === NOT_SET ? null : (next as T))}
+    >
+      <SelectTrigger className="w-full" aria-label={label}>
+        <SelectValue placeholder={label} />
+      </SelectTrigger>
+      {/* Escape closes the list, not the panel */}
+      <SelectContent onKeyDown={(event) => event.stopPropagation()}>
+        <SelectItem value={NOT_SET}>{m.swim_not_set()}</SelectItem>
+        {(Object.keys(options) as T[]).map((option) => (
+          <SelectItem key={option} value={option}>
+            {options[option]()}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
 interface StepPanelProps {
   step: BuilderStep;
   env: BuilderEnv;
@@ -715,6 +763,31 @@ export function StepPanel({
       <Section label={m.builder_panel_intensity()}>
         <IntensitySection step={step} env={env} update={update} />
       </Section>
+
+      {env.sport === SPORT_TYPE.SWIMMING && (
+        <Section label={m.swimming()}>
+          <div className="grid gap-2 sm:grid-cols-3" data-panel-swim>
+            <SwimSelect
+              label={m.swim_stroke()}
+              options={SWIM_STROKE_LABEL}
+              value={step.swimStroke}
+              onValue={(swimStroke) => update({ swimStroke })}
+            />
+            <SwimSelect
+              label={m.swim_drill()}
+              options={SWIM_DRILL_LABEL}
+              value={step.swimDrill}
+              onValue={(swimDrill) => update({ swimDrill })}
+            />
+            <SwimSelect
+              label={m.swim_equipment()}
+              options={SWIM_EQUIPMENT_LABEL}
+              value={step.swimEquipment}
+              onValue={(swimEquipment) => update({ swimEquipment })}
+            />
+          </div>
+        </Section>
+      )}
 
       <Section label={m.builder_panel_name()} htmlFor={`${id}-name`}>
         <Input

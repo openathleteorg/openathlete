@@ -109,7 +109,10 @@ export function customExercisesOnce(
   ctx: ToolContext,
 ): () => Promise<CustomExercise[]> {
   let loaded: Promise<CustomExercise[]> | undefined;
-  return () => (loaded ??= deps.customExercises.list(ctx.user));
+  return () =>
+    (loaded ??= deps.customExercises.list(ctx.user, {
+      athleteIds: ctx.athleteIds,
+    }));
 }
 
 const unknownRefs = (refs: string[]) =>

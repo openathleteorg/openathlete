@@ -55,9 +55,30 @@ export function isRevokedByPasswordReset(
   return (issuedAt ?? 0) < Math.floor(passwordChangedAt.getTime() / 1000);
 }
 
+export type SessionTokenUse = 'access' | 'refresh';
+
+/**
+ * Whether a session token is of that kind: a refresh token opens no request,
+ * an access token renews no session. Tokens signed before the claim existed
+ * are told apart by their lifetime, an hour against thirty days.
+ */
+export function isSessionToken(
+  payload: { iat?: number; exp?: number; use?: unknown },
+  use: SessionTokenUse,
+): boolean {
+  if (payload.use !== undefined) return payload.use === use;
+  const lifetime = (payload.exp ?? 0) - (payload.iat ?? 0);
+  return lifetime > 24 * 3600 === (use === 'refresh');
+}
+
+/** An account and the provider identity first seen together, in ms */
+const SAME_SIGNUP_MS = 10 * 60 * 1000;
+
 /** Who a sign-in provider says the user is */
 export type ProviderIdentity = {
   email: string;
+  /** When the provider identity was created, if the provider tells */
+  createdAt?: Date;
   name?: string;
   firstName?: string;
   lastName?: string;
@@ -85,7 +106,7 @@ export class AuthService {
     isRefresh: boolean,
   ): string {
     return sign(
-      { userId: userId, email },
+      { userId, email, use: isRefresh ? 'refresh' : 'access' },
       this.configService.getOrThrow('JWT_SECRET_KEY'),
       {
         expiresIn: isRefresh ? '30d' : '1h',
@@ -132,7 +153,9 @@ export class AuthService {
       // Expired or forged: a 401 signs the app out, a 500 would keep it waiting
       throw new UnauthorizedException();
     }
-    if (!payload.userId) throw new UnauthorizedException();
+    if (!payload.userId || !isSessionToken(payload, 'refresh')) {
+      throw new UnauthorizedException();
+    }
     const user = await this.prisma.user.findFirst({
       where: {
         userId: payload.userId,
@@ -157,6 +180,7 @@ export class AuthService {
     const user = await this.providerAccount({
       email: verified.email,
       name: verified.name,
+      createdAt: verified.createdAt,
       invitationToken: body.invitationToken,
       coachInvitationToken: body.coachInvitationToken,
       clubJoinToken: body.clubJoinToken,
@@ -177,10 +201,30 @@ export class AuthService {
   ): Promise<{ userId: number; email: string }> {
     const email = identity.email.toLowerCase();
 
-    let user = await this.prisma.user.findFirst({
+    const existing = await this.prisma.user.findFirst({
       where: { email },
-      select: { userId: true, email: true },
+      select: {
+        userId: true,
+        email: true,
+        emailVerifiedAt: true,
+        createdAt: true,
+      },
     });
+    if (existing && !existing.emailVerifiedAt) {
+      // Signed up through this provider, before proofs were recorded
+      const sameSignup =
+        identity.createdAt !== undefined &&
+        Math.abs(identity.createdAt.getTime() - existing.createdAt.getTime()) <
+          SAME_SIGNUP_MS;
+      await this.userService.confirmEmailByProvider(existing.userId, {
+        keepAccess: sameSignup,
+      });
+    }
+
+    let user: { userId: number; email: string } | null = existing && {
+      userId: existing.userId,
+      email: existing.email,
+    };
 
     if (!user) {
       const derived = deriveNames({ name: identity.name, email });
@@ -228,7 +272,7 @@ export class AuthService {
   }
 
   async validateUser(payload: JwtPayload): Promise<AuthUser> {
-    if (!payload.userId) {
+    if (!payload.userId || !isSessionToken(payload, 'access')) {
       throw new UnauthorizedException();
     }
     if (!payload.email) {

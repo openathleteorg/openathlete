@@ -99,6 +99,8 @@ enum MigrationItemKind {
   METRIC
   /// A recorded activity, from a file of the export
   ACTIVITY
+  /// A dated plan sent to the library, as a plan of the library
+  TRAINING_PLAN
 
   @@map("migration_item_kind")
 }
@@ -118,12 +120,14 @@ model MigrationItem {
   migrationImport   MigrationImport @relation(fields: [migrationImportId], references: [migrationImportId], onDelete: Cascade)
   migrationImportId Int             @map("migration_import_id")
 
-  event                 Event?               @relation(fields: [eventId], references: [eventId], onDelete: Cascade)
-  eventId               Int?                 @map("event_id")
-  athleteMetric         AthleteMetric?       @relation(fields: [athleteMetricId], references: [athleteMetricId], onDelete: Cascade)
-  athleteMetricId       Int?                 @map("athlete_metric_id")
-  eventTemplateFolder   EventTemplateFolder? @relation(fields: [eventTemplateFolderId], references: [eventTemplateFolderId], onDelete: Cascade)
-  eventTemplateFolderId Int?                 @map("event_template_folder_id")
+  event                  Event?                @relation(fields: [eventId], references: [eventId], onDelete: Cascade)
+  eventId                Int?                  @map("event_id")
+  athleteMetric          AthleteMetric?        @relation(fields: [athleteMetricId], references: [athleteMetricId], onDelete: Cascade)
+  athleteMetricId        Int?                  @map("athlete_metric_id")
+  eventTemplateFolder    EventTemplateFolder?  @relation(fields: [eventTemplateFolderId], references: [eventTemplateFolderId], onDelete: Cascade)
+  eventTemplateFolderId  Int?                  @map("event_template_folder_id")
+  trainingPlanTemplate   TrainingPlanTemplate? @relation(fields: [trainingPlanTemplateId], references: [trainingPlanTemplateId], onDelete: Cascade)
+  trainingPlanTemplateId Int?                  @map("training_plan_template_id")
 
   createdAt DateTime @default(now()) @map("created_at")
 
@@ -132,5 +136,6 @@ model MigrationItem {
   @@index([eventId])
   @@index([athleteMetricId])
   @@index([eventTemplateFolderId])
+  @@index([trainingPlanTemplateId])
   @@map("migration_item")
 }

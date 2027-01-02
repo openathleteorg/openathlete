@@ -29,6 +29,8 @@ export const routes = {
     signupAttribution: '/user/me/signup-attribution',
     referralCode: '/user/me/referral-code',
     exportData: '/user/me/export',
+    originalFiles: '/user/me/export/original-files',
+    originalFilesSummary: '/user/me/export/original-files/summary',
     updateLanguage: '/user/language',
     passwordReset: '/user/password-reset',
     passwordResetRequest: '/user/password-reset/request',
@@ -322,6 +324,9 @@ export const routes = {
     demoAthlete: '/coach/demo-athlete',
     connectReminder: (athleteId: number) =>
       `/coach/athletes/${athleteId}/connect-reminder`,
+    aiAccess: '/coach/ai-access',
+    aiAccessRequest: (athleteId: number) =>
+      `/coach/ai-access/${athleteId}/request`,
     gettingStarted: '/coach/getting-started',
     gettingStartedSkip: '/coach/getting-started/skip',
     staffReport: (week?: string) =>
@@ -331,6 +336,7 @@ export const routes = {
     acknowledgeReadiness: (athleteId: number) =>
       `/coach/athletes/${athleteId}/monitoring/acknowledge`,
     getPendingInvitations: '/coach/invitations/pending',
+    confirmInvitationEmail: '/coach/invitations/confirm-email',
     acceptInvitation: (invitationId: number) =>
       `/coach/invitations/${invitationId}/accept`,
     rejectInvitation: (invitationId: number) =>
@@ -412,6 +418,8 @@ export const routes = {
     connections: '/mcp/connections',
     connection: (mcpGrantId: number) => `/mcp/connections/${mcpGrantId}`,
     tokens: '/mcp/tokens',
+    coaches: '/mcp/coaches',
+    coach: (coachUserId: number) => `/mcp/coaches/${coachUserId}`,
     authorizeDetails: '/oauth/authorize/details',
     authorize: '/oauth/authorize',
   },

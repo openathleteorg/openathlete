@@ -1158,8 +1158,8 @@ export class SuuntoProviderService
   /**
    * Whether a webhook comes from Suunto: its X-HMAC-SHA256-Signature header
    * is the hex HMAC-SHA256 of the body, keyed with the app's notification
-   * secret. Without SUUNTO_WEBHOOK_SECRET nothing can be checked, and the
-   * webhook is accepted as before.
+   * secret. Without SUUNTO_WEBHOOK_SECRET nothing can be checked, so every
+   * webhook is refused.
    */
   verifyWebhookSignature(
     rawBody: Buffer | undefined,
@@ -1168,9 +1168,9 @@ export class SuuntoProviderService
     const secret = this.configService.get('SUUNTO_WEBHOOK_SECRET');
     if (!secret) {
       this.logger.warn(
-        'SUUNTO_WEBHOOK_SECRET is not set: Suunto webhook accepted unverified',
+        'SUUNTO_WEBHOOK_SECRET is not set: Suunto webhook refused',
       );
-      return true;
+      return false;
     }
     if (!rawBody || !signature) return false;
     const expected = createHmac('sha256', secret).update(rawBody).digest();

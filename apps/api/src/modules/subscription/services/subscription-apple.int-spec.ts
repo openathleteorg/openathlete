@@ -166,6 +166,39 @@ describe('SubscriptionService with App Store purchases (PostgreSQL)', () => {
     expect(await service.hasAIFeaturesAccess(userId)).toBe(false);
   });
 
+  it('gives nothing back for a refunded purchase the app sends again', async () => {
+    const bought = { purchaseDate: Date.now() - DAY };
+    await purchase(userId, bought);
+    await service.applyAppleNotification(
+      transaction({ ...bought, revocationDate: Date.now() }),
+      null,
+    );
+
+    expect((await purchase(userId, bought)).status).toBe('canceled');
+
+    // Bought again since: a purchase of its own, which the old one leaves alone
+    const again = { expiresDate: Date.now() + 10 * DAY };
+    expect(
+      (await purchase(userId, { purchaseDate: Date.now(), ...again })).status,
+    ).toBe('active');
+    expect((await purchase(userId, bought)).currentPeriodEnd).toEqual(
+      new Date(again.expiresDate),
+    );
+  });
+
+  it('gives a purchase back when Apple reverses its refund', async () => {
+    const bought = { purchaseDate: Date.now() - DAY };
+    await purchase(userId, bought);
+    await service.applyAppleNotification(
+      transaction({ ...bought, revocationDate: Date.now() }),
+      null,
+    );
+
+    await service.applyAppleNotification(transaction(bought), null);
+
+    expect((await purchase(userId, bought)).status).toBe('active');
+  });
+
   it('keeps the latest period when an older notification arrives late', async () => {
     await purchase(userId, { expiresDate: Date.now() + 59 * DAY });
 

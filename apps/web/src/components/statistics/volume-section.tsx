@@ -7,6 +7,7 @@ import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
 import { sportTypeLabelMap } from '@/utils/label-map/core';
 import { getDateFnsLocale } from '@/utils/locales';
+import { formatNumber, formatTick } from '@/utils/number-format';
 import { useState } from 'react';
 import {
   Bar,
@@ -157,7 +158,7 @@ function VolumeCharts({
         ? m.other_sports()
         : sportTypeLabelMap[key];
   const formatValue = (value: number) =>
-    metric === 'movingTime' ? value.toFixed(1) : `${Math.round(value)}`;
+    metric === 'movingTime' ? formatNumber(value, 1) : `${Math.round(value)}`;
   const formatSlice: Record<VolumeMetric, (value: number) => string> = {
     movingTime: formatDuration,
     distance: (value) => `${units.formatDist(value)} ${units.distanceLabel}`,
@@ -238,9 +239,7 @@ function VolumeCharts({
                   <YAxis
                     width={40}
                     tick={{ fontSize: 11 }}
-                    tickFormatter={(value: number) =>
-                      `${Math.round(value * 10) / 10}`
-                    }
+                    tickFormatter={formatTick}
                   />
                   <ChartTooltip
                     content={

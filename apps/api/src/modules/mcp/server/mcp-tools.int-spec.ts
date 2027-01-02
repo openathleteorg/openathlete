@@ -52,6 +52,8 @@ import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { FeatureAccessService } from 'src/modules/subscription/services/feature-access.service';
 
 import { McpClientCategory } from '../auth/client-category';
+import { McpAuthService, McpPrincipal } from '../auth/mcp-auth.service';
+import { readFileLink } from './file-link';
 import { McpServerFactory } from './mcp-server.factory';
 import { WORKOUT_STEPS_INCLUDE } from './presenters';
 
@@ -164,6 +166,7 @@ describe('MCP tools (PostgreSQL)', () => {
       new EquipmentService(prisma),
       new ConfigService({
         JWT_SECRET_KEY: 'in...32ch',
+        APP_URL: 'https://oa.example.com',
       }) as unknown as ConfigService<ApiEnvSchemaType, true>,
       new TrainingPlanLibraryService(prisma, abilities, events),
     );
@@ -199,7 +202,18 @@ describe('MCP tools (PostgreSQL)', () => {
     scopes: McpScope[] = ['read', 'write'],
     client: McpClientCategory = 'claude',
   ) {
-    const server = factory.create({ user, scopes, grantId: 1, client });
+    return connectAs({
+      user,
+      withheldAthletes: [],
+      scopes,
+      grantId: 1,
+      client,
+    });
+  }
+
+  /** The same, for what authenticating a token gives */
+  async function connectAs(principal: McpPrincipal) {
+    const server = factory.create(principal);
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
     await server.connect(serverSide);
     const mcpClient = new Client({ name: 'test', version: '1.0.0' });
@@ -275,6 +289,49 @@ describe('MCP tools (PostgreSQL)', () => {
       // ChatGPT's app review requires every tool to say whether it destroys data
       expect(typeof tool.annotations?.destructiveHint).toBe('boolean');
     }
+  });
+
+  it('links to the original file of their own activities only', async () => {
+    const { call } = await connect(athlete);
+    // The fixture's run, with its file
+    const file = data<{ url: string; expiresAt: string }>(
+      await call('get_activity_file', { eventId: 3002 }),
+    );
+    expect(file).toMatchObject({
+      format: 'FIT',
+      sizeBytes: 100,
+      sha256: 'fixture-sha256',
+    });
+    const [base, token] = file.url.split('/files/');
+    expect(base).toBe('https://oa.example.com/api/mcp');
+    expect(readFileLink('in...32ch', token)).toEqual({
+      eventId: 3002,
+      grantId: 1,
+    });
+
+    // Entered by hand, or imported before files were kept
+    const without = await prisma.event.create({
+      data: activityData('No file', 'mcp-int-spec-no-file'),
+    });
+    expect(
+      errorOf(await call('get_activity_file', { eventId: without.eventId })),
+    ).toContain('no original file');
+
+    // The athlete they coach: readable, but its route is not for a coach
+    const coached = await prisma.event.create({
+      data: {
+        ...activityData('Coached', 'mcp-int-spec-coached'),
+        athleteId: COACH_ATHLETE_ID,
+      },
+    });
+    data(await call('get_activity', { eventId: coached.eventId }));
+    expect(
+      errorOf(await call('get_activity_file', { eventId: coached.eventId })),
+    ).toContain('only to the athlete');
+
+    const chatgpt = await connect(athlete, ['read', 'write'], 'chatgpt');
+    const { tools } = await chatgpt.client.listTools();
+    expect(tools.map((tool) => tool.name)).not.toContain('get_activity_file');
   });
 
   it('deletes recorded activities only after a matching confirm token', async () => {
@@ -1160,6 +1217,29 @@ describe('MCP tools (PostgreSQL)', () => {
     expect(names).not.toContain('unlink_activity');
   });
 
+  it('tells an agent how to correct a wrong target', async () => {
+    const { call } = await connect(athlete);
+    const plan = (target: object) =>
+      call('plan_sessions', {
+        sessions: [
+          {
+            date: '2026-10-27',
+            name: 'Tempo',
+            sport: 'RUNNING',
+            workoutSteps: [
+              { kind: 'work', durationSeconds: 600, targets: [target] },
+            ],
+          },
+        ],
+      });
+    const error = errorOf(await plan({ type: 'pace', min: 4.35 }));
+    expect(error).toContain('min cannot be 4.35');
+    expect(error).toContain('m:ss per km');
+    expect(errorOf(await plan({ type: 'speed', min: 12 }))).toContain(
+      'Use one of zone, pace, heart_rate',
+    );
+  });
+
   it('plans sessions at local times, with their structured workouts', async () => {
     const { call } = await connect(athlete);
     const result = data<{ items: Record<string, unknown>[] }>(
@@ -1284,6 +1364,30 @@ describe('MCP tools (PostgreSQL)', () => {
     }>(await call('get_capacities', { sport: 'RUNNING' }));
     expect(result.verticalSpeedBySlope).toEqual([]);
     expect(result.heartRateByOutput.unit).toBe('km/h');
+  });
+
+  it('reads the ground contact drift of runs with the capacities', async () => {
+    await prisma.eventActivity.update({
+      where: { eventActivityId: 3501 },
+      data: { sport: 'RUNNING' },
+    });
+    await prisma.activityProfileBin.create({
+      data: {
+        eventActivityId: 3501,
+        kind: 'DRIFT_GROUND_CONTACT',
+        bin: 0,
+        seconds: 3600,
+        value: 10,
+      },
+    });
+    const { call } = await connect(athlete);
+    const { drift } = data<{ drift: { kind: string }[] }>(
+      await call('get_capacities', {
+        sport: 'RUNNING',
+        from: '2000-01-01',
+      }),
+    );
+    expect(drift.map(({ kind }) => kind)).toContain('DRIFT_GROUND_CONTACT');
   });
 
   it('reads the performance block from the records of each window', async () => {
@@ -2662,7 +2766,10 @@ describe('MCP tools (PostgreSQL)', () => {
         status: 'STABLE',
       },
     });
-    const { call } = await connect(athlete);
+    const { call } = await connect({
+      ...athlete,
+      coachAthletes: [{ athleteId: COACH_ATHLETE_ID }, { athleteId: 2009 }],
+    } as AuthUser);
 
     const overview = data<{
       athletes: { athleteId: number; alerts: string[] }[];
@@ -3811,6 +3918,499 @@ describe('MCP tools (PostgreSQL)', () => {
           }),
         ),
       ).toContain('slowest');
+    });
+  });
+
+  describe('an athlete who has not allowed their coach AI assistants', () => {
+    /** In everything the withheld athlete owns or wrote, and nowhere else */
+    const MARKER = 'WITHHELD';
+    const MARKER_VALUE = 4242.42;
+    const leaks = (result: ToolResult) =>
+      /WITHHELD|4242/.test(JSON.stringify(result));
+    const REASON =
+      "Ath Lete has not allowed their coach's AI assistant to read their data. They can allow it in their OpenAthlete settings; you can ask them from the app.";
+
+    const TRAINING_ID = 3001;
+    let activityId: number;
+    let injuryId: number;
+    let noteId: number;
+    let exerciseRef: string;
+
+    /** The coach's principal, as a request with their token gets it */
+    async function principalOfCoach(
+      client: McpClientCategory = 'claude',
+    ): Promise<McpPrincipal> {
+      const auth = new McpAuthService(prisma);
+      const { token } = await auth.createPersonalToken(
+        { userId: COACH_USER_ID } as AuthUser,
+        { name: 'Agent', scopes: ['read', 'write'], expiresInDays: null },
+      );
+      const principal = await auth.authenticate(token);
+      if (!principal) throw new Error('The token was refused');
+      return { ...principal, client };
+    }
+
+    const withoutProfile = (principal: McpPrincipal): McpPrincipal => ({
+      ...principal,
+      user: { ...principal.user, athlete: null },
+    });
+
+    const allow = (athleteId: number) =>
+      prisma.mcpCoachAccess.create({
+        data: { athleteId, coachUserId: COACH_USER_ID },
+      });
+
+    async function say(userIds: number[], senderId: number, content: string) {
+      await prisma.messageThread.create({
+        data: {
+          title: content,
+          participants: { create: userIds.map((userId) => ({ userId })) },
+          messages: { create: { senderId, content } },
+        },
+      });
+    }
+
+    beforeEach(async () => {
+      // The fixture's athletes allow each other: here this one has not
+      await prisma.mcpCoachAccess.deleteMany();
+      // Nor do they coach their coach, who would see what a coach shares
+      await prisma.coachAthlete.deleteMany({
+        where: { userId: DELETED_USER_ID },
+      });
+      const mine = { athleteId: DELETED_ATHLETE_ID };
+      await prisma.event.updateMany({ where: mine, data: { name: MARKER } });
+      await prisma.cycle.updateMany({ where: mine, data: { name: MARKER } });
+      await prisma.trainingPlan.updateMany({
+        where: mine,
+        data: { name: MARKER },
+      });
+      await prisma.trainingZone.updateMany({
+        where: mine,
+        data: { name: MARKER },
+      });
+      await prisma.equipment.updateMany({
+        where: mine,
+        data: { name: MARKER },
+      });
+      await prisma.athleteInjury.updateMany({
+        where: mine,
+        data: { location: MARKER, context: MARKER },
+      });
+      await prisma.athleteMetric.updateMany({
+        where: mine,
+        data: { value: MARKER_VALUE },
+      });
+      await prisma.customMetricValue.updateMany({
+        where: mine,
+        data: { value: MARKER_VALUE },
+      });
+      injuryId = (await prisma.athleteInjury.findFirstOrThrow({ where: mine }))
+        .athleteInjuryId;
+      activityId = (
+        await prisma.event.create({
+          data: activityData(MARKER, 'withheld-activity'),
+        })
+      ).eventId;
+      noteId = (
+        await prisma.coachNote.create({
+          data: {
+            coachUserId: COACH_USER_ID,
+            athleteId: DELETED_ATHLETE_ID,
+            title: MARKER,
+            content: MARKER,
+          },
+        })
+      ).coachNoteId;
+      const exercise = await prisma.customExercise.create({
+        data: { userId: DELETED_USER_ID, name: MARKER },
+      });
+      exerciseRef = `u:${exercise.customExerciseId}`;
+
+      // A second athlete of the coach, who allowed it
+      await prisma.coachAthlete.create({
+        data: { userId: COACH_USER_ID, athleteId: STRANGER_ATHLETE_ID },
+      });
+      await allow(STRANGER_ATHLETE_ID);
+
+      await prisma.message.updateMany({
+        where: { senderId: DELETED_USER_ID },
+        data: { content: MARKER },
+      });
+      const trio = [COACH_USER_ID, DELETED_USER_ID, STRANGER_USER_ID];
+      await say([COACH_USER_ID, DELETED_USER_ID], DELETED_USER_ID, MARKER);
+      await say(trio, DELETED_USER_ID, MARKER);
+      await say([COACH_USER_ID, STRANGER_USER_ID], STRANGER_USER_ID, 'Hello');
+    });
+
+    /**
+     * Every tool, aimed at the withheld athlete in every way it takes. Those
+     * in `refused` must fail; those in `open` may answer, without their data.
+     */
+    function cases(): Record<
+      string,
+      {
+        refused?: Record<string, unknown>[];
+        open?: Record<string, unknown>[];
+      }
+    > {
+      const athleteId = DELETED_ATHLETE_ID;
+      const range = { from: '2026-11-20', to: '2026-12-10' };
+      const january = { from: '2026-01-01', to: '2026-01-31' };
+      const ofAthlete = (args: Record<string, unknown> = {}) => ({
+        refused: [{ athleteId, ...args }],
+        open: [args],
+      });
+      return {
+        // Reading
+        get_athlete_context: ofAthlete(),
+        list_athletes: { open: [{}] },
+        get_calendar: {
+          refused: [
+            { athleteId, ...range },
+            { athleteId, ...january },
+          ],
+          open: [range, january],
+        },
+        get_session: { refused: [{ eventId: TRAINING_ID }] },
+        get_activity: { refused: [{ eventId: activityId }] },
+        get_activity_file: { refused: [{ eventId: activityId }] },
+        get_activity_streams: { refused: [{ eventId: activityId }] },
+        get_activities: ofAthlete(range),
+        list_workout_templates: { open: [{}, { search: MARKER }] },
+        get_training_load: ofAthlete(),
+        get_training_volume: ofAthlete({ ...range, groupBy: 'equipment' }),
+        get_metrics: ofAthlete({ types: ['WEIGHT'], ...january }),
+        get_capacities: ofAthlete({ sport: 'RUNNING' }),
+        get_records: ofAthlete({ sport: 'RUNNING' }),
+        get_custom_metrics: ofAthlete(january),
+        get_questionnaire_answers: ofAthlete(january),
+        list_exercises: { open: [{}, { query: MARKER }] },
+        get_exercise: { refused: [{ exerciseRef }] },
+        list_equipment: { open: [{}] },
+        get_athletes_overview: { open: [{}] },
+        get_coach_notes: ofAthlete(),
+        get_messages: {
+          refused: [
+            { athleteId },
+            { eventId: TRAINING_ID },
+            { eventId: activityId },
+          ],
+          open: [{}, { athleteId: STRANGER_ATHLETE_ID }],
+        },
+        list_plans: ofAthlete(),
+        // Writing
+        delete_activity: { refused: [{ eventIds: [activityId] }] },
+        update_activity: { refused: [{ eventId: activityId, name: 'X' }] },
+        // Answers activity by activity: that nothing changed is checked below
+        set_activity_equipment: {
+          open: [{ eventIds: [activityId], equipmentId: null }],
+        },
+        create_equipment: {
+          open: [{ name: 'Bike', type: 'BIKE', sports: ['CYCLING'] }],
+        },
+        update_equipment: { refused: [{ equipmentId: 2101, name: 'X' }] },
+        create_period: {
+          refused: [
+            {
+              athleteId,
+              kind: 'training',
+              startDate: '2026-01-01',
+              endDate: '2026-01-31',
+            },
+          ],
+        },
+        update_period: { refused: [{ periodId: 3902, name: 'X' }] },
+        delete_period: { refused: [{ periodId: 3902 }] },
+        log_metrics: {
+          refused: [{ athleteId, entries: [{ type: 'WEIGHT', value: 60 }] }],
+        },
+        update_training_zone: {
+          refused: [{ zoneId: 2201, min: 100, max: 120 }],
+        },
+        apply_zone_model: {
+          refused: [
+            {
+              athleteId,
+              sport: 'CYCLING',
+              metric: 'FTP_CYCLING',
+              threshold: 250,
+            },
+          ],
+        },
+        set_training_zones: {
+          refused: [
+            {
+              athleteId,
+              type: 'HEARTRATE',
+              sports: ['RUNNING'],
+              zones: [{ min: 100, max: 120 }],
+            },
+          ],
+        },
+        log_injury: { refused: [{ athleteId, location: 'knee', pain: 3 }] },
+        update_injury: { refused: [{ injuryId, pain: 1 }] },
+        delete_injury: { refused: [{ injuryId }] },
+        plan_sessions: {
+          refused: [
+            {
+              athleteId,
+              sessions: [
+                {
+                  kind: 'training',
+                  name: 'Run',
+                  date: '2027-03-01',
+                  sport: 'RUNNING',
+                },
+              ],
+            },
+          ],
+        },
+        update_session: { refused: [{ eventId: TRAINING_ID, name: 'X' }] },
+        move_sessions: { refused: [{ eventIds: [TRAINING_ID], days: 1 }] },
+        copy_sessions: { refused: [{ eventIds: [TRAINING_ID], days: 1 }] },
+        copy_sessions_to_athletes: {
+          refused: [
+            {
+              eventIds: [TRAINING_ID],
+              athleteIds: [STRANGER_ATHLETE_ID],
+              date: '2027-03-01',
+            },
+            {
+              eventIds: [TRAINING_ID],
+              athleteIds: [athleteId],
+              date: '2027-03-01',
+            },
+          ],
+        },
+        repeat_session: {
+          refused: [{ eventId: TRAINING_ID, until: '2026-02-01' }],
+        },
+        delete_sessions: { refused: [{ eventIds: [TRAINING_ID] }] },
+        link_activity: { refused: [{ sessionId: TRAINING_ID, activityId }] },
+        unlink_activity: { refused: [{ sessionId: TRAINING_ID }] },
+        save_coach_note: {
+          refused: [
+            { athleteId, title: 'X' },
+            { coachNoteId: noteId, pinned: true },
+          ],
+          open: [{ title: 'General' }],
+        },
+        send_message: {
+          refused: [
+            { athleteId, text: 'Hi' },
+            { eventId: TRAINING_ID, text: 'Hi' },
+          ],
+        },
+        apply_plan: {
+          refused: [{ athleteId, templateId: 3900, date: '2027-03-01' }],
+        },
+        shift_plan: { refused: [{ trainingPlanId: 3901, days: 1 }] },
+        remove_plan: { refused: [{ trainingPlanId: 3901 }] },
+      };
+    }
+
+    /** What a tool could change about the withheld athlete */
+    async function stateOfAthlete() {
+      const where = { athleteId: DELETED_ATHLETE_ID };
+      return JSON.stringify([
+        await prisma.event.findMany({
+          where,
+          include: { activity: true, training: true },
+          orderBy: { eventId: 'asc' },
+        }),
+        await prisma.cycle.findMany({ where, orderBy: { cycleId: 'asc' } }),
+        await prisma.trainingPlan.findMany({ where }),
+        await prisma.trainingZone.findMany({
+          where,
+          include: { values: true },
+        }),
+        await prisma.athleteInjury.findMany({ where }),
+        await prisma.athleteMetric.findMany({ where }),
+        await prisma.equipment.findMany({ where }),
+        await prisma.coachNote.findMany({ where }),
+        await prisma.message.count({
+          where: {
+            thread: { participants: { some: { userId: DELETED_USER_ID } } },
+          },
+        }),
+      ]);
+    }
+
+    // A tool without a case fails here: add one to `cases` for each new tool
+    it('has a case for every tool', async () => {
+      const names = new Set<string>();
+      for (const category of ['claude', 'chatgpt'] as const) {
+        const { client } = await connectAs(await principalOfCoach(category));
+        for (const tool of (await client.listTools()).tools) {
+          names.add(tool.name);
+        }
+      }
+      expect(Object.keys(cases()).sort()).toEqual([...names].sort());
+    });
+
+    it.each([
+      ['claude', 'with'],
+      ['claude', 'without'],
+      ['chatgpt', 'with'],
+      ['chatgpt', 'without'],
+    ] as const)(
+      'gives none of their data and changes nothing, for %s and a coach %s an athlete profile',
+      async (category, profile) => {
+        const principal = await principalOfCoach(category);
+        const { client, call } = await connectAs(
+          profile === 'with' ? principal : withoutProfile(principal),
+        );
+        const registered = new Set(
+          (await client.listTools()).tools.map((tool) => tool.name),
+        );
+        const before = await stateOfAthlete();
+
+        const problems: string[] = [];
+        for (const [name, { refused = [], open = [] }] of Object.entries(
+          cases(),
+        )) {
+          if (!registered.has(name)) continue;
+          for (const args of [...refused, ...open]) {
+            const result = await call(name, args);
+            const text = `${name} ${JSON.stringify(args)}`;
+            if (leaks(result)) problems.push(`${text} leaks`);
+            if (refused.includes(args) && !result.isError) {
+              problems.push(`${text} is not refused`);
+            }
+            // A malformed case would be refused whoever it is about
+            if (/validation error|Internal error/.test(result.content[0].text))
+              problems.push(`${text}: ${result.content[0].text}`);
+          }
+        }
+        expect(problems).toEqual([]);
+        expect(await stateOfAthlete()).toEqual(before);
+      },
+    );
+
+    // Without this, the test above would pass on data nobody can see
+    it('gives the same data once they allow it', async () => {
+      await allow(DELETED_ATHLETE_ID);
+      const { call } = await connectAs(await principalOfCoach());
+      const all = cases();
+      for (const name of [
+        'get_athlete_context',
+        'get_calendar',
+        'get_session',
+        'get_activity',
+        'get_metrics',
+        'get_custom_metrics',
+        'list_exercises',
+        'get_exercise',
+        'get_athletes_overview',
+        'get_coach_notes',
+        'get_messages',
+        'list_plans',
+      ]) {
+        const { refused = [], open = [] } = all[name];
+        const results: boolean[] = [];
+        for (const args of [...refused, ...open]) {
+          results.push(leaks(await call(name, args)));
+        }
+        expect({ name, seen: results.includes(true) }).toEqual({
+          name,
+          seen: true,
+        });
+      }
+      // Asking for one's own messages matches the threads with athletes too
+      expect(leaks(await call('get_messages'))).toBe(true);
+    });
+
+    it('is named by list_athletes, with the reason, and by every refusal', async () => {
+      const { call } = await connectAs(await principalOfCoach());
+      const { athletes } = data<{ athletes: { athleteId: number }[] }>(
+        await call('list_athletes'),
+      );
+      expect(
+        athletes.find((entry) => entry.athleteId === DELETED_ATHLETE_ID),
+      ).toEqual({
+        athleteId: DELETED_ATHLETE_ID,
+        name: 'Ath Lete',
+        isYou: false,
+        aiAccess: false,
+        reason: REASON,
+      });
+      expect(
+        athletes.find((entry) => entry.athleteId === STRANGER_ATHLETE_ID),
+      ).toEqual({
+        athleteId: STRANGER_ATHLETE_ID,
+        name: 'Str Anger',
+        isYou: false,
+        aiAccess: true,
+      });
+      expect(
+        errorOf(
+          await call('get_athlete_context', { athleteId: DELETED_ATHLETE_ID }),
+        ),
+      ).toBe(REASON);
+    });
+
+    it('keeps the reviewed tools of ChatGPT as they are, with the reason as an error', async () => {
+      const { client, call } = await connectAs(
+        await principalOfCoach('chatgpt'),
+      );
+      const tool = (await client.listTools()).tools.find(
+        ({ name }) => name === 'list_athletes',
+      );
+      expect(JSON.stringify(tool)).not.toMatch(/aiAccess/);
+      const listed = data<{ athletes: { athleteId: number }[] }>(
+        await call('list_athletes'),
+      );
+      expect(listed.athletes).not.toContainEqual(
+        expect.objectContaining({ athleteId: DELETED_ATHLETE_ID }),
+      );
+      expect(
+        errorOf(
+          await call('get_athlete_context', { athleteId: DELETED_ATHLETE_ID }),
+        ),
+      ).toBe(REASON);
+    });
+
+    it('keeps the library of a coach nobody allowed yet, and says why the rest is empty', async () => {
+      await prisma.mcpCoachAccess.deleteMany();
+      await prisma.trainingPlanTemplate.create({
+        data: {
+          name: 'My plan',
+          weeks: 1,
+          content: { cycles: [] },
+          userId: COACH_USER_ID,
+        },
+      });
+      const { call } = await connectAs(
+        withoutProfile(await principalOfCoach()),
+      );
+      expect(data(await call('list_plans'))).toMatchObject({
+        library: [{ name: 'My plan' }],
+        applied: [],
+      });
+      for (const name of ['get_athletes_overview', 'get_athlete_context']) {
+        const error = errorOf(await call(name));
+        expect(error).toContain('None of the athletes you coach has allowed');
+        expect(error).toContain('Ath Lete');
+        expect(error).toContain('Str Anger');
+      }
+    });
+
+    it('asks which athlete is meant when only one of several allowed it', async () => {
+      const { call } = await connectAs(
+        withoutProfile(await principalOfCoach()),
+      );
+      expect(errorOf(await call('get_athlete_context'))).toMatch(
+        /several athletes/,
+      );
+    });
+
+    it('still gives the coach the conversation of an athlete who allowed it', async () => {
+      const { call } = await connectAs(await principalOfCoach());
+      const { messages } = data<{ messages: { text: string }[] }>(
+        await call('get_messages', { athleteId: STRANGER_ATHLETE_ID }),
+      );
+      // Not the group the withheld athlete also writes in
+      expect(messages.map((message) => message.text)).toEqual(['Hello']);
     });
   });
 });

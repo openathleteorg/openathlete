@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { Prisma, SportType } from '@openathlete/database';
-import { isClubStaff } from '@openathlete/shared';
+import { isClubStaff, strengthLogSchema } from '@openathlete/shared';
 
 import { formatZoned, zonedClock } from 'src/common/utils/time-zone';
 import { accessibleBy } from 'src/modules/auth/services/casl-prisma';
@@ -11,6 +11,7 @@ import {
 } from 'src/modules/core/helpers/stored-stream';
 import { libraryWhere } from 'src/modules/core/helpers/template-library';
 
+import { mcpUrls } from '../../mcp-urls';
 import {
   MAX_STREAM_POINTS,
   STREAM_CHANNELS,
@@ -18,6 +19,7 @@ import {
 } from '../activity-streams';
 import { ToolError, athleteIdInput, run } from '../context';
 import { localDate, localRange } from '../dates';
+import { FILE_LINK_TTL_MS, signFileLink } from '../file-link';
 import {
   CALENDAR_INCLUDE,
   EVENT_TYPE_OF_KIND,
@@ -48,13 +50,18 @@ const calendarOutput = (healthFree: boolean) =>
     periods: z.array(periodSchema(healthFree)),
   });
 
-const sessionOutput = z.object({
-  session: calendarItemSchema(),
-  workoutSteps: workoutOutputSchema
-    .optional()
-    .describe('The structured workout, in the format update_session takes'),
-  doneActivity: calendarItemSchema().optional(),
-});
+const sessionOutput = (mentionsWriteTools: boolean) =>
+  z.object({
+    session: calendarItemSchema(),
+    workoutSteps: workoutOutputSchema
+      .optional()
+      .describe(
+        mentionsWriteTools
+          ? 'The structured workout, in the format update_session takes'
+          : 'The structured workout',
+      ),
+    doneActivity: calendarItemSchema().optional(),
+  });
 
 const activityOutput = z.object({
   activity: calendarItemSchema(),
@@ -75,8 +82,47 @@ const activityOutput = z.object({
   feedback: z
     .array(z.object({ question: z.string(), answer: z.string() }))
     .describe("The athlete's answers after the activity"),
+  strength: z
+    .object({
+      sets: z.array(
+        z.object({
+          exercise: z.string(),
+          exerciseRef: z.string().optional(),
+          reps: z.number().optional(),
+          seconds: z.number().optional(),
+          loadKg: z.number().optional(),
+          skipped: z.literal(true).optional(),
+        }),
+      ),
+      amrapRounds: z
+        .array(z.number())
+        .optional()
+        .describe('Rounds done of each AMRAP block'),
+    })
+    .optional()
+    .describe('Strength: every set as done, in order, whatever was planned'),
   plannedSession: calendarItemSchema().optional(),
 });
+
+/** The sets an athlete logged in the session player; nothing without a log */
+function strengthFields(raw: unknown) {
+  const log = strengthLogSchema.safeParse(raw);
+  if (!log.success) return {};
+  const rounds = Object.values(log.data.amrapRounds);
+  return {
+    strength: {
+      sets: log.data.sets.map((set) => ({
+        exercise: set.name,
+        ...(set.exerciseRef && { exerciseRef: set.exerciseRef }),
+        ...(set.reps !== null && { reps: set.reps }),
+        ...(set.seconds !== null && { seconds: set.seconds }),
+        ...(set.load !== null && { loadKg: set.load }),
+        ...(set.skipped && { skipped: true as const }),
+      })),
+      ...(rounds.length > 0 && { amrapRounds: rounds }),
+    },
+  };
+}
 
 const series = (unit: string) =>
   z.array(z.number().nullable()).optional().describe(unit);
@@ -105,12 +151,14 @@ const streamsBase = z.object({
   watts: series('W'),
   distanceKm: series('Distance covered at the end of each interval'),
   stanceTime: series(
-    'Ground contact time in ms, null through a walk of over a minute',
+    'Ground contact time in ms, null where none was recorded, as on a walk',
   ),
-  verticalOscillation: series('mm'),
-  verticalRatio: series('Vertical oscillation over step length, in %'),
-  stepLength: series('mm'),
-  respiration: series('Breaths per minute'),
+  verticalOscillation: series('mm, null where none was recorded'),
+  verticalRatio: series(
+    'Vertical oscillation over step length, in %, null where none was recorded',
+  ),
+  stepLength: series('mm, null where none was recorded'),
+  respiration: series('Breaths per minute, null where none was recorded'),
   source: z.string().optional(),
   attribution: z
     .string()
@@ -118,6 +166,15 @@ const streamsBase = z.object({
     .describe(
       "The source's attribution notice, present on Garmin-sourced activities",
     ),
+});
+
+const activityFileOutput = z.object({
+  eventId: z.number(),
+  format: z.enum(['FIT', 'GPX', 'TCX']),
+  sizeBytes: z.number(),
+  sha256: z.string().describe('Of the file, to check the download'),
+  url: z.string().describe('Opens with a plain GET, without any header'),
+  expiresAt: z.string().describe('When the url stops working, in UTC'),
 });
 
 // The ChatGPT profile never serves positions, so its schemas don't name them
@@ -211,6 +268,7 @@ const kindsInput = z
 export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
   const prisma = deps.prisma;
   const calendar = calendarOutput(ctx.healthFree);
+  const session = sessionOutput(ctx.mentionsWriteTools);
 
   registerTool(
     server,
@@ -300,16 +358,15 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
     'get_session',
     {
       title: 'Session details',
-      description:
-        'One planned session or race in full: its structured workout step by step, strength sessions as exercises with sets (in the format update_session takes), and the activity that fulfilled it, if any.',
+      description: `One planned session or race in full: its structured workout step by step, strength sessions as exercises with sets${ctx.mentionsWriteTools ? ' (in the format update_session takes)' : ''}, and the activity that fulfilled it, if any.`,
       inputSchema: {
         eventId: z.number().int().describe('eventId from get_calendar'),
       },
-      outputSchema: sessionOutput,
+      outputSchema: session,
       annotations: READ_ONLY,
     },
     ({ eventId }) =>
-      run(sessionOutput, async () => {
+      run(session, async () => {
         const { scope, event, ability } = await readEvent(eventId);
         const zoneNames = await zoneNamesOf(deps, scope.athleteId);
         const doneId =
@@ -350,8 +407,8 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
     {
       title: 'Activity details',
       description: ctx.healthFree
-        ? 'One done activity in full: metrics, laps and the planned session it fulfilled.'
-        : "One done activity in full: metrics, laps, the athlete's feedback answers (feelings, pain, notes) and the planned session it fulfilled.",
+        ? 'One done activity in full: metrics, laps, the strength sets done and the planned session it fulfilled.'
+        : "One done activity in full: metrics, laps, the strength sets done, the athlete's feedback answers (feelings, pain, notes) and the planned session it fulfilled.",
       inputSchema: {
         eventId: z.number().int().describe('eventId of the activity'),
       },
@@ -371,6 +428,7 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
             where: { eventActivityId: event.activity.eventActivityId },
             select: {
               segments: { orderBy: { orderIndex: 'asc' } },
+              strengthLog: true,
               feedbackQuestions: {
                 where: { answerText: { not: null } },
                 orderBy: { activityFeedbackQuestionId: 'asc' },
@@ -427,6 +485,7 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
               answer: entry.answerText ?? '',
             }),
           ),
+          ...strengthFields(details.strengthLog),
           ...(planned && {
             plannedSession: toCalendarItem(
               planned,
@@ -449,7 +508,7 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
     'get_activity_streams',
     {
       title: 'Activity streams',
-      description: `An activity's heart rate, altitude, pace or speed, cadence, power, distance, respiration and running dynamics (ground contact time, vertical oscillation and ratio, step length) where the device recorded them, averaged over a chosen interval (30 s by default): the whole activity, or a window of it to zoom into a climb or an interval, down to 1 s. At most ${MAX_STREAM_POINTS} points: a longer window widens the interval. null where an interval holds no sample (timer paused, sensor lost). Ground contact time leaves out walks of over a minute while the other channels count them: do not compare them over an interval that mixes running and walking. Use it to judge heart-rate drift over a steady effort, climbs or pacing within a lap; get_activity gives the laps.${
+      description: `An activity's heart rate, altitude, pace or speed, cadence, power, distance, respiration and running dynamics (ground contact time, vertical oscillation and ratio, step length) where the device recorded them, averaged over a chosen interval (30 s by default): the whole activity, or a window of it to zoom into a climb or an interval, down to 1 s. At most ${MAX_STREAM_POINTS} points: a longer window widens the interval. null where an interval holds no sample (timer paused, sensor lost). Running dynamics leave out gaps of over 15 s, such as walks, and respiration those of over a minute, while heart rate, pace and distance count them: do not compare them over an interval that mixes running and walking. Use it to judge heart-rate drift over a steady effort, climbs or pacing within a lap; get_activity gives the laps.${
         ctx.healthFree
           ? ''
           : ` Add 'position' to channels for the route, on your own activities only: [lat, lon] recorded nearest each interval's middle. A map reads well at 300 to 500 points.`
@@ -604,6 +663,60 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
       }),
   );
 
+  // Not in the ChatGPT profile: the file holds the route, and that profile's
+  // tools stay as reviewed by OpenAI
+  if (!ctx.healthFree) {
+    registerTool(
+      server,
+      'get_activity_file',
+      {
+        title: 'Original activity file',
+        description: `A link to download the file an activity was imported from (FIT, GPX or TCX), exactly as the watch or app wrote it, on your own activities only. Use it for what get_activity_streams does not give, such as the developer fields of a FIT, and only if you can run code: download the url (curl --fail-with-body -o) and parse the file with a library, never read it into the conversation. The link works for ${FILE_LINK_TTL_MS / 60_000} minutes and opens the file, route included, to anyone who has it: do not show or send it.`,
+        inputSchema: {
+          eventId: z.number().int().describe('eventId of the activity'),
+        },
+        outputSchema: activityFileOutput,
+        annotations: READ_ONLY,
+      },
+      ({ eventId }) =>
+        run(activityFileOutput, async () => {
+          const { scope, event } = await readEvent(eventId);
+          // The file holds the route: same rule as position in the streams
+          if (!scope.isSelf) {
+            throw new ToolError(
+              'Original files are served only to the athlete, on their own activities.',
+            );
+          }
+          if (!event.activity) {
+            throw new ToolError(
+              `Event ${eventId} is not an activity: use get_session for planned sessions.`,
+            );
+          }
+          const file = await prisma.activityFile.findUnique({
+            where: { eventActivityId: event.activity.eventActivityId },
+            select: { format: true, size: true, sha256: true },
+          });
+          if (!file) {
+            throw new ToolError(
+              `Activity ${eventId} has no original file: not every source sends one, and this OpenAthlete instance may not have kept it. get_activity_streams gives its recorded data.`,
+            );
+          }
+          const { token, expiresAt } = signFileLink(
+            deps.config.get('JWT_SECRET_KEY'),
+            { eventId, grantId: ctx.principal.grantId },
+          );
+          return {
+            eventId,
+            format: file.format,
+            sizeBytes: file.size,
+            sha256: file.sha256,
+            url: `${mcpUrls(deps.config).resource}/files/${token}`,
+            expiresAt: expiresAt.toISOString(),
+          };
+        }),
+    );
+  }
+
   registerTool(
     server,
     'get_activities',
@@ -663,8 +776,7 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
     'list_workout_templates',
     {
       title: 'Workout library',
-      description:
-        "The user's saved session templates, and those of the clubs they coach in, with their structured workouts: reuse them when planning, by passing their workoutSteps to plan_sessions.",
+      description: `The user's saved session templates, and those of the clubs they coach in, with their structured workouts: reuse them when planning${ctx.mentionsWriteTools ? ', by passing their workoutSteps to plan_sessions' : ''}.`,
       inputSchema: {
         search: z.string().max(100).optional().describe('Part of the name'),
       },

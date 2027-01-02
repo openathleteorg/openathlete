@@ -502,6 +502,9 @@ export function workoutZwo(event: Event, options: ZwoOptions = {}) {
   return { xml, durationSeconds, hasRanges, hasRpe, hasFreeRide };
 }
 
-export function workoutZwoFileName(event: Pick<Event, 'name' | 'startDate'>) {
-  return workoutFileName(event, 'zwo');
+export function workoutZwoFileName(
+  event: Pick<Event, 'name' | 'startDate'>,
+  timeZone?: string | null,
+) {
+  return workoutFileName(event, 'zwo', timeZone);
 }

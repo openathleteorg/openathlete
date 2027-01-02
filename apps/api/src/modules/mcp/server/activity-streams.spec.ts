@@ -18,6 +18,18 @@ function everySecond(
 }
 
 describe('averageStreams', () => {
+  it('averages the power measured, not the gaps', () => {
+    const stream = everySecond(60, () => 120);
+    const result = averageStreams(
+      {
+        ...stream,
+        watts: stream.time!.map((s) => (s >= 10 && s < 20 ? null : 200)),
+      },
+      { intervalSeconds: 30 },
+    );
+    expect(result?.watts).toEqual([200, 200]);
+  });
+
   it('averages each channel over the interval', () => {
     const result = averageStreams(
       everySecond(60, (s) => (s < 30 ? 120 : 150)),
@@ -107,6 +119,23 @@ describe('averageStreams', () => {
     // 270 held 60 s and 290 held 30 s, then 290 for the 30 s before the walk
     expect(result?.stanceTime?.[0]).toBeCloseTo(276.67);
     expect(result?.stanceTime?.slice(1)).toEqual([290, null, 300]);
+  });
+
+  it.each([
+    'verticalOscillation',
+    'verticalRatio',
+    'stepLength',
+    'respiration',
+  ] as const)('skips the nulls of %s rather than counting zero', (channel) => {
+    const result = averageStreams(
+      {
+        time: [0, 10, 20, 30, 40, 50, 60],
+        [channel]: [80, null, null, null, 90, 90, 90],
+      },
+      { intervalSeconds: 20 },
+    );
+
+    expect(result?.[channel]).toEqual([80, null, 90]);
   });
 
   it('widens the interval to stay under the point cap, and says so', () => {

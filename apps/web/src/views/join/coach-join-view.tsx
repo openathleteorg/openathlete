@@ -5,14 +5,14 @@ import {
 import { LoadingScreen } from '@/components/loading-screen';
 import { Button } from '@/components/ui/button';
 import { useAuthContext } from '@/contexts/auth';
-import {
-  coachJoinErrorMessage,
-  toastCoachJoined,
-} from '@/hooks/use-pending-coach-join';
 import { m } from '@/paraglide/messages';
 import { getPath } from '@/routes/paths';
 import { AnalyticsEvent } from '@/utils/analytics-events';
-import { rememberCoachJoinToken } from '@/utils/coach-join';
+import {
+  forgetCoachJoinToken,
+  rememberCoachJoinToken,
+} from '@/utils/coach-join';
+import { athleteLimitOf } from '@/utils/coach-plans';
 import { isAxiosError } from 'axios';
 import { Check } from 'lucide-react';
 import { usePostHog } from 'posthog-js/react';
@@ -20,7 +20,38 @@ import { useEffect } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
-import { coachJoinTokenSchema } from '@openathlete/shared';
+import {
+  AcceptCoachJoinLinkResponseDto,
+  coachJoinTokenSchema,
+} from '@openathlete/shared';
+
+/** The toast for a join link the API refused, or null for a network error */
+function coachJoinErrorMessage(error: unknown): string | null {
+  if (!isAxiosError(error) || !error.response) return null;
+  const { status, data } = error.response;
+  const message = String(
+    (data as { message?: unknown } | undefined)?.message ?? '',
+  );
+  if (status === 404) return m.join_link_invalid_title();
+  // Servers before December 2026 refused an athlete at the coach's limit
+  if (athleteLimitOf(error) !== null) return m.join_link_limit_reached();
+  if (status === 400 && message.includes('own link')) {
+    return m.join_link_own_link();
+  }
+  if (status >= 400 && status < 500) return m.join_link_accept_failed();
+  return null;
+}
+
+function toastCoachJoined(result: AcceptCoachJoinLinkResponseDto) {
+  if (result.waiting) {
+    // The coach has no room left: the answer waits for them
+    toast.info(m.join_link_waiting({ coach: result.coachName }));
+  } else if (result.alreadyLinked) {
+    toast.info(m.join_link_already_joined({ coach: result.coachName }));
+  } else {
+    toast.success(m.join_link_joined({ coach: result.coachName }));
+  }
+}
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
@@ -58,6 +89,9 @@ function ConfirmJoin({ token }: { token: string }) {
   const navigate = useNavigate();
   const { data, isLoading, isError } = useCoachJoinLinkInfoQuery(token);
   const accept = useAcceptCoachJoinLinkMutation();
+
+  // The question is asked once, whatever the answer
+  useEffect(forgetCoachJoinToken, []);
 
   if (isLoading) return <LoadingScreen />;
   if (
@@ -114,7 +148,7 @@ function Invitation({ token }: { token: string }) {
   const { data, isLoading, isError } = useCoachJoinLinkInfoQuery(token);
   const posthog = usePostHog();
 
-  // Kept through sign-up or login, then spent by the dashboard
+  // Kept through sign-up or login, then confirmed on this page
   useEffect(() => {
     if (data) rememberCoachJoinToken(token);
   }, [data, token]);

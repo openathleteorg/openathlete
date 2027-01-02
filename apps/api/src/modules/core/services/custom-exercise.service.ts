@@ -36,12 +36,21 @@ export class CustomExerciseService {
     };
   }
 
-  /** Users whose exercises `user` reads: themselves, their coaches, their athletes */
-  private async readableAuthors(user: AuthUser): Promise<number[]> {
+  /**
+   * Users whose exercises `user` reads: themselves, their coaches, their
+   * athletes. With `athleteIds`, only those of their athletes.
+   */
+  private async readableAuthors(
+    user: AuthUser,
+    athleteIds?: number[],
+  ): Promise<number[]> {
     const links = await this.prisma.coachAthlete.findMany({
       where: {
         OR: [
-          { userId: user.userId },
+          {
+            userId: user.userId,
+            ...(athleteIds && { athleteId: { in: athleteIds } }),
+          },
           ...(user.athlete ? [{ athleteId: user.athlete.athleteId }] : []),
         ],
       },
@@ -53,8 +62,11 @@ export class CustomExerciseService {
     ].filter((id, index, ids) => ids.indexOf(id) === index);
   }
 
-  async list(user: AuthUser): Promise<CustomExerciseDto[]> {
-    const authors = await this.readableAuthors(user);
+  async list(
+    user: AuthUser,
+    { athleteIds }: { athleteIds?: number[] } = {},
+  ): Promise<CustomExerciseDto[]> {
+    const authors = await this.readableAuthors(user, athleteIds);
     const exercises = await this.prisma.customExercise.findMany({
       where: { userId: { in: authors } },
       orderBy: { name: 'asc' },

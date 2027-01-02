@@ -79,6 +79,7 @@ model GarminPersonalImportIncident {
   windowEnd     DateTime                 @db.Date @map("window_end")
   stage         String
   reason        String
+  quarantineVersion Int?                 @map("quarantine_version")
   occurrences   Int                      @default(1)
   firstSeenAt   DateTime                 @default(now()) @map("first_seen_at")
   lastSeenAt    DateTime                 @default(now()) @map("last_seen_at")

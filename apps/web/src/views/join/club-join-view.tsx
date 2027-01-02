@@ -3,22 +3,39 @@ import { clubRoleLabel } from '@/components/clubs/club-role';
 import { LoadingScreen } from '@/components/loading-screen';
 import { Button } from '@/components/ui/button';
 import { useAuthContext } from '@/contexts/auth';
-import {
-  clubJoinErrorMessage,
-  toastClubJoined,
-} from '@/hooks/use-pending-club-join';
 import { m } from '@/paraglide/messages';
 import { clubPath, getPath } from '@/routes/paths';
-import { rememberClubJoinToken } from '@/utils/club-join';
+import { forgetClubJoinToken, rememberClubJoinToken } from '@/utils/club-join';
 import { isAxiosError } from 'axios';
 import { useEffect } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import {
+  AcceptClubJoinLinkResponseDto,
+  CLUB_CLOSED_ERROR,
   ClubJoinLinkInfoDto,
   clubJoinTokenParamsSchema,
 } from '@openathlete/shared';
+
+function toastClubJoined(result: AcceptClubJoinLinkResponseDto) {
+  if (result.alreadyMember) {
+    toast.info(m.club_join_already_member({ club: result.clubName }));
+  } else {
+    toast.success(m.club_join_joined({ club: result.clubName }));
+  }
+}
+
+/** The toast for a link the API refused, or null for a network error */
+function clubJoinErrorMessage(error: unknown): string | null {
+  if (!isAxiosError(error) || !error.response) return null;
+  const { status } = error.response;
+  if (status === 404) return m.join_link_invalid_title();
+  const code = (error.response.data as { code?: unknown } | undefined)?.code;
+  if (code === CLUB_CLOSED_ERROR) return m.club_closed_join();
+  if (status >= 400 && status < 500) return m.club_join_failed();
+  return null;
+}
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
@@ -107,6 +124,9 @@ function ConfirmJoin({ token }: { token: string }) {
   const { data, isLoading, isError } = useClubJoinInfoQuery(token);
   const accept = useAcceptClubJoinMutation();
 
+  // The question is asked once, whatever the answer
+  useEffect(forgetClubJoinToken, []);
+
   if (isLoading) return <LoadingScreen />;
   if (
     isError ||
@@ -155,7 +175,7 @@ function ConfirmJoin({ token }: { token: string }) {
 function Invitation({ token }: { token: string }) {
   const { data, isLoading, isError } = useClubJoinInfoQuery(token);
 
-  // Kept through sign-up or login, then spent by the dashboard
+  // Kept through sign-up or login, then confirmed on this page
   useEffect(() => {
     if (data?.acceptsMembers) rememberClubJoinToken(token);
   }, [data, token]);

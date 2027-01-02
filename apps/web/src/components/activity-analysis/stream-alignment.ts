@@ -1,7 +1,12 @@
 import { ActivityStream, SPORT_TYPE } from '@openathlete/shared';
 
 import { XAxisKind } from './stream-range';
-import { TrackKey, buildChartRows, sportTrackOrder } from './tracks';
+import {
+  FIXED_EXTENTS,
+  TrackKey,
+  buildChartRows,
+  sportTrackOrder,
+} from './tracks';
 
 /**
  * What two activities are lined up on: distance covered, time since the
@@ -224,7 +229,10 @@ export function readingAt(
   return { state: 'value', value: before + (after - before) * share };
 }
 
-/** The extent of a track over both activities, padded, for a shared scale */
+/**
+ * The extent of a track over both activities, padded, for a shared scale, or
+ * its fixed one
+ */
 export function trackExtent(
   comparison: StreamComparison,
   track: TrackKey,
@@ -239,6 +247,8 @@ export function trackExtent(
     }
   }
   if (min > max) return null;
+  const fixed = FIXED_EXTENTS[track];
+  if (fixed) return fixed;
   const pad = (max - min) * 0.05 || 1;
   return [min - pad, max + pad];
 }

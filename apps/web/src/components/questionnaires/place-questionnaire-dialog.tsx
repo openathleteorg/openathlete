@@ -68,17 +68,20 @@ interface P {
   /** The day clicked in the calendar */
   date?: Date;
   athleteId?: number;
+  /** An athlete in their own calendar: nobody else is told */
+  forSelf?: boolean;
 }
 
 /**
- * Places one of the coach's questionnaires in an athlete's calendar, once or
- * repeated. The athlete is told when it opens.
+ * Places one of the user's questionnaires in an athlete's calendar or their
+ * own, once or repeated. The athlete is told when it opens.
  */
 export function PlaceQuestionnaireDialog({
   open,
   onClose,
   date,
   athleteId,
+  forSelf = false,
 }: P) {
   const queryClient = useQueryClient();
   const { data: questionnaires, isLoading } = useQuestionnairesQuery({
@@ -149,7 +152,9 @@ export function PlaceQuestionnaireDialog({
         );
         queryClient.invalidateQueries({ queryKey: [eventKeys.getMyEvents] });
       }
-      toast.success(m.questionnaire_placed());
+      toast.success(
+        forSelf ? m.event_created_successfully() : m.questionnaire_placed(),
+      );
       onClose();
     } catch {
       toast.error(m.questionnaire_place_failed());
@@ -163,7 +168,11 @@ export function PlaceQuestionnaireDialog({
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{m.plan_a_questionnaire()}</DialogTitle>
-          <DialogDescription>{m.questionnaire_place_hint()}</DialogDescription>
+          <DialogDescription>
+            {forSelf
+              ? m.questionnaire_place_hint_self()
+              : m.questionnaire_place_hint()}
+          </DialogDescription>
         </DialogHeader>
         {noQuestionnaire ? (
           <div className="space-y-4">
@@ -229,7 +238,7 @@ export function PlaceQuestionnaireDialog({
                 {m.cancel()}
               </Button>
               <Button type="submit" disabled={formState.isSubmitting}>
-                {m.questionnaire_send()}
+                {forSelf ? m.plan() : m.questionnaire_send()}
               </Button>
             </DialogFooter>
           </FormProvider>

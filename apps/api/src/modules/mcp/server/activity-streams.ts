@@ -188,8 +188,8 @@ export function averageStreams(
     cadence: () => mean(stream.cadence, (v) => v > 0),
     watts: () => mean(stream.watts, (v) => v >= 0),
     distance: () => distanceAtEnds(stream.distance),
-    // Null through a walk of over a minute, which the mean skips rather than
-    // counts as zero; the import bridges shorter ones
+    // Null through a walk of over 15 s (a minute for respiration), which the
+    // mean skips rather than counts as zero; the import bridges shorter gaps
     stanceTime: () => mean(stream.stanceTime, (v) => v > 0),
     verticalOscillation: () => mean(stream.verticalOscillation, (v) => v > 0),
     verticalRatio: () => mean(stream.verticalRatio, (v) => v > 0),

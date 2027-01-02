@@ -11,6 +11,7 @@ import {
   Inject,
   Injectable,
   Logger,
+  NotFoundException,
   Optional,
   forwardRef,
 } from '@nestjs/common';
@@ -36,6 +37,7 @@ import {
   isSportExcluded,
 } from '@openathlete/shared';
 
+import { peppersOf } from 'src/common/security/peppers';
 import { ActivityFileService } from 'src/modules/stored-files/activity-file.service';
 
 import { CoachActivityNoticeEvent } from '../../../events/coach-activity-notice.event';
@@ -50,7 +52,9 @@ import {
   PersonalCredentials,
 } from './garmin-personal-client';
 import {
+  PERSONAL_FIT_RULE_VERSION,
   PersonalActivityImportFailure,
+  canRetryIncident,
   personalActivityIncident,
   personalActivityReceiptIncident,
 } from './garmin-personal-import-incident';
@@ -67,7 +71,11 @@ export interface PersonalJob extends GarminPersonalSync {
   version: number;
   /** The hourly sync: what it creates is new. Manual ranges are history */
   automatic?: boolean;
+  /** Persist the order with the job: older jobs have an oldest-first checkpoint. */
+  windowOrder?: 'newest-first';
   rateLimitRetries?: number;
+  /** Retry only the incident owned by this connection, without searching the range. */
+  retryIncidentId?: number;
 }
 
 interface PersonalAttempt {
@@ -134,8 +142,8 @@ export function extractPersonalFit(zipBytes: Buffer): Buffer {
 }
 
 /** Garmin's activity search is proven for windows of at most 28 calendar
- * days; longer imports walk the whole range as consecutive windows, oldest
- * first, so a multi-year backfill reuses the same bounded request shape.
+ * days. Manual history starts at the requested end date. An older job's
+ * checkpoint counts windows from the start, so it must keep that order.
  * Windows are contiguous (no overlap), assuming Garmin's date filter is
  * inclusive of both bounds on the activity start date; the per-activity
  * (connectionId, externalId) dedup absorbs any boundary duplicate. On a long
@@ -146,19 +154,30 @@ export const PERSONAL_SYNC_WINDOW_DAYS = 28;
 export function syncWindows(
   startDate: string,
   endDate: string,
-  windowDays = PERSONAL_SYNC_WINDOW_DAYS,
+  order: 'newest-first' | 'oldest-first' = 'oldest-first',
 ): Array<{ startDate: string; endDate: string }> {
   const windows: Array<{ startDate: string; endDate: string }> = [];
+  const start = Date.parse(`${startDate}T00:00:00Z`);
   const end = Date.parse(`${endDate}T00:00:00Z`);
-  const span = (windowDays - 1) * 86400000;
-  let cursor = Date.parse(`${startDate}T00:00:00Z`);
-  while (cursor <= end) {
-    const windowEnd = Math.min(cursor + span, end);
+  const day = 86400000;
+  const span = (PERSONAL_SYNC_WINDOW_DAYS - 1) * day;
+  for (
+    let offset = 0;
+    offset <= end - start;
+    offset += PERSONAL_SYNC_WINDOW_DAYS * day
+  ) {
+    const windowStart =
+      order === 'newest-first'
+        ? Math.max(start, end - offset - span)
+        : start + offset;
+    const windowEnd =
+      order === 'newest-first'
+        ? end - offset
+        : Math.min(end, start + offset + span);
     windows.push({
-      startDate: new Date(cursor).toISOString().slice(0, 10),
+      startDate: new Date(windowStart).toISOString().slice(0, 10),
       endDate: new Date(windowEnd).toISOString().slice(0, 10),
     });
-    cursor = windowEnd + 86400000;
   }
   return windows;
 }
@@ -179,7 +198,7 @@ export class GarminPersonalService {
     @Optional() private readonly emitter?: EventEmitter2,
     @Optional() private readonly files?: ActivityFileService,
   ) {
-    this.cipher = new GarminPersonalCipher(config.getOrThrow('HASH_PEPPER'));
+    this.cipher = new GarminPersonalCipher(peppersOf(config));
   }
 
   private async athlete(userId: number) {
@@ -471,10 +490,25 @@ export class GarminPersonalService {
     range: GarminPersonalSync,
     automatic = false,
   ): Promise<GarminPersonalSyncResponse> {
+    return this.queueActivity(userId, { range, automatic });
+  }
+
+  async retryIncident(userId: number, incidentId: number) {
+    if (incidentId < 1 || incidentId > 2147483647)
+      throw new BadRequestException('invalid_incident');
+    return this.queueActivity(userId, { incidentId });
+  }
+
+  private async queueActivity(
+    userId: number,
+    request:
+      | { range: GarminPersonalSync; automatic: boolean }
+      | { incidentId: number },
+  ): Promise<GarminPersonalSyncResponse> {
     if (!this.jobs) throw new BadRequestException('PROVIDER_NOT_CONFIGURED');
     const athleteId = await this.athlete(userId);
     await this.readConnection(athleteId);
-    const c = await this.prisma.$transaction(async (tx) => {
+    const queued = await this.prisma.$transaction(async (tx) => {
       await this.lock(tx, athleteId);
       const c = await tx.garminPersonalConnection.findUnique({
         where: { athleteId },
@@ -482,8 +516,24 @@ export class GarminPersonalService {
       if (!c?.encryptedCredentials || c.status === 'key_required')
         throw new BadRequestException('key_required');
       if (!c.activities) throw new BadRequestException('imports_disabled');
+      let work: GarminPersonalSync & { retryIncidentId?: number };
+      if ('incidentId' in request) {
+        const incident = await tx.garminPersonalImportIncident.findFirst({
+          where: { id: request.incidentId, connectionId: c.id },
+        });
+        if (!incident) throw new NotFoundException();
+        if (!canRetryIncident(incident))
+          throw new BadRequestException('incident_not_retryable');
+        work = {
+          startDate: incident.windowStart.toISOString().slice(0, 10),
+          endDate: incident.windowEnd.toISOString().slice(0, 10),
+          retryIncidentId: incident.id,
+        };
+      } else {
+        work = request.range;
+      }
       if (this.importInProgress(c)) return null;
-      return tx.garminPersonalConnection.update({
+      const updated = await tx.garminPersonalConnection.update({
         where: { id: c.id },
         data: {
           version: { increment: 1 },
@@ -495,13 +545,22 @@ export class GarminPersonalService {
           error: null,
         },
       });
+      return { c: updated, range: work };
     });
-    if (!c) return { queued: false };
+    if (!queued) return { queued: false };
+    const { c, range } = queued;
+    const automatic = 'range' in request && request.automatic;
     const jobId = `personal-${c.id}-${c.version}`;
     try {
       await this.jobs.add(
         'pull',
-        { connectionId: c.id, version: c.version, ...range, automatic },
+        {
+          connectionId: c.id,
+          version: c.version,
+          ...range,
+          automatic,
+          ...(automatic ? {} : { windowOrder: 'newest-first' }),
+        },
         {
           jobId,
           attempts: 3,
@@ -561,10 +620,14 @@ export class GarminPersonalService {
     const incidents = rows.flatMap((row) => {
       const parsed = garminPersonalIncidentSchema.safeParse({
         ...row,
+        retryable: canRetryIncident(row),
         windowStart: row.windowStart.toISOString().slice(0, 10),
         windowEnd: row.windowEnd.toISOString().slice(0, 10),
         firstSeenAt: row.firstSeenAt.toISOString(),
         lastSeenAt: row.lastSeenAt.toISOString(),
+        quarantined:
+          row.resolvedAt === null &&
+          row.quarantineVersion === PERSONAL_FIT_RULE_VERSION,
         resolvedAt: row.resolvedAt?.toISOString() ?? null,
       });
       return parsed.success ? [parsed.data] : [];
@@ -585,6 +648,30 @@ export class GarminPersonalService {
     }
   }
 
+  private async quarantinedActivities(
+    connectionId: number,
+    externalIds: string[],
+  ) {
+    const blocked = new Set<string>();
+    if (!externalIds.length) return blocked;
+    // One lookup per page. If diagnostics are unavailable, let imports proceed.
+    await this.bestEffort(async () => {
+      const incidents = await this.prisma.garminPersonalImportIncident.findMany(
+        {
+          where: {
+            connectionId,
+            externalId: { in: externalIds },
+            resolvedAt: null,
+            quarantineVersion: PERSONAL_FIT_RULE_VERSION,
+          },
+          select: { externalId: true },
+        },
+      );
+      for (const incident of incidents) blocked.add(incident.externalId);
+    });
+    return blocked;
+  }
+
   private async recordIncident(
     c: GarminPersonalConnection,
     activity: { activityId: string; activityName?: string },
@@ -592,6 +679,7 @@ export class GarminPersonalService {
     incident: {
       stage: GarminPersonalIncidentStage;
       reason: GarminPersonalIncidentReason;
+      quarantineVersion?: number;
     },
     occurrence: boolean,
   ) {
@@ -609,6 +697,7 @@ export class GarminPersonalService {
           windowStart: new Date(`${window.startDate}T00:00:00Z`),
           windowEnd: new Date(`${window.endDate}T00:00:00Z`),
           ...incident,
+          quarantineVersion: incident.quarantineVersion ?? null,
           lastSeenAt: new Date(),
           resolvedAt: null,
         };
@@ -651,6 +740,15 @@ export class GarminPersonalService {
         });
       });
     });
+  }
+
+  private async retryActivities(connectionId: number, id: number) {
+    // A queued incident may have been resolved or become ineligible.
+    const incident = await this.prisma.garminPersonalImportIncident.findFirst({
+      where: { id, connectionId },
+    });
+    if (!incident || !canRetryIncident(incident)) return [];
+    return [{ activityId: incident.externalId, activityName: incident.name }];
   }
 
   private async storeActivity(
@@ -775,11 +873,28 @@ export class GarminPersonalService {
     }
     let bytes: Buffer;
     let fit: ReturnType<typeof prepareManualFit>;
+    let validationRejected = false;
     try {
       bytes = extractPersonalFit(archive);
-      fit = prepareManualFit(
-        await new FitParserStrategy().parse(Uint8Array.from(bytes).buffer),
+      const parsed = await new FitParserStrategy().parse(
+        Uint8Array.from(bytes).buffer,
       );
+      const session = parsed.fit?.sessions[0];
+      const start = session?.startTime;
+      const seconds = Math.max(
+        Number(session?.totalElapsedTime) || 0,
+        Number(session?.totalTimerTime) || 0,
+        parsed.stream.time?.at(-1) ?? 0,
+      );
+      // The validator also rejects sessions ending in the future. Let those
+      // become eligible as time passes, even without a parser update.
+      validationRejected =
+        !!parsed.fit &&
+        !parsed.fit.decodeErrors &&
+        (!(start instanceof Date) ||
+          seconds > 7 * 86400 ||
+          start.getTime() + seconds * 1000 <= Date.now());
+      fit = prepareManualFit(parsed);
     } catch (error) {
       // Only explicit policy rejections are permanent. Corrupt/truncated files,
       // failed downloads, parse errors and database errors remain retryable.
@@ -796,7 +911,11 @@ export class GarminPersonalService {
           created: false,
         };
       }
-      throw new PersonalActivityImportFailure('parse', error);
+      throw new PersonalActivityImportFailure(
+        'parse',
+        error,
+        validationRejected,
+      );
     }
     // The sport is known once the file is read. The receipt keeps the next
     // syncs from downloading it again while the filter stays the same
@@ -904,7 +1023,7 @@ export class GarminPersonalService {
       return;
     }
     const owned = { ...c, leaseId };
-    const windows = syncWindows(job.startDate, job.endDate);
+    const windows = syncWindows(job.startDate, job.endDate, job.windowOrder);
     const saved = checkpointSchema.safeParse(c.activityCheckpoint);
     const checkpoint =
       saved.success &&
@@ -972,7 +1091,11 @@ export class GarminPersonalService {
           const window = windows[position];
           for (let start = 0; start < 1000; start += 100) {
             await persist();
-            const activities = await request(() =>
+            const incidentId = job.retryIncidentId;
+            const readPage = incidentId
+              ? () => this.retryActivities(c.id, incidentId)
+              : request;
+            const activities = await readPage(() =>
               this.client.activities(
                 credentials,
                 window.startDate,
@@ -980,7 +1103,15 @@ export class GarminPersonalService {
                 start,
               ),
             );
+            const blocked = await this.quarantinedActivities(
+              c.id,
+              activities.map((activity) => activity.activityId),
+            );
             for (const activity of activities) {
+              if (blocked.has(activity.activityId)) {
+                result.failed++;
+                continue;
+              }
               await persist();
               let incident: ReturnType<typeof personalActivityIncident> = null;
               let occurrence = true;

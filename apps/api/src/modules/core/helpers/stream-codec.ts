@@ -29,6 +29,7 @@ const DECIMALS: Partial<Record<string, number>> = {
   verticalRatio: 3,
   respiration: 3,
   stanceTime: 3,
+  leftRightBalance: 0,
 };
 
 /** Differences between neighbours, in units of the last decimal kept */

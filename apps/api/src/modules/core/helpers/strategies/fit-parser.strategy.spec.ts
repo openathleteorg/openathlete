@@ -1,3 +1,4 @@
+import { uncompressActivityStream } from '../activity-stream';
 import { extractGarminFitNutrition } from '../garmin';
 import { prepareManualFit } from '../manual-fit-import';
 import { FitParserStrategy } from './fit-parser.strategy';
@@ -106,6 +107,25 @@ describe('FitParserStrategy GPS', () => {
   });
 });
 
+describe('FitParserStrategy limits', () => {
+  it('stops decoding at the record that exceeds the limit', async () => {
+    const read = jest.spyOn(
+      (jest.requireMock('@garmin/fitsdk') as typeof sdk).Decoder.prototype,
+      'read',
+    );
+    const file = fitFile([], [0, 1, 2, 3, 4]);
+
+    await expect(new FitParserStrategy(2).parse(file)).rejects.toThrow(
+      'FIT_LIMIT',
+    );
+    expect(read.mock.results[0].value.messages.recordMesgs).toHaveLength(3);
+    await expect(new FitParserStrategy(5).parse(file)).resolves.toMatchObject({
+      stream: { time: [0, 1, 2, 3, 4] },
+    });
+    read.mockRestore();
+  });
+});
+
 /** The five fields, in the units the parser reports them in. */
 type Dynamics = {
   verticalOscillation?: number;
@@ -113,6 +133,7 @@ type Dynamics = {
   stepLength?: number;
   enhancedRespirationRate?: number;
   stanceTime?: number;
+  leftRightBalance?: number;
 };
 
 /** Values of a real run, so the numbers keep their order of size. */
@@ -204,19 +225,55 @@ describe('FitParserStrategy running dynamics', () => {
     expect(stream.stanceTime).toEqual([270, 280, 290]);
   });
 
-  it('leaves a walking pause open on contact time', async () => {
-    const { stream } = await new FitParserStrategy().parse(
-      dynamicsFitFile(
-        [dynamics(), dynamics(), undefined, dynamics()],
-        [0, 1, 100, 101],
-      ),
-    );
-    // A 99 s gap: the 60 s the other channels bridge is not enough here, and
-    // an open gap stays a null rather than an invented value
-    expect(stream.stanceTime).toEqual([277, 277, null, 277]);
-    // The other channels bridge the same gap and keep their length
-    expect(stream.stepLength).toEqual([1126, 1126, 1126, 1126]);
-  });
+  it.each([
+    { gap: 15, dynamicsOpen: false, respirationOpen: false },
+    { gap: 16, dynamicsOpen: true, respirationOpen: false },
+    { gap: 60, dynamicsOpen: true, respirationOpen: false },
+    { gap: 61, dynamicsOpen: true, respirationOpen: true },
+  ])(
+    'bridges running dynamics up to 15 s and respiration up to 60 s: $gap s',
+    async ({ gap, dynamicsOpen, respirationOpen }) => {
+      const { stream } = await new FitParserStrategy().parse(
+        dynamicsFitFile([dynamics(), undefined, dynamics()], [0, 8, gap]),
+      );
+      const series = (value: number, open: boolean) => [
+        value,
+        open ? null : value,
+        value,
+      ];
+      expect(stream.stanceTime).toEqual(series(277, dynamicsOpen));
+      expect(stream.verticalOscillation).toEqual(series(92.7, dynamicsOpen));
+      expect(stream.verticalRatio).toEqual(series(8.1, dynamicsOpen));
+      expect(stream.stepLength).toEqual(series(1126, dynamicsOpen));
+      expect(stream.respiration).toEqual(series(34.9, respirationOpen));
+    },
+  );
+
+  it.each([
+    { where: 'at the start', missing: 0, seconds: [0, 100, 101] },
+    { where: 'mid-run', missing: 1, seconds: [0, 100, 200] },
+    { where: 'at the end', missing: 2, seconds: [0, 1, 101] },
+  ])(
+    'keeps all five channels through the import with a long gap $where (#406)',
+    async ({ missing, seconds }) => {
+      const parsed = await new FitParserStrategy().parse(
+        dynamicsFitFile(
+          [0, 1, 2].map((i) => (i === missing ? undefined : dynamics())),
+          seconds,
+        ),
+      );
+      const { details, warnings } = prepareManualFit(parsed);
+      const stream = uncompressActivityStream(details.stream);
+      const open = (value: number) =>
+        [0, 1, 2].map((i) => (i === missing ? null : value));
+      expect(stream.stanceTime).toEqual(open(277));
+      expect(stream.verticalOscillation).toEqual(open(92.7));
+      expect(stream.verticalRatio).toEqual(open(8.1));
+      expect(stream.stepLength).toEqual(open(1126));
+      expect(stream.respiration).toEqual(open(34.9));
+      expect(warnings).not.toContain('FIT_INCOMPLETE_CHANNELS');
+    },
+  );
 
   it('leaves out all five when the file carries none', async () => {
     const { stream } = await new FitParserStrategy().parse(
@@ -228,6 +285,48 @@ describe('FitParserStrategy running dynamics', () => {
     expect(stream.respiration).toBeUndefined();
     expect(stream.stanceTime).toBeUndefined();
     expect(stream.heartrate).toEqual([140, 141, 142]);
+  });
+});
+
+describe('FitParserStrategy left/right balance', () => {
+  const RIGHT = 0x80;
+  const parse = async (balances: (number | undefined)[]) =>
+    new FitParserStrategy().parse(
+      dynamicsFitFile(
+        balances.map((leftRightBalance) =>
+          leftRightBalance === undefined ? undefined : { leftRightBalance },
+        ),
+      ),
+    );
+
+  it("stores the right leg's share", async () => {
+    const { stream } = await parse([RIGHT + 50, RIGHT + 47, RIGHT + 100]);
+    expect(stream.leftRightBalance).toEqual([50, 47, 100]);
+  });
+
+  it('reads the bare right flag as 0 % right', async () => {
+    const { stream } = await parse([RIGHT, RIGHT + 50]);
+    expect(stream.leftRightBalance).toEqual([0, 50]);
+  });
+
+  it('keeps even a one-second gap open', async () => {
+    const parsed = await parse([RIGHT + 48, undefined, RIGHT + 52]);
+    expect(parsed.stream.leftRightBalance).toEqual([48, null, 52]);
+    // The import accepts the null and keeps the channel
+    const { details } = prepareManualFit(parsed);
+    expect(details.incomplete).toBe(false);
+    expect(details.stream.leftRightBalance).toEqual([48, null, 52]);
+  });
+
+  it('leaves out a share of an unknown side or above 100 %', async () => {
+    const { stream } = await parse([50, RIGHT + 101, RIGHT + 49]);
+    expect(stream.leftRightBalance).toEqual([null, null, 49]);
+    expect((await parse([50, 51])).stream.leftRightBalance).toBeUndefined();
+  });
+
+  it('leaves the channel out when the file carries none', async () => {
+    const { stream } = await parse([undefined, undefined]);
+    expect(stream.leftRightBalance).toBeUndefined();
   });
 });
 

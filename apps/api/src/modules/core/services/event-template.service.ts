@@ -83,6 +83,9 @@ function copySteps(steps: StepRow[]) {
     exerciseRef: step.exerciseRef,
     tempo: step.tempo,
     side: step.side,
+    swimStroke: step.swimStroke,
+    swimDrill: step.swimDrill,
+    swimEquipment: step.swimEquipment,
     targets: {
       create: step.targets.map(copyTarget),
     },
@@ -105,6 +108,9 @@ function copySteps(steps: StepRow[]) {
                 exerciseRef: childStep.exerciseRef,
                 tempo: childStep.tempo,
                 side: childStep.side,
+                swimStroke: childStep.swimStroke,
+                swimDrill: childStep.swimDrill,
+                swimEquipment: childStep.swimEquipment,
                 targets: {
                   create: childStep.targets.map(copyTarget),
                 },

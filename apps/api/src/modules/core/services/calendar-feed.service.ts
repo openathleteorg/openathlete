@@ -175,15 +175,42 @@ function newToken(): string {
 }
 
 /**
- * Events fill their days, which are the athlete's and not UTC's, or one near
- * midnight would move to the neighbouring day. An all-day end is exclusive,
- * hence the extra day.
+ * Where a session stands when nobody chose its hour: midday for the event
+ * dialog and the assistants, 08:00 for templates and drops, midnight for
+ * imported days.
+ */
+const UNCHOSEN_HOURS = ['00:00', '08:00', '12:00'];
+const DEFAULT_DURATION_S = 3600;
+
+/**
+ * A session or race planned at an hour takes that hour, for the duration it
+ * plans. The others fill their days, which are the athlete's and not UTC's,
+ * or one near midnight would move to the neighbouring day. An all-day end is
+ * exclusive, hence the extra day.
+ *
+ * shortcut: a session set at 08:00 or 12:00 sharp on purpose stays all-day,
+ * until events say whether their hour was chosen.
  */
 function feedDates(
-  event: { startDate: Date; endDate: Date },
+  event: {
+    startDate: Date;
+    endDate: Date;
+    training: { goalDuration: number | null } | null;
+    competition: { goalDuration: number | null } | null;
+  },
   timeZone: string,
-): { start: Date; end: Date; allDay: true } {
+): { start: Date; end: Date; allDay: boolean } {
   const { startDate, endDate } = event;
+  const planned = event.training ?? event.competition;
+  const hour = formatZoned(startDate, timeZone).slice(11, 16);
+  if (planned && !UNCHOSEN_HOURS.includes(hour)) {
+    const seconds = planned.goalDuration || DEFAULT_DURATION_S;
+    return {
+      start: startDate,
+      end: new Date(startDate.getTime() + seconds * 1000),
+      allDay: false,
+    };
+  }
   const lastInstant = new Date(
     Math.max(startDate.getTime(), endDate.getTime() - 1),
   );

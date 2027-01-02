@@ -3,10 +3,11 @@ import { z } from 'zod';
 import { ENV } from '../environment.enum';
 import { NODE_ENV } from '../node-environment.enum';
 
-// Secrets that were shipped as defaults in docker-compose.yml. Instances
-// must not run with them since they are public.
+// Secrets shipped as defaults in docker-compose.yml and in the example
+// file. Instances must not run with them since they are public.
 const PUBLIC_JWT_SECRETS = [
   'dev-jwt-secret-key-change-in-production-min-32-chars-long',
+  'your-jwt-secret-key-change-this-in-production',
 ];
 
 /**
@@ -55,6 +56,13 @@ export const ApiEnvSchema = z
       .string()
       .min(1, 'HASH_PEPPER is required for password hashing security')
       .describe('Secret pepper value used for password hashing'),
+
+    HASH_PEPPER_PREVIOUS: z
+      .string()
+      .optional()
+      .describe(
+        'The pepper HASH_PEPPER replaced: passwords and saved keys made with it keep working',
+      ),
 
     JWT_SECRET_KEY: z
       .string()
@@ -874,6 +882,18 @@ export const ApiEnvSchema = z
       .transform((val) => val === 'true')
       .describe(
         'true to keep the original file (FIT, GPX, TCX) of each newly imported activity in the S3_* bucket. Default: off',
+      ),
+
+    ACTIVITY_FILE_RETENTION_DAYS: z
+      .string()
+      .regex(
+        /^[1-9]\d{0,4}$/,
+        'ACTIVITY_FILE_RETENTION_DAYS must be a number of days, from 1 to 99999',
+      )
+      .optional()
+      .transform((val) => (val === undefined ? undefined : Number(val)))
+      .describe(
+        'Days an original activity file is kept after its import, then deleted; the activity stays. Unset: kept as long as the activity',
       ),
 
     // Firebase

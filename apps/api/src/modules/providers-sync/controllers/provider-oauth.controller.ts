@@ -5,6 +5,7 @@ import { ZodValidationPipe } from 'nestjs-zod';
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   Get,
   Headers,
@@ -45,6 +46,7 @@ import {
   CorosRegion,
   ImportAllActivitiesDto,
   ProviderPreferencesDto,
+  STRAVA_CONNECTION_LIMIT_ERROR,
   getProviderSyncCapabilities,
   importAllActivitiesDtoSchema,
   isFullImportInProgress,
@@ -420,6 +422,17 @@ export class ProviderOAuthController {
           throw new Error(`Provider ${provider} not supported`);
       }
     } catch (error) {
+      // Strava limits how many athletes an app may connect
+      if (
+        providerEnum === ConnectorProvider.STRAVA &&
+        isAxiosError(error) &&
+        error.response?.status === 403
+      ) {
+        throw new ConflictException({
+          code: STRAVA_CONNECTION_LIMIT_ERROR,
+          message: 'Strava accepts no more connections from this app',
+        });
+      }
       // The code was already used, or has expired: the user only has to connect again
       if (isAxiosError(error) && error.response?.status === 400) {
         throw new BadRequestException(
@@ -439,7 +452,7 @@ export class ProviderOAuthController {
   @ApiOperation({
     summary: 'Disconnect provider account',
     description:
-      "Disconnects a connected provider account by revoking access and marking the account as revoked. For Garmin, calls the deleteUserRegistration API before revoking. For Suunto, calls the deauthorize API before revoking. The provider account status is updated to 'revoked' instead of being deleted, preserving historical data.",
+      "Disconnects a connected provider account by revoking access and marking the account as revoked. For Garmin, calls the deleteUserRegistration API before revoking. For Suunto and Strava, calls the deauthorize API before revoking. The provider account status is updated to 'revoked' instead of being deleted, preserving historical data.",
   })
   @ApiParam({
     name: 'provider',
@@ -503,6 +516,10 @@ export class ProviderOAuthController {
 
     if (providerEnum === ConnectorProvider.POLAR) {
       await this.polarProviderService.disconnect(account);
+    }
+
+    if (providerEnum === ConnectorProvider.STRAVA) {
+      await this.stravaProviderService.disconnect(account);
     }
 
     // Update status to revoked instead of deleting
@@ -1175,6 +1192,7 @@ export class ProviderOAuthController {
       object_id: number;
       owner_id: number;
       aspect_type: 'create' | 'update' | 'delete';
+      subscription_id?: number;
     },
   ) {
     await this.stravaProviderService.handleWebhook(body);

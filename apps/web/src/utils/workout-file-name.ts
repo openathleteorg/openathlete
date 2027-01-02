@@ -1,8 +1,9 @@
-import type { Event } from '@openathlete/shared';
+import { type Event, isTimeZone } from '@openathlete/shared';
 
 export function workoutFileName(
   event: Pick<Event, 'name' | 'startDate'>,
   format: 'fit' | 'zwo',
+  timeZone?: string | null,
 ) {
   const name =
     event.name
@@ -12,9 +13,16 @@ export function workoutFileName(
       .replace(/\s+/g, '-')
       .slice(0, 60) || 'workout';
   const date = new Date(event.startDate);
-  const day = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(
-    2,
-    '0',
-  )}-${String(date.getDate()).padStart(2, '0')}`;
-  return `${day}-${name}.${format}`;
+  // Match workout sync: the athlete's day, with UTC for missing or invalid zones.
+  const zone = timeZone && isTimeZone(timeZone) ? timeZone : 'UTC';
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: zone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date);
+  const { year, month, day } = Object.fromEntries(
+    parts.map(({ type, value }) => [type, value]),
+  );
+  return `${year}-${month}-${day}-${name}.${format}`;
 }

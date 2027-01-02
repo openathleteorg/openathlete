@@ -35,6 +35,7 @@ import {
 } from '@openathlete/shared';
 import { ApiEnvSchemaType } from '@openathlete/shared';
 
+import { peppersOf } from 'src/common/security/peppers';
 import { formatZoned, validTimeZone } from 'src/common/utils/time-zone';
 import { SendEmailEvent } from 'src/events/send-email.event';
 import { AiCredentialCipher } from 'src/modules/ai/services/ai-credential-cipher';
@@ -51,6 +52,7 @@ import {
 import {
   ArchiveTooLargeError,
   type UploadedFile,
+  baseName,
   expandFiles,
 } from './archive';
 import { detectSource } from './detect';
@@ -181,7 +183,7 @@ export class MigrationService {
     @Optional() private readonly analytics?: AnalyticsService,
   ) {
     this.cipher = new AiCredentialCipher(
-      config.get('HASH_PEPPER'),
+      peppersOf(config),
       'openathlete/migration-credentials',
     );
   }
@@ -550,6 +552,7 @@ export class MigrationService {
       user,
       athleteId: row.athleteId,
       language,
+      planName: baseName(keptFiles(row.files)[0]?.name ?? ''),
     };
     return { bundle, target, uploads };
   }

@@ -97,7 +97,8 @@ export class CoachAPI {
     Array<{
       coachInvitationId: number;
       email: string;
-      token: string | null;
+      /** The athlete's name is kept until the coach confirms their address */
+      emailUnconfirmed?: boolean;
       status: 'PENDING' | 'ACCEPTED' | 'REJECTED';
       athleteUserId: number;
       coachUserId: number | null;
@@ -113,6 +114,11 @@ export class CoachAPI {
   > {
     const res = await client.get(routes.coach.getPendingInvitations);
     return res.data;
+  }
+
+  /** The token of the invitation email proves who reads the mailbox */
+  static async confirmInvitationEmail(token: string): Promise<void> {
+    await client.post(routes.coach.confirmInvitationEmail, { token });
   }
 
   static async acceptInvitation(invitationId: number): Promise<void> {

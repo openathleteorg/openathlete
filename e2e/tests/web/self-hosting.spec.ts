@@ -172,23 +172,25 @@ for (const importHistory of [true, false]) {
   });
 }
 
-test('rejects a Concept2 callback with the wrong state', async ({ page }) => {
-  let tokenRequests = 0;
-  await page.route('**/api/provider/concept2/token', async (route) => {
-    tokenRequests++;
-    await route.fulfill({ json: {} });
+for (const provider of ['concept2', 'strava'])
+  test(`rejects a ${provider} callback with the wrong state`, async ({
+    page,
+  }) => {
+    let tokenRequests = 0;
+    await page.route(`**/api/provider/${provider}/token`, async (route) => {
+      tokenRequests++;
+      await route.fulfill({ json: {} });
+    });
+    await page.goto('/dashboard/settings?tab=connectors');
+    const key = `oauth_state_${provider.toUpperCase()}`;
+    await page.evaluate((name) => localStorage.setItem(name, 'expected'), key);
+    await page.goto(`/auth/callback/${provider}?code=test-code&state=wrong`);
+    await expect(page.getByText('Invalid provider')).toBeVisible();
+    expect(tokenRequests).toBe(0);
+    expect(
+      await page.evaluate((name) => localStorage.getItem(name), key),
+    ).toBeNull();
   });
-  await page.goto('/dashboard/settings?tab=connectors');
-  await page.evaluate(() =>
-    localStorage.setItem('oauth_state_CONCEPT2', 'expected'),
-  );
-  await page.goto('/auth/callback/concept2?code=test-code&state=wrong');
-  await expect(page.getByText('Invalid provider')).toBeVisible();
-  expect(tokenRequests).toBe(0);
-  expect(
-    await page.evaluate(() => localStorage.getItem('oauth_state_CONCEPT2')),
-  ).toBeNull();
-});
 
 test('keeps coach search requests on a bare instance', async ({ request }) => {
   const athlete = await createAthlete(request);

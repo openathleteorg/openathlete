@@ -8,6 +8,7 @@ import {
 
 import {
   HeartRateProfile,
+  InsufficientPowerCoverageError,
   PlannedTrimpEstimationInput,
   PlannedWorkoutStep,
   activityDayStart,
@@ -151,8 +152,22 @@ describe('calculateNormalizedPower', () => {
     expect(calculateNormalizedPower(watts, time)).toBeCloseTo(expected, 6);
   });
 
-  it('returns 0 for an empty stream', () => {
+  it('leaves a dropout out instead of counting it as 0 W', () => {
+    const time = Array.from({ length: 3600 }, (_, i) => i);
+    const dropout = time.map((t) => (t >= 600 && t < 900 ? null : 200));
+    expect(calculateNormalizedPower(dropout, time)).toBeCloseTo(200, 5);
+    expect(calculateNormalizedPower(dropout)).toBeCloseTo(200, 5);
+  });
+
+  it('still counts a real 0 W sample', () => {
+    const time = Array.from({ length: 3600 }, (_, i) => i);
+    const coasting = time.map((t) => (t >= 600 && t < 900 ? 0 : 200));
+    expect(calculateNormalizedPower(coasting, time)).toBeLessThan(199);
+  });
+
+  it('returns 0 without any power sample', () => {
     expect(calculateNormalizedPower([])).toBe(0);
+    expect(calculateNormalizedPower([null, null], [0, 1])).toBe(0);
   });
 });
 
@@ -196,6 +211,33 @@ describe('calculateTssFromStream', () => {
     // The sample before the stop still stands for 15 s, as in the records
     expect(result.duration).toBe(65);
     expect(result.method).toBe('STREAM');
+  });
+
+  it('scores power over 80 % of the recorded time, and not below', () => {
+    const time = Array.from({ length: 1001 }, (_, i) => i);
+    const missing = (seconds: number) =>
+      time.map((t) => (t < seconds ? null : 200));
+    const result = calculateTssFromStream({ watts: missing(200), time }, 200);
+    // The whole ride counts, not only the part with power
+    expect(result.duration).toBe(1000);
+    expect(result.normalizedPower).toBeCloseTo(200, 5);
+    expect(() =>
+      calculateTssFromStream({ watts: missing(201), time }, 200),
+    ).toThrow(InsufficientPowerCoverageError);
+  });
+
+  it('counts coasting at 0 W as power data', () => {
+    const time = Array.from({ length: 1001 }, (_, i) => i);
+    const watts = time.map((t) => (t < 500 ? 0 : 200));
+    expect(calculateTssFromStream({ watts, time }, 200).duration).toBe(1000);
+  });
+
+  it('weighs the missing power by time, a stop for 15 s at most', () => {
+    // No power before an hour's stop: 15 s missing out of 115 s
+    const time = [0, 3600, 3610, 3620, 3630, 3640, 3650, 3660, 3670, 3680];
+    time.push(3690, 3700);
+    const watts = time.map((t) => (t === 0 ? null : 200));
+    expect(calculateTssFromStream({ watts, time }, 200).duration).toBe(115);
   });
 
   it('throws without power or time data', () => {

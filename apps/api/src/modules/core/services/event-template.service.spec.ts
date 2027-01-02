@@ -63,6 +63,9 @@ const workout = {
       exerciseRef: null,
       tempo: null,
       side: null,
+      swimStroke: 'BUTTERFLY',
+      swimDrill: 'KICK',
+      swimEquipment: 'FINS',
       targets: [percentTarget, zoneTarget],
       repeatBlock: {
         repetitions: 5,
@@ -81,6 +84,9 @@ const workout = {
             exerciseRef: 'c:barbell-full-squat',
             tempo: '3-1-X-0',
             side: 'LEFT',
+            swimStroke: 'FREESTYLE',
+            swimDrill: 'PULL',
+            swimEquipment: 'PULL_BUOY',
             targets: [{ ...percentTarget, metricType: 'HR_MAX' }],
           },
         ],
@@ -89,17 +95,20 @@ const workout = {
   ],
 };
 
-type StrengthStepFields = {
+type SportStepFields = {
   exerciseRef?: string | null;
   tempo?: string | null;
   side?: string | null;
+  swimStroke?: string | null;
+  swimDrill?: string | null;
+  swimEquipment?: string | null;
 };
 
 type CreatedWorkout = {
   data: {
     steps: {
       create: Array<
-        StrengthStepFields & {
+        SportStepFields & {
           targets: {
             create: Array<{
               metricType: string | null;
@@ -113,7 +122,7 @@ type CreatedWorkout = {
               timeCapSeconds?: number | null;
               childSteps: {
                 create: Array<
-                  StrengthStepFields & {
+                  SportStepFields & {
                     targets: { create: Array<{ metricType: string | null }> };
                   }
                 >;
@@ -138,13 +147,18 @@ function metricTypes(call: CreatedWorkout) {
 
 const user = { userId: 7, athlete: { athleteId: 70 } } as unknown as AuthUser;
 
-/** What a strength session needs beyond an endurance one */
-function strengthFields(call: CreatedWorkout) {
+/** What strength and swimming steps hold beyond the others */
+function sportFields(call: CreatedWorkout) {
   const step = call.data.steps.create[0];
   const repeat = step.repeatBlock?.create;
   const child = repeat?.childSteps.create[0];
   return {
-    step: { exerciseRef: step.exerciseRef, tempo: step.tempo, side: step.side },
+    step: {
+      exerciseRef: step.exerciseRef,
+      tempo: step.tempo,
+      side: step.side,
+      swim: [step.swimStroke, step.swimDrill, step.swimEquipment],
+    },
     repeat: {
       kind: repeat?.kind,
       intervalSeconds: repeat?.intervalSeconds,
@@ -154,17 +168,24 @@ function strengthFields(call: CreatedWorkout) {
       exerciseRef: child?.exerciseRef,
       tempo: child?.tempo,
       side: child?.side,
+      swim: [child?.swimStroke, child?.swimDrill, child?.swimEquipment],
     },
   };
 }
 
-const STRENGTH_FIELDS = {
-  step: { exerciseRef: null, tempo: null, side: null },
+const SPORT_FIELDS = {
+  step: {
+    exerciseRef: null,
+    tempo: null,
+    side: null,
+    swim: ['BUTTERFLY', 'KICK', 'FINS'],
+  },
   repeat: { kind: 'EMOM', intervalSeconds: 60, timeCapSeconds: null },
   child: {
     exerciseRef: 'c:barbell-full-squat',
     tempo: '3-1-X-0',
     side: 'LEFT',
+    swim: ['FREESTYLE', 'PULL', 'PULL_BUOY'],
   },
 };
 
@@ -283,11 +304,11 @@ describe('EventTemplateService', () => {
   });
 
   it('keeps the exercises and the repeat kind when saving a template', async () => {
-    expect(strengthFields(await saveTemplate())).toEqual(STRENGTH_FIELDS);
+    expect(sportFields(await saveTemplate())).toEqual(SPORT_FIELDS);
   });
 
   it('keeps the exercises and the repeat kind when planning from a template', async () => {
-    expect(strengthFields(await plannedWorkout())).toEqual(STRENGTH_FIELDS);
+    expect(sportFields(await plannedWorkout())).toEqual(SPORT_FIELDS);
   });
 
   it('names the zones of the source athlete when saving a template', async () => {

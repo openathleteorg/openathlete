@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Event } from '@openathlete/shared';
 
 import {
+  cachedCalendarEvents,
   calendarMonthKey,
   calendarMonths,
   fetchCalendarMonths,
@@ -125,6 +126,24 @@ describe('calendar month cache', () => {
       await read(10, 12, 'calendar-summary');
       await read(10, 12, undefined, 2);
       expect(fetchEvents).toHaveBeenCalledTimes(4);
+    } finally {
+      cache.clear();
+    }
+  });
+
+  it('previews nothing while the visible month itself is missing', async () => {
+    const { cache, read } = setup([event(1, date(10)), event(2, date(11))]);
+    const preview = (from: number, to: number) =>
+      cachedCalendarEvents({
+        cache,
+        isCoach: true,
+        athleteId: 1,
+        range: range(from, to),
+      })?.map((item) => item.eventId);
+    try {
+      await read(10, 10);
+      expect(preview(9, 11)).toEqual([1]);
+      expect(preview(10, 12)).toBeUndefined();
     } finally {
       cache.clear();
     }

@@ -7,6 +7,7 @@ import {
   WORKOUT_TARGET_TYPE,
 } from '../../misc';
 import {
+  createWorkoutStepDtoSchema,
   createWorkoutStepTargetSchema,
   zoneReferenceSchema,
 } from './workout.dto';
@@ -34,6 +35,25 @@ describe('createWorkoutStepTargetSchema', () => {
 
       expect(parsed.success).toBe(true);
     }
+  });
+});
+
+describe('createWorkoutStepDtoSchema', () => {
+  it('takes a known stroke, none, and refuses another', () => {
+    const accepts = (swimStroke: unknown) =>
+      createWorkoutStepDtoSchema.safeParse({
+        orderIndex: 0,
+        stepType: 'STEADY',
+        durationType: 'DISTANCE',
+        durationValue: 100,
+        targets: [],
+        swimStroke,
+      }).success;
+
+    expect(accepts('BUTTERFLY')).toBe(true);
+    expect(accepts(null)).toBe(true);
+    expect(accepts(undefined)).toBe(true);
+    expect(accepts('DOGGY')).toBe(false);
   });
 });
 

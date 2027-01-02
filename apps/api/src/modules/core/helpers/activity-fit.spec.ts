@@ -1,6 +1,7 @@
 import { SPORT_TYPE } from '@openathlete/shared';
 
-import { activityToFit, fitFileName, toFitSport } from './activity-fit';
+import { fitFileName } from './activity-file-name';
+import { activityToFit, toFitSport } from './activity-fit';
 import { fitSport, prepareManualFit } from './manual-fit-import';
 import { FitParserStrategy } from './strategies/fit-parser.strategy';
 
@@ -92,6 +93,26 @@ describe('activityToFit', () => {
       avgPower: 210,
       avgHeartRate: 141,
     });
+  });
+
+  it('leaves missing power and cadence out of the records', () => {
+    const records = decode(
+      activityToFit(ride, {
+        ...stream,
+        watts: [200, null, 0, 215, 220, 210],
+        cadence: [88, 89, 0, null, 90, 89],
+      })!,
+    ).recordMesgs;
+    expect(records.map((r: { power?: number }) => r.power)).toEqual([
+      200,
+      undefined,
+      0,
+      215,
+      220,
+      210,
+    ]);
+    expect(records[3].cadence).toBeUndefined();
+    expect(records[2].cadence).toBe(0);
   });
 
   it('keeps the totals the importer reads through an export and a re-import', async () => {

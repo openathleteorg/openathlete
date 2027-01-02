@@ -25,7 +25,9 @@ curl -fsSL https://raw.githubusercontent.com/openathleteorg/openathlete/main/scr
 
 <Callout type="warn">
   Keep a copy of `.env`. Without `HASH_PEPPER`, no existing password can be
-  checked.
+  checked. To change it, put the old value in `HASH_PEPPER_PREVIOUS` and keep it
+  there: saved AI keys move to the new one at startup, and each password at its
+  owner's next sign-in.
 </Callout>
 
 ### How it fits together
@@ -84,6 +86,7 @@ Leave a variable empty to disable the feature:
 | Single sign-on (OpenID Connect)                   | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_NAME`, `OIDC_AUTO_PROVISION` (see below) |
 | Images in notes and messages                      | `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_ENDPOINT` (see below) |
 | Original files of imported activities             | `KEEP_ACTIVITY_FILES=true` and the `S3_*` bucket (default: off, see below) |
+| How long these files are kept                    | `ACTIVITY_FILE_RETENTION_DAYS`, in days (default: as long as the activity) |
 | AI load estimation fallback for planned sessions  | `ENABLE_TRAINING_LOAD_ESTIMATION`                          |
 | Garmin Personal API (self-hosted personal use only) | `GARMIN_PERSONAL_API_ENABLED=true` (default: off) |
 | Activity weather from your own Open-Meteo or a proxy | `OPEN_METEO_BASE_URL`, serving `/v1/forecast` and `/v1/archive`; `OPEN_METEO_ARCHIVE_BASE_URL` when `/v1/archive` runs on another host (default: the public Open-Meteo) |
@@ -130,7 +133,7 @@ Coaches can add images to their notes and to messages once the API has a bucket 
 
 Images are resized in the browser before upload. An image that no note or message shows anymore is deleted after a day, and a user's images are deleted with their account. Back the bucket up along with the database.
 
-With `KEEP_ACTIVITY_FILES=true`, the API also keeps the original file (FIT, GPX or TCX) of each newly imported activity in this bucket, about 150 KB per hour of activity. It is off by default, even with a bucket set up for images. Activities imported before are not fetched again, and an import never fails because of the bucket: the activity is saved without its file. Whoever can see an activity can download its original file from it, and the file is deleted with the activity or the account.
+With `KEEP_ACTIVITY_FILES=true`, the API also keeps the original file (FIT, GPX or TCX) of each newly imported activity in this bucket, about 150 KB per hour of activity. It is off by default, even with a bucket set up for images. Activities imported before are not fetched again, and an import never fails because of the bucket: the activity is saved without its file. Whoever can see an activity can download its original file from it, each user can download all of theirs as one ZIP archive in Settings > Profile, and the file is deleted with the activity or the account. To keep these files for a limited time, set `ACTIVITY_FILE_RETENTION_DAYS`: each night, the API deletes those imported more than that many days ago, for good. The activities stay, with everything read from their file. Setting it on an instance that already has files applies to them too. An activity imported again after that gets its file back, for as many days.
 
 Without Stripe, the instance sells nothing and limits nobody: no feature is reserved, and every account can coach any number of athletes.
 
@@ -158,7 +161,7 @@ Users can always import FIT and GPX files instead (Settings > Connectors).
 
 When connecting Concept2, athletes can choose to import the last 31 days of activities. To import new activities automatically, generate a secret (`openssl rand -hex 32`), set `CONCEPT2_WEBHOOK_SECRET` in `.env`, restart the API, and register `APP_URL/api/provider/concept2/webhook/<secret>` as the webhook URL in the [Concept2 developer portal](https://log.concept2.com/developers/keys). Use the actual public HTTPS address in place of `APP_URL`, and keep the secret and full URL private. Each instance needs its own Concept2 application and webhook. Without this configuration, the manual 31-day import still works. Updates and deletions at Concept2 are not synchronized.
 
-Set the client ID and secret in `.env` (`STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET`...); Suunto also needs `SUUNTO_SUBSCRIPTION_KEY`, and `SUUNTO_WEBHOOK_SECRET` (the notification secret of your Suunto app) to verify its webhooks. A provider appears in the app once all its settings are present. Callback URLs default to `APP_URL/auth/callback/<provider>` and webhooks to `APP_URL/api/provider/<provider>/webhook`; the `*_REDIRECT_URI` and `POLAR_WEBHOOK_URL` variables override them. The API creates and repairs the Polar webhook itself when its URL is public HTTPS, and keeps its signing key in Redis; a private instance still receives Polar sessions through an hourly sync. Polar only serves what reached Flow after the user connected, for 30 days, and accepts no workouts.
+Set the client ID and secret in `.env` (`STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET`...); Suunto also needs `SUUNTO_SUBSCRIPTION_KEY`, and `SUUNTO_WEBHOOK_SECRET` (the notification secret of your Suunto app) to verify its webhooks: without it, every Suunto notification is refused and new workouts stop coming. A provider appears in the app once all its settings are present. Callback URLs default to `APP_URL/auth/callback/<provider>` and webhooks to `APP_URL/api/provider/<provider>/webhook`; the `*_REDIRECT_URI` and `POLAR_WEBHOOK_URL` variables override them. The API creates and repairs the Polar webhook itself when its URL is public HTTPS, and keeps its signing key in Redis; a private instance still receives Polar sessions through an hourly sync. Polar only serves what reached Flow after the user connected, for 30 days, and accepts no workouts.
 
 For Garmin, generate a secret (`openssl rand -hex 32`) and set it as `GARMIN_WEBHOOK_SECRET`: Garmin signs nothing, so this secret in the URL is what proves a notification comes from Garmin, and without it every notification is refused. Then open the [endpoint configuration](https://apis.garmin.com/tools/endpoints) and point every summary type you enable to `APP_URL/api/provider/garmin/webhook/<secret>`, as **Ping** notifications: OpenAthlete pulls each one with the user's token and ignores data pushed in the body. Enable at least `Deregistration` and `User Permissions` (Garmin requires them), `Activities` and `Activity Files`, and the health summaries you want (`Dailies`, `Sleeps`, `HRV`...). Leave `Epochs`, `Activity Details`, `Stress Details`, `Move IQ` and `MCT` off: OpenAthlete doesn't save them. Never choose "pull only": a ping left unpulled counts against the app at Garmin, and those of users no longer connected can't be pulled at all.
 
@@ -365,7 +368,7 @@ Read the [release notes](https://github.com/openathleteorg/openathlete/releases)
 - Remove `API_PUBLIC_URL` and `CORS_ORIGINS` from `.env`: the app now reaches the API under `APP_URL/api`. If you keep a separate API address, the API port is now published on localhost only: set `API_PORT=3000` to publish it on every interface as before.
 - Leave `POSTGRES_PASSWORD` empty: your database was created with the former default.
 - PostgreSQL (5433) and Redis (6379) are no longer published on the host; use `docker compose exec` for backups.
-- `JWT_SECRET_KEY` and `HASH_PEPPER` are required. Keep `HASH_PEPPER=dev-pepper-change-in-production-min-32-chars` if your instance used that former default: changing the pepper invalidates every password.
+- `JWT_SECRET_KEY` and `HASH_PEPPER` are required. If your instance used the former default, set a new `HASH_PEPPER` and `HASH_PEPPER_PREVIOUS=dev-pepper-change-in-production-min-32-chars`: existing passwords keep working.
 </Callout>
 
 ## Manual deployment

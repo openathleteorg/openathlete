@@ -1,6 +1,6 @@
 import { Decoder, Stream } from '@garmin/fitsdk';
 
-import { Logger } from '@nestjs/common';
+import { BadRequestException, Logger } from '@nestjs/common';
 
 import { ActivityStream, isValidGpsPoint } from '@openathlete/shared';
 
@@ -35,6 +35,21 @@ const TIMER_EVENT = 0;
 const TIMER_START = 0;
 const TIMER_STOP_TYPES = new Set([1, 4, 8, 9]);
 
+// FIT left_right_balance: the top bit says the share is the right leg's, the
+// seven below hold it in %.
+const BALANCE_RIGHT = 0x80;
+const BALANCE_SHARE = 0x7f;
+
+/**
+ * The right leg's share of the power in %. Null without the right flag: the
+ * profile then leaves the side unknown, and a guess could swap the legs.
+ */
+function rightShare(value: unknown): number | null {
+  if (typeof value !== 'number' || !(value & BALANCE_RIGHT)) return null;
+  const share = value & BALANCE_SHARE;
+  return share <= 100 ? share : null;
+}
+
 function fitTimerPauses(
   time: number[],
   events: Record<string, unknown>[],
@@ -67,14 +82,26 @@ function fitTimerPauses(
 }
 
 /**
- * Longest stretch without a sensor sample that is bridged. Watches and apps
- * (Gadgetbridge, smart bands) often write heart rate, altitude or cadence in
+ * Longest stretch without a sensor sample that is bridged by default. Watches
+ * and apps (Gadgetbridge, smart bands) often write heart rate or altitude in
  * fewer records than the timeline: those short gaps are interpolated so the
- * channel stays aligned with time. A longer one is a real dropout, which the
- * stream cannot hold (no nulls), so the channel is left incomplete and
- * omitted, as before.
+ * channel stays aligned with time. A longer one is a real dropout:
+ * fillSensorGaps then leaves the channel incomplete and it is omitted, while
+ * bridgeShortGaps keeps it with nulls.
  */
 const MAX_SENSOR_GAP_SECONDS = 60;
+
+/**
+ * Power and cadence change within seconds: a longer gap is left open rather
+ * than drawn as an effort nobody measured.
+ */
+const MAX_POWER_GAP_SECONDS = 15;
+
+/**
+ * Running dynamics stop as soon as the athlete walks: a longer gap stays open,
+ * so a walking break remains visible.
+ */
+const MAX_RUNNING_DYNAMICS_GAP_SECONDS = 15;
 
 /**
  * Bridges a short gap as fillSensorGaps does, but leaves a longer one as a
@@ -119,7 +146,6 @@ function bridgeShortGaps(
 function fillSensorGaps(
   values: (number | null)[],
   time: number[],
-  maxGapSeconds = MAX_SENSOR_GAP_SECONDS,
 ): number[] | null {
   const present = (series: (number | null)[]) =>
     series.filter((value): value is number => value !== null);
@@ -130,7 +156,7 @@ function fillSensorGaps(
   if (values.length !== time.length) return present(values);
   const filled = [...values];
   const bridgeable = (from: number, to: number) =>
-    time[to] - time[from] <= maxGapSeconds;
+    time[to] - time[from] <= MAX_SENSOR_GAP_SECONDS;
 
   const first = known[0];
   const last = known[known.length - 1];
@@ -145,8 +171,8 @@ function fillSensorGaps(
     const b = known[k];
     if (b - a < 2) continue;
     if (!bridgeable(a, b)) {
-      // Across a pause, Garmin writes the first record after resuming
-      // without power or cadence: it takes its nearest neighbour's value
+      // The first record after a pause can miss a sensor: it takes its
+      // nearest neighbour's value
       for (let i = a + 1; i < b; i++) {
         if (bridgeable(i, b)) filled[i] = values[b];
         else if (bridgeable(a, i)) filled[i] = values[a];
@@ -164,7 +190,14 @@ function fillSensorGaps(
   return present(filled);
 }
 
+const RECORD_MESSAGE = 20;
+/** Messages of any kind: far more than a recording of several days holds */
+const MAX_FIT_MESSAGES = 1_000_000;
+
 export class FitParserStrategy implements ActivityParser {
+  /** Decoding blocks the process: it stops, with FIT_LIMIT, past `maxRecords` */
+  constructor(private readonly maxRecords = MAX_FIT_MESSAGES) {}
+
   private readonly supportedMimeTypes = [
     'application/vnd.garmin.fit',
     'application/fit',
@@ -202,6 +235,9 @@ export class FitParserStrategy implements ActivityParser {
       anchorMs?: number | null;
     }> = [];
 
+    let messageCount = 0;
+    let recordCount = 0;
+    let overLimit = false;
     const { messages, errors } = decoder.read({
       applyScaleAndOffset: true,
       expandSubFields: true,
@@ -215,7 +251,12 @@ export class FitParserStrategy implements ActivityParser {
       mergeHeartRates: true,
       decodeMemoGlobs: false,
       mesgListener: (mesgNum, mesg) => {
-        if (mesgNum === 20) {
+        if (mesgNum === RECORD_MESSAGE) recordCount++;
+        overLimit =
+          ++messageCount > MAX_FIT_MESSAGES || recordCount > this.maxRecords;
+        // The decoder stops reading there and lists it among its errors
+        if (overLimit) throw new Error('FIT_LIMIT');
+        if (mesgNum === RECORD_MESSAGE) {
           // record — track the latest timestamp to anchor hrv messages.
           // Reuse the shared FIT timestamp converter (Date → ms, or FIT seconds
           // → ms) instead of re-implementing the conversion inline.
@@ -234,6 +275,8 @@ export class FitParserStrategy implements ActivityParser {
         }
       },
     });
+
+    if (overLimit) throw new BadRequestException('FIT_LIMIT');
 
     if (errors && errors.length > 0) {
       logger.warn(`FIT file decode errors detected: ${errors.length} error(s)`);
@@ -296,6 +339,7 @@ export class FitParserStrategy implements ActivityParser {
     const verticalRatio: (number | null)[] = [];
     const respiration: (number | null)[] = [];
     const stanceTime: (number | null)[] = [];
+    const leftRightBalance: (number | null)[] = [];
     // Absolute timestamps (ms) of the records kept in the stream, for the
     // native DFA alpha-1 channel (aligned 1:1 with `time` below).
     const includedTimestamps: Array<number | null> = [];
@@ -415,6 +459,8 @@ export class FitParserStrategy implements ActivityParser {
           : null,
       );
 
+      leftRightBalance.push(rightShare(record.leftRightBalance));
+
       const num = (v: unknown) =>
         typeof v === 'number' && Number.isFinite(v) ? v : null;
 
@@ -445,37 +491,59 @@ export class FitParserStrategy implements ActivityParser {
     if (heartrateSeries) {
       result.heartrate = heartrateSeries;
     }
-    const cadenceSeries = fillSensorGaps(cadence, time);
+    const cadenceSeries = bridgeShortGaps(cadence, time, MAX_POWER_GAP_SECONDS);
     if (cadenceSeries) {
       result.cadence = cadenceSeries;
     }
-    const wattsSeries = fillSensorGaps(watts, time);
+    const wattsSeries = bridgeShortGaps(watts, time, MAX_POWER_GAP_SECONDS);
     if (wattsSeries) {
       result.watts = wattsSeries;
     }
-    const verticalOscillationSeries = fillSensorGaps(verticalOscillation, time);
+    const verticalOscillationSeries = bridgeShortGaps(
+      verticalOscillation,
+      time,
+      MAX_RUNNING_DYNAMICS_GAP_SECONDS,
+    );
     if (verticalOscillationSeries) {
       result.verticalOscillation = verticalOscillationSeries;
     }
 
-    const stepLengthSeries = fillSensorGaps(stepLength, time);
+    const stepLengthSeries = bridgeShortGaps(
+      stepLength,
+      time,
+      MAX_RUNNING_DYNAMICS_GAP_SECONDS,
+    );
     if (stepLengthSeries) {
       result.stepLength = stepLengthSeries;
     }
 
-    const verticalRatioSeries = fillSensorGaps(verticalRatio, time);
+    const verticalRatioSeries = bridgeShortGaps(
+      verticalRatio,
+      time,
+      MAX_RUNNING_DYNAMICS_GAP_SECONDS,
+    );
     if (verticalRatioSeries) {
       result.verticalRatio = verticalRatioSeries;
     }
 
-    const respirationSeries = fillSensorGaps(respiration, time);
+    const respirationSeries = bridgeShortGaps(respiration, time);
     if (respirationSeries) {
       result.respiration = respirationSeries;
     }
 
-    const stanceTimeSeries = bridgeShortGaps(stanceTime, time);
+    const stanceTimeSeries = bridgeShortGaps(
+      stanceTime,
+      time,
+      MAX_RUNNING_DYNAMICS_GAP_SECONDS,
+    );
     if (stanceTimeSeries) {
       result.stanceTime = stanceTimeSeries;
+    }
+
+    // Never bridged: most gaps are coasting, where there is no balance to
+    // estimate
+    if (leftRightBalance.some((value) => value !== null)) {
+      result.leftRightBalance = leftRightBalance;
     }
 
     if (hasDistance) {

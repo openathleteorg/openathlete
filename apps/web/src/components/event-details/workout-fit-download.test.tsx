@@ -13,6 +13,17 @@ const state = vi.hoisted(() => ({
   share: vi.fn(),
   error: vi.fn(),
 }));
+vi.mock('@/contexts/auth', () => ({
+  useAuthContext: () => ({
+    user: { roles: ['COACH'], timeZone: 'Europe/Paris' },
+  }),
+}));
+vi.mock('@/api/athlete', () => ({
+  useGetMyAthleteQuery: () => ({ data: undefined }),
+  useGetMyCoachedAthletesQuery: () => ({
+    data: [{ athleteId: 9, user: { timeZone: 'America/Bogota' } }],
+  }),
+}));
 vi.mock('@/api/training-zone', () => ({
   useGetTrainingZones: () => ({ data: [] }),
 }));
@@ -33,9 +44,10 @@ vi.mock('@/paraglide/messages', () => ({
 const event = {
   type: 'TRAINING',
   eventId: 8,
+  athleteId: 9,
   sport: 'RUNNING',
   name: 'Easy run',
-  startDate: new Date(2026, 11, 6, 12),
+  startDate: new Date('2027-01-01T02:00:00Z'),
   workout: {
     steps: [
       {
@@ -81,7 +93,7 @@ it.each([false, true])(
   async (native) => {
     state.native = native;
     await click();
-    const name = '2026-12-06-Easy-run.fit';
+    const name = '2026-12-31-Easy-run.fit';
     const file = native
       ? state.share.mock.calls[0][0]
       : state.download.mock.calls[0][1];
@@ -104,6 +116,7 @@ it('keeps unsupported instructions out of both file handlers and explains why', 
       steps: [
         {
           stepType: 'REPEAT',
+          targets: [],
           repeatBlock: { kind: 'AMRAP', repetitions: 2, childSteps: [] },
         },
       ],

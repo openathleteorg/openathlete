@@ -82,7 +82,7 @@ export function activityEfficiency(
   const { time, distance, watts, heartrate, altitude } = stream;
   if (!RUNNING.has(activity.sport) || !time?.length || !distance?.length)
     return NONE;
-  if (!watts?.some((value) => value > 0)) return NONE;
+  if (!watts?.some((value) => value !== null && value > 0)) return NONE;
   const n = Math.min(time.length, distance.length);
   const smooth =
     altitude && altitude.length >= n
@@ -99,7 +99,7 @@ export function activityEfficiency(
       segment.seconds += dt;
       const step = Math.max(distance[i] - distance[i - 1], 0);
       segment.metres += step;
-      const power = watts[i];
+      const power = watts[i] ?? 0;
       if (power > 0) {
         segment.work += power * dt;
         segment.powerSeconds += dt;

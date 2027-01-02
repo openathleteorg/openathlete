@@ -6,7 +6,8 @@ import { SPORT_GROUPS } from './statistics.dto';
 /**
  * Sports a route can be planned for, and taken from, as the statistics group
  * them. E-bikes are left out there, but go the same ways. Not virtual runs or
- * rides: their track is a place in a game, or nowhere.
+ * rides: their track is a place in a game, or nowhere. Nor alpine skiing and
+ * snowboarding: lifts and pistes are no route to plan.
  */
 export const ROUTE_SPORT_GROUPS = {
   RUNNING: SPORT_GROUPS.RUNNING,
@@ -15,12 +16,14 @@ export const ROUTE_SPORT_GROUPS = {
     SPORT_TYPE.E_BIKE_RIDE,
     SPORT_TYPE.E_MOUNTAIN_BIKE_RIDE,
   ],
+  SKIING: SPORT_GROUPS.SKIING,
 } as const satisfies Record<string, readonly SPORT_TYPE[]>;
 export type RouteSportGroup = keyof typeof ROUTE_SPORT_GROUPS;
 
 export const ROUTE_SPORTS = [
   ...ROUTE_SPORT_GROUPS.RUNNING,
   ...ROUTE_SPORT_GROUPS.CYCLING,
+  ...ROUTE_SPORT_GROUPS.SKIING,
 ] as const;
 export type RouteSport = (typeof ROUTE_SPORTS)[number];
 
@@ -45,7 +48,7 @@ export const routeCandidatesQuerySchema = z.object({
   /** One sport; every sport with routes without it or `group` */
   sport: z.enum(ROUTE_SPORTS).optional(),
   /** The sports of a group; `sport` wins over it */
-  group: z.enum(['RUNNING', 'CYCLING']).optional(),
+  group: z.enum(['RUNNING', 'CYCLING', 'SKIING']).optional(),
   minDistance: metres,
   maxDistance: metres,
   minElevationGain: metres,
@@ -65,7 +68,7 @@ export const routeRunsQuerySchema = routeCandidatesQuerySchema.extend({
 
 export type RouteRunsQuery = z.infer<typeof routeRunsQuerySchema>;
 
-/** An earlier run or ride with a GPS track */
+/** An earlier run, ride or ski session with a GPS track */
 export interface RouteCandidateDto {
   /** Event of the activity */
   eventId: number;

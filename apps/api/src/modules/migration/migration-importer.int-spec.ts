@@ -412,21 +412,60 @@ describe('MigrationImporterService (PostgreSQL)', () => {
     expect(ftpEvents()[1][1]).toMatchObject({ payload: { athleteId } });
   });
 
-  it('imports a library alone, without an athlete', async () => {
+  it('imports a library alone, its dated plan as a plan of the library', async () => {
     const { user } = await coachAndAthlete();
     const target = await newImport({
       source: MigrationSource.FILES,
       user,
       athleteId: null,
+      planName: 'Marathon block',
+    });
+    expect((await importer.preview(target, bundle())).sessions).toEqual({
+      new: 2,
+      existing: 0,
     });
     const report = await importer.import(target, bundle());
     expect(report.created).toEqual({
       folders: 2,
       templates: 1,
-      sessions: 0,
+      sessions: 2,
       metrics: 0,
       activities: 0,
     });
+    const plans = await prisma.trainingPlanTemplate.findMany();
+    expect(plans).toHaveLength(1);
+    expect(plans[0]).toMatchObject({
+      userId: user.userId,
+      name: 'Marathon block',
+      weeks: 1,
+    });
+    const [week] = (
+      plans[0].content as {
+        cycles: {
+          weeks: { sessions: { dayOfWeek: number; name: string }[] }[];
+        }[];
+      }
+    ).cycles[0].weeks;
+    // Tuesday and Thursday of the week starting Monday 7 December
+    expect(week.sessions.map((s) => [s.dayOfWeek, s.name])).toEqual([
+      [2, 'VO2 max'],
+      [4, 'Easy run'],
+    ]);
+    expect(
+      await prisma.event.count({ where: { athleteId: { not: null } } }),
+    ).toBe(0);
+
+    // Sent again: the same plan, not a copy
+    const again = await newImport({ ...target, planName: 'Marathon block' });
+    expect((await importer.preview(again, bundle())).sessions).toEqual({
+      new: 0,
+      existing: 2,
+    });
+    expect((await importer.import(again, bundle())).skipped.sessions).toBe(2);
+    expect(await prisma.trainingPlanTemplate.count()).toBe(1);
+
+    await importer.undo(target.migrationImportId);
+    expect(await prisma.trainingPlanTemplate.count()).toBe(0);
   });
 
   it('lists an item it could not create, and goes on', async () => {

@@ -1,7 +1,8 @@
 /**
  * A coach join link opened while signed out: the token waits in localStorage
  * through sign-up or login (OAuth, email confirmation, another tab), and the
- * dashboard spends it once the user is signed in (usePendingCoachJoin).
+ * dashboard opens the link's page again once the user is signed in, to
+ * confirm (pendingJoinPath).
  */
 export const COACH_JOIN_TOKEN_STORAGE_KEY = 'openathlete-pending-coach-join';
 

@@ -1,6 +1,7 @@
 import { useGetLatestMetricsQuery } from '@/api/metric';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
+import { getLocale } from '@/paraglide/runtime';
 
 import {
   METRIC_TYPE,
@@ -35,7 +36,7 @@ export function SpeedStat({ label, speed, unit, athleteId }: P) {
       <PopoverTrigger className="text-left">
         <div className="text-sm font-semibold">{label}</div>
         <div>
-          {formatSpeed(speed, displayUnit)}{' '}
+          {formatSpeed(speed, displayUnit, getLocale())}{' '}
           <span className="text-muted-foreground text-sm">
             {unit ? formatSpeedUnit(displayUnit) : units.perDistanceLabel}
           </span>
@@ -43,19 +44,19 @@ export function SpeedStat({ label, speed, unit, athleteId }: P) {
       </PopoverTrigger>
       <PopoverContent>
         <div>
-          {formatSpeed(speed, 'm/s')}{' '}
+          {formatSpeed(speed, 'm/s', getLocale())}{' '}
           <span className="text-muted-foreground text-sm">
             {m.meters_per_second()}
           </span>
         </div>
         <div>
-          {formatSpeed(speed, 'km/h')}{' '}
+          {formatSpeed(speed, 'km/h', getLocale())}{' '}
           <span className="text-muted-foreground text-sm">
             {m.kilometers_per_hour()}
           </span>
         </div>
         <div>
-          {formatSpeed(speed, 'mph')}{' '}
+          {formatSpeed(speed, 'mph', getLocale())}{' '}
           <span className="text-muted-foreground text-sm">
             {m.miles_per_hour()}
           </span>

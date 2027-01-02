@@ -153,6 +153,10 @@ interface TargetFormProps {
   sport?: SPORT_TYPE;
 }
 
+/** Paces typed as such, stored as speeds: the faster one is the larger */
+const isPaceRange = (values: TargetFormValues) =>
+  values.targetType === WORKOUT_TARGET_TYPE.PACE && !values.metricType;
+
 /**
  * Form for creating or editing a workout step target
  * Supports both range (min/max) and single value targets
@@ -174,7 +178,7 @@ export function TargetForm({
   );
 
   const [useRange, setUseRange] = useState(
-    !!(initialValues?.targetMin || initialValues?.targetMax),
+    initialValues?.targetMin != null || initialValues?.targetMax != null,
   );
 
   // Check if initial values have metricType (meaning values are in 0-1 range)
@@ -212,7 +216,31 @@ export function TargetForm({
         : Number((value * units.weightFactor).toFixed(1));
 
   const form = useForm<TargetFormValues>({
-    resolver: zodResolver(targetFormSchema),
+    resolver: zodResolver(
+      targetFormSchema.superRefine((values, ctx) => {
+        if (!useRange || values.targetType === WORKOUT_TARGET_TYPE.ZONE) return;
+        if (values.targetType === WORKOUT_TARGET_TYPE.RPE) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['targetMax'],
+            message: m.target_form_rpe_range_not_supported(),
+          });
+        } else if (
+          values.targetMin == null ||
+          values.targetMax == null ||
+          values.targetMin === values.targetMax ||
+          // 4:30 to 5:00 per km is how a pace range reads, fastest first:
+          // saved the right way round rather than refused
+          (values.targetMin > values.targetMax && !isPaceRange(values))
+        ) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [values.targetMin == null ? 'targetMin' : 'targetMax'],
+            message: m.target_form_range_invalid(),
+          });
+        }
+      }),
+    ),
     defaultValues: {
       targetType: initialValues?.targetType || WORKOUT_TARGET_TYPE.HEARTRATE,
       targetMin: hasInitialMetric
@@ -222,7 +250,7 @@ export function TargetForm({
           )
         : isInitialWeight
           ? toDisplayWeight(initialValues?.targetMin)
-          : initialValues?.targetMin || null,
+          : (initialValues?.targetMin ?? null),
       targetMax: hasInitialMetric
         ? convertFromStoredPercentage(
             initialValues?.targetMax,
@@ -230,7 +258,7 @@ export function TargetForm({
           )
         : isInitialWeight
           ? toDisplayWeight(initialValues?.targetMax)
-          : initialValues?.targetMax || null,
+          : (initialValues?.targetMax ?? null),
       targetValue: hasInitialMetric
         ? convertFromStoredPercentage(
             initialValues?.targetValue,
@@ -238,7 +266,7 @@ export function TargetForm({
           )
         : isInitialWeight
           ? toDisplayWeight(initialValues?.targetValue)
-          : initialValues?.targetValue || null,
+          : (initialValues?.targetValue ?? null),
       metricType: initialMetricType,
       zoneReference: initialValues?.zoneReference ?? null,
     },
@@ -303,6 +331,14 @@ export function TargetForm({
         initialValues?.targetValue,
       );
     }
+
+    if (
+      isPaceRange(values) &&
+      finalMin != null &&
+      finalMax != null &&
+      finalMin > finalMax
+    )
+      [finalMin, finalMax] = [finalMax, finalMin];
 
     // Clear unused fields based on range toggle and type
     const cleanedValues = {
@@ -577,6 +613,16 @@ export function TargetForm({
             />
           )
         ) : null}
+
+        {showRange &&
+          selectedTargetType !== WORKOUT_TARGET_TYPE.RPE &&
+          (form.formState.errors.targetMin ||
+            form.formState.errors.targetMax) && (
+            <p role="alert" className="text-sm text-destructive">
+              {form.formState.errors.targetMin?.message ??
+                form.formState.errors.targetMax?.message}
+            </p>
+          )}
 
         <div className="flex flex-col-reverse md:flex-row justify-end gap-2">
           {onCancel && (

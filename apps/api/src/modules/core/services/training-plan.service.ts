@@ -26,6 +26,8 @@ export class TrainingPlanService {
     startDate: Date | string,
     /** Whose calendar: checked by the caller when it is not the user's own */
     athleteId: number | undefined = user?.athlete?.athleteId,
+    /** The import it belongs to, written once per calendar */
+    importId?: string,
   ) {
     if (!athleteId) {
       throw new BadRequestException('Athlete ID is required');
@@ -47,6 +49,7 @@ export class TrainingPlanService {
       planData,
       day,
       athleteId,
+      importId,
     );
 
     return this.prisma.trainingPlan.findUnique({

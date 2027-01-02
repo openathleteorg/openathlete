@@ -10,6 +10,7 @@ import {
   mergeBundles,
 } from '../bundle';
 import { csvHeader, parseCsv } from '../csv';
+import { parseIcs } from '../formats/ics';
 import { readWorkoutFiles } from './workout-files.adapter';
 
 /**
@@ -38,8 +39,11 @@ export function readTrainingPeaks(
   // at a time, as the zip of recordings can be large
   function* notCsv(): Generator<UploadedFile> {
     for (const file of files) {
-      if (extensionOf(file.path) === 'csv') {
+      const extension = extensionOf(file.path);
+      if (extension === 'csv') {
         readCsv(file, bundle, language);
+      } else if (extension === 'ics') {
+        readCalendar(file, bundle);
       } else {
         yield file;
       }
@@ -65,7 +69,12 @@ function readCsv(
     header.has('value')
   ) {
     readMetrics(file.path, parseCsv(text), bundle);
-  } else if (!readPlan(file.path, parseCsv(text), bundle)) {
+  } else if (header.has('cycle start time')) {
+    readWhoop(file.path, header, parseCsv(text), bundle);
+  } else if (
+    !readWeighIns(parseCsv(text), bundle) &&
+    !readPlan(file.path, parseCsv(text), bundle)
+  ) {
     bundle.unreadable.push({ file: file.path, reason: 'unknown_csv' });
   }
 }
@@ -194,6 +203,7 @@ function readMetrics(
   path: string,
   rows: Record<string, string>[],
   bundle: MigrationBundle,
+  names = METRICS,
 ) {
   const unknown = new Set<string>();
   const metrics = new Map<string, BundleMetric>();
@@ -201,7 +211,7 @@ function readMetrics(
     const date = dateOf(row.timestamp);
     const name = row.type?.trim().toLowerCase() ?? '';
     const value = number(row.value);
-    const metric = METRICS[name];
+    const metric = names[name];
     if (!metric) {
       if (name) unknown.add(row.type.trim());
       continue;
@@ -217,6 +227,214 @@ function readMetrics(
   bundle.metrics.push(...metrics.values());
   for (const name of unknown) {
     bundle.warnings.push({ code: 'unknown_metric', where: path, detail: name });
+  }
+}
+
+const minutesToHours = (v: number) => v / 60;
+
+/** WHOOP's columns, the same in its cycles (physiological_cycles) and sleeps files */
+const WHOOP_METRICS: Record<
+  string,
+  { type: MetricType; convert?: (v: number) => number }
+> = {
+  'resting heart rate (bpm)': { type: MetricType.HR_REST },
+  'heart rate variability (ms)': { type: MetricType.RMSSD },
+  'sleep performance %': { type: MetricType.SLEEP_SCORE },
+  'respiratory rate (rpm)': { type: MetricType.SLEEP_RESPIRATION_AVG },
+  'blood oxygen %': { type: MetricType.SLEEP_SPO2_AVG },
+  'asleep duration (min)': {
+    type: MetricType.SLEEP_DURATION,
+    convert: minutesToHours,
+  },
+  'light sleep duration (min)': {
+    type: MetricType.SLEEP_LIGHT_DURATION,
+    convert: minutesToHours,
+  },
+  'deep (sws) duration (min)': {
+    type: MetricType.SLEEP_DEEP_DURATION,
+    convert: minutesToHours,
+  },
+  'rem duration (min)': {
+    type: MetricType.SLEEP_REM_DURATION,
+    convert: minutesToHours,
+  },
+  'awake duration (min)': {
+    type: MetricType.SLEEP_AWAKE_DURATION,
+    convert: minutesToHours,
+  },
+};
+
+/**
+ * WHOOP's data export: one row per "cycle", from one sleep to the next.
+ * Its recovery and sleep go to the day the athlete woke up. Workouts come
+ * without a recording, and the journal is not training.
+ */
+function readWhoop(
+  path: string,
+  header: Set<string>,
+  rows: Record<string, string>[],
+  bundle: MigrationBundle,
+) {
+  if (header.has('workout start time')) {
+    rows.forEach((_, index) =>
+      bundle.warnings.push({
+        code: 'activity_without_file',
+        where: `${path}:${index + 2}`,
+      }),
+    );
+    return;
+  }
+  if (header.has('question text')) return;
+  const columns = [...header].filter((column) => WHOOP_METRICS[column]);
+  readMetrics(
+    path,
+    rows
+      .filter((row) => row.nap !== 'true')
+      .flatMap((row) => {
+        const date =
+          dateOf(row['wake onset']) ?? dateOf(row['cycle start time']);
+        return columns.map((column) => ({
+          timestamp: date ?? '',
+          type: column,
+          value: row[column],
+        }));
+      }),
+    bundle,
+    WHOOP_METRICS,
+  );
+}
+
+/** Garmin Connect's weigh-ins headers, in the account's language */
+const WEIGH_IN_COLUMNS: [RegExp, MetricType][] = [
+  [/^(weight|gewicht|poids|peso|waga)$/, MetricType.WEIGHT],
+  [/^(bmi|imc)$/, MetricType.BMI],
+  [/fat|fett|graisse|grasa|grasso|gordura|vet$|tłuszcz/, MetricType.BODY_FAT],
+  [/musc|muskel|músc|spier|mięś/, MetricType.MUSCLE_MASS],
+  [/bone|knochen|oss|ósea|bot|kost/, MetricType.BONE_MASS],
+  [/water|wasser|eau|agua|acqua|água|water|wod/, MetricType.BODY_WATER],
+];
+
+/**
+ * Garmin Connect's weigh-ins export: a row with the day ("30 Dez 2026"),
+ * then a row per weigh-in that day, its time first and values with their
+ * unit ("65.3 kg", "19.8 %", "--" when the scale did not measure it).
+ * False when the file is not one.
+ */
+function readWeighIns(
+  rows: Record<string, string>[],
+  bundle: MigrationBundle,
+): boolean {
+  const columns = Object.keys(rows[0] ?? {});
+  if (!/^(time|zeit|heure|hora|ora|tijd|czas)$/.test(columns[0] ?? ''))
+    return false;
+  const typed = columns.flatMap((column) => {
+    const type = WEIGH_IN_COLUMNS.find(([words]) => words.test(column))?.[1];
+    return type ? [{ column, type }] : [];
+  });
+  if (!typed.some(({ type }) => type === MetricType.WEIGHT)) return false;
+  const metrics = new Map<string, BundleMetric>();
+  let day: string | null = null;
+  // The export lists the last weigh-in first: the first one read is the day's
+  for (const row of rows) {
+    const first = row[columns[0]]?.trim() ?? '';
+    const date = monthNameDate(first);
+    if (date) {
+      day = date;
+      continue;
+    }
+    if (!day) continue;
+    for (const { column, type } of typed) {
+      const cell = row[column] ?? '';
+      const value = number(/-?\d+(?:[.,]\d+)?/.exec(cell)?.[0]);
+      const key = `${type}:${day}`;
+      if (value === null || metrics.has(key)) continue;
+      const pounds = /lb/i.test(cell);
+      metrics.set(key, {
+        type,
+        date: day,
+        value: pounds ? poundsToKg(value) : value,
+      });
+    }
+  }
+  if (day === null) return false;
+  bundle.metrics.push(...metrics.values());
+  return true;
+}
+
+/** Month names, as their first letters, in the languages Garmin writes */
+const MONTHS = [
+  ['jan', 'ene', 'gen', 'sty', 'jän'],
+  ['feb', 'fév', 'fev', 'lut'],
+  ['mar', 'mär', 'mrz', 'mrt'],
+  ['apr', 'avr', 'abr', 'kwi'],
+  ['may', 'mai', 'mag', 'mei', 'maj'],
+  ['jun', 'juin', 'giu', 'cze'],
+  ['jul', 'juil', 'lug', 'lip'],
+  ['aug', 'aoû', 'aou', 'ago', 'sie'],
+  ['sep', 'set', 'wrz'],
+  ['oct', 'okt', 'ott', 'out', 'paź', 'paz'],
+  ['nov', 'lis'],
+  ['dec', 'déc', 'dez', 'dic', 'gru'],
+];
+
+/** "30 Dez 2026", "30 déc. 2026", "Dec 30, 2026" */
+function monthNameDate(text: string): string | null {
+  const found =
+    /^(\d{1,2})\.?\s+(\p{L}+)\.?,?\s+(\d{4})$/u.exec(text) ??
+    /^(\p{L}+)\.?\s+(\d{1,2}),?\s+(\d{4})$/u.exec(text);
+  if (!found) return null;
+  const [day, word] = /^\d/.test(found[1])
+    ? [found[1], found[2]]
+    : [found[2], found[1]];
+  const token = word.toLowerCase();
+  const month = MONTHS.findIndex((names) =>
+    names.some((name) => token.startsWith(name)),
+  );
+  if (month < 0 || +day < 1 || +day > 31) return null;
+  return `${found[3]}-${String(month + 1).padStart(2, '0')}-${day.padStart(2, '0')}`;
+}
+
+/**
+ * A calendar exported as .ics: each day's event a session. Rest days stay
+ * out, as in a CSV plan.
+ */
+function readCalendar(file: UploadedFile, bundle: MigrationBundle) {
+  const events = parseIcs(file.bytes.toString('utf8'));
+  if (events.length === 0) {
+    bundle.unreadable.push({ file: file.path, reason: 'unknown_calendar' });
+    return;
+  }
+  for (const event of events) {
+    const name = event.summary;
+    if (!name || REST.test(name)) continue;
+    const sportIn = (text: string) =>
+      SPORT_WORDS.find(([words]) => words.test(text))?.[1];
+    const sport =
+      sportIn(`${name} ${event.categories}`) ?? sportIn(event.description);
+    if (!sport) {
+      bundle.warnings.push({
+        code: 'unknown_sport',
+        where: `${file.path}:${event.date}`,
+        detail: name,
+      });
+    }
+    const distance = /(\d+(?:[.,]\d+)?)\s?(mi|miles?|km)\b/i.exec(name);
+    bundle.sessions.push({
+      externalId: event.uid
+        ? `ics:${event.uid}`
+        : contentHash([event.date, name, event.description].join('|')),
+      date: event.date,
+      time: event.time,
+      name: name.slice(0, 100),
+      sport: sport ?? SPORT_TYPE.OTHER,
+      description: event.description || null,
+      steps: [],
+      plannedDistance: distance
+        ? Math.round(
+            number(distance[1])! * (/^mi/i.test(distance[2]) ? 1609.344 : 1000),
+          )
+        : null,
+    });
   }
 }
 

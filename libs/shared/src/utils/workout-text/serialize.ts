@@ -279,6 +279,12 @@ function formatStep(
     if (text) parts.push(text);
   }
   if (intensity) parts.push(`intensity=${intensity}`);
+  if (isSwimmingSport(sport)) {
+    if (step.swimStroke) parts.push(`stroke=${step.swimStroke.toLowerCase()}`);
+    if (step.swimDrill) parts.push(`drill=${step.swimDrill.toLowerCase()}`);
+    if (step.swimEquipment)
+      parts.push(`equipment=${step.swimEquipment.toLowerCase()}`);
+  }
   const notes = step.notes?.replace(/\s+/g, ' ').trim();
   if (notes) parts.push(`# ${notes}`);
   return `- ${parts.join(' ')}`;

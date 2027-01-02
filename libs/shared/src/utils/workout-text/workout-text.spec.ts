@@ -721,6 +721,27 @@ describe('zone targets made on another athlete', () => {
   });
 });
 
+describe('swimming steps', () => {
+  const swim = { sport: SPORT_TYPE.SWIMMING, zones };
+
+  it('reads and writes the stroke, drill and equipment', () => {
+    const text = '- 100m stroke=breaststroke drill=kick equipment=pull_buoy';
+    expect(errors(text, swim)).toEqual([]);
+    const { steps } = parseWorkoutText(text, swim);
+    expect(steps[0]).toMatchObject({
+      swimStroke: 'BREASTSTROKE',
+      swimDrill: 'KICK',
+      swimEquipment: 'PULL_BUOY',
+    });
+    const written = serializeWorkoutText(steps, { ...swim, locale: 'en' });
+    expect(parseWorkoutText(written, swim).steps).toEqual(steps);
+  });
+
+  it('refuses an unknown stroke', () => {
+    expect(errors('- 100m stroke=doggy', swim)).not.toEqual([]);
+  });
+});
+
 describe('an app language the text has no words for', () => {
   it('names the steps in English', () => {
     const steps = [{ stepType: S.WARMUP } as CreateWorkoutStepDto];

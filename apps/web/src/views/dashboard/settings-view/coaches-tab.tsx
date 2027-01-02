@@ -13,6 +13,7 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
+import { CoachAiAccessSection } from './coach-ai-access-section';
 import { CoachSearchSection } from './coach-search-section';
 import { SentInvitationsSection } from './sent-invitations-section';
 import {
@@ -97,6 +98,7 @@ export function CoachesTab() {
           </SettingsPanel>
         )}
       </SettingsSection>
+      {coaches?.length ? <CoachAiAccessSection /> : null}
       {!isLoadingCoaches && !coaches?.length && <CoachSearchSection />}
       <InviteCoachDialog
         open={inviteCoachDialogOpen}

@@ -637,6 +637,7 @@ enum ActivityProfileKind {
   DRIFT_PACE
   DRIFT_HEARTRATE
   DRIFT_POWER
+  DRIFT_GROUND_CONTACT
   /// SPEED and POWER of a run, on its about flat stretches only
   FLAT_SPEED
   FLAT_POWER
@@ -716,6 +717,37 @@ enum ExerciseSide {
   ALTERNATE
 
   @@map("exercise_side")
+}
+
+enum SwimStroke {
+  FREESTYLE
+  BACKSTROKE
+  BREASTSTROKE
+  BUTTERFLY
+  IM // individual medley
+  RIMO // individual medley in reverse order
+  MIXED
+  CHOICE // the swimmer's choice
+
+  @@map("swim_stroke")
+}
+
+enum SwimDrill {
+  KICK
+  PULL
+  DRILL // any other technique drill
+
+  @@map("swim_drill")
+}
+
+enum SwimEquipment {
+  FINS
+  KICKBOARD
+  PADDLES
+  PULL_BUOY
+  SNORKEL
+
+  @@map("swim_equipment")
 }
 
 enum WorkoutRepeatKind {

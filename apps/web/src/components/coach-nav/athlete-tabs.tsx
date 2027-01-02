@@ -1,7 +1,13 @@
 import { useGetMyCoachedAthletesQuery } from '@/api/athlete';
+import { useSideBySideAccess } from '@/components/side-by-side/use-side-by-side-access';
+import { ButtonLock } from '@/components/supporter-perks/locks';
 import { m } from '@/paraglide/messages';
+import { getPath } from '@/routes/paths';
 import { cn } from '@/utils/shadcn';
+import { Columns2 } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
+
+import { Feature } from '@openathlete/shared';
 
 import {
   ATHLETE_PAGES,
@@ -37,6 +43,7 @@ export function AthleteTabs() {
   const { pathname } = useLocation();
   const route = athleteRoute(pathname);
   const { data: athletes } = useGetMyCoachedAthletesQuery();
+  const sideBySide = useSideBySideAccess();
   if (!route) return null;
   const athlete = athletes?.find((a) => a.athleteId === route.athleteId);
   // Progression is part of statistics now
@@ -68,6 +75,19 @@ export function AthleteTabs() {
           {label(page)}
         </Link>
       ))}
+      {!sideBySide.hidden && (
+        <Link
+          to={`${getPath(['dashboard', 'coachSideBySide'])}?left=${route.athleteId}`}
+          className="ml-auto flex shrink-0 items-center gap-1.5 px-3 pb-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
+          data-side-by-side-link
+        >
+          <Columns2 aria-hidden className="size-4" />
+          {m.side_by_side_button()}
+          {sideBySide.locked && (
+            <ButtonLock feature={Feature.COACH_SIDE_BY_SIDE} />
+          )}
+        </Link>
+      )}
     </nav>
   );
 }

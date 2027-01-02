@@ -122,7 +122,8 @@ export class StatisticsAPI {
     params: StatisticsSectionParams & { sport: SPORT_TYPE },
   ): Promise<LabResponse<StatisticsDurabilityDto>> {
     const res = await client.get(routes.statistics.durability, {
-      params: { ...params, ...LAB_TEASER },
+      // This app can name the ground contact drift, older ones cannot
+      params: { ...params, ...LAB_TEASER, groundContact: 1 },
     });
     return res.data;
   }

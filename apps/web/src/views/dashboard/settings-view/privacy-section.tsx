@@ -8,6 +8,7 @@ import { Download } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
+import { OriginalFilesExport } from './original-files-export';
 import {
   SettingsPanel,
   SettingsRow,
@@ -72,6 +73,7 @@ export function PrivacySection() {
             {m.data_export_include_streams()}
           </Label>
         </div>
+        <OriginalFilesExport />
       </SettingsPanel>
     </SettingsSection>
   );

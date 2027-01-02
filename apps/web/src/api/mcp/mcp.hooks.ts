@@ -43,6 +43,29 @@ export function useRevokeMcpConnectionMutation() {
   });
 }
 
+/** The athlete's coaches, and whose AI assistants may use their data */
+export function useCoachAiAccessQuery() {
+  return useQuery({
+    queryKey: mcpKeys.coaches(),
+    queryFn: McpAPI.getCoachAccess,
+  });
+}
+
+export function useSetCoachAiAccessMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      coachUserId,
+      allowed,
+    }: {
+      coachUserId: number;
+      allowed: boolean;
+    }) => McpAPI.setCoachAccess(coachUserId, allowed),
+    onSuccess: (coaches) =>
+      queryClient.setQueryData(mcpKeys.coaches(), coaches),
+  });
+}
+
 /** What the consent page shows; an invalid request fails once, for good */
 export function useOAuthAuthorizeDetailsQuery(request: OAuthAuthorizeRequest) {
   return useQuery({

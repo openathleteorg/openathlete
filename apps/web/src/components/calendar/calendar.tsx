@@ -62,6 +62,7 @@ import {
   Copy,
   Droplet,
   MoreHorizontal,
+  PenLine,
   Plus,
   Sparkles,
   StickyNote,
@@ -465,8 +466,7 @@ export function Calendar({
   } | null>(null);
   const [placeQuestionnaireDialog, setPlaceQuestionnaireDialog] =
     useState<Date | null>(null);
-  const canPlaceQuestionnaire =
-    allowCreate && Boolean(athleteId) && !ownCalendar;
+  const canPlaceQuestionnaire = allowCreate && Boolean(athleteId);
   const [createEventFromTemplateDialog, setCreateEventFromTemplateDialog] =
     useState<Date | null>(null);
   const [aiGenerateEventDialog, setAIGenerateEventDialog] =
@@ -889,6 +889,16 @@ export function Calendar({
             },
           ]
         : []),
+      {
+        label: m.event_dialog_plan_activity(),
+        icon: PenLine,
+        onClick: () => {
+          setCreateEventDialog({
+            date: planningDate,
+            type: EVENT_TYPE.ACTIVITY,
+          });
+        },
+      },
       // The only way to a period on a phone: dragging over days needs a mouse
       {
         label: m.plan_a_period(),
@@ -1086,6 +1096,7 @@ export function Calendar({
                 onClose={() => setPlaceQuestionnaireDialog(null)}
                 date={placeQuestionnaireDialog ?? undefined}
                 athleteId={athleteId}
+                forSelf={ownCalendar}
               />
               <AiSetupDialog
                 open={aiSetupOpen}

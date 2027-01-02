@@ -52,6 +52,7 @@ model Athlete {
   menstrualPeriods         MenstrualPeriod[]
   menstrualDayLogs         MenstrualDayLog[]
   menstrualShares          MenstrualShare[]
+  mcpCoachAccesses         McpCoachAccess[]
 
   // timestamps
   createdAt DateTime @default(now()) @map("created_at")
@@ -86,6 +87,8 @@ model CoachAthlete {
   origin    CoachAthleteOrigin?
   /// When this coach last reminded the athlete to connect a watch
   connectRemindedAt DateTime? @map("connect_reminded_at")
+  /// When this coach last asked the athlete to allow their AI assistant
+  aiAccessAskedAt DateTime? @map("ai_access_asked_at")
 
   // timestamps
   createdAt DateTime @default(now()) @map("created_at")

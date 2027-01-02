@@ -58,6 +58,7 @@ const EXPORTED_TABLES = [
   'garmin_personal_connection',
   'event_template',
   'lifecycle_email',
+  'mcp_coach_access',
   'menstrual_day_log',
   'menstrual_period',
   'menstrual_settings',
@@ -130,6 +131,7 @@ interface ExportDocument {
     menstrualPeriods: unknown[];
     menstrualDayLogs: unknown[];
     menstrualShares: unknown[];
+    mcpCoachAccesses: unknown[];
     cycles: { weeks: unknown[] }[];
     providerAccounts: unknown[];
   };
@@ -147,7 +149,11 @@ interface ExportDocument {
   events: {
     eventId: number;
     training?: { workout: { steps: unknown[] }; route: unknown };
-    activity?: { feedbackQuestions: unknown[]; stream?: unknown };
+    activity?: {
+      feedbackQuestions: unknown[];
+      stream?: unknown;
+      file: unknown;
+    };
     questionnaire?: {
       answers: { valueNumber: number | null; question: { label: string } }[];
     };
@@ -304,6 +310,17 @@ describe('AccountExportService (PostgreSQL)', () => {
     expect(activity?.stream).toBeUndefined();
   });
 
+  it('describes the original file of an activity, without its place in the bucket', async () => {
+    const { data, text } = await exportOf(USER_ID);
+
+    expect(data.events[1].activity?.file).toMatchObject({
+      format: 'FIT',
+      size: 100,
+      sha256: 'fixture-sha256',
+    });
+    expect(text).not.toContain('activity-files/run');
+  });
+
   it('includes activity streams only when asked', async () => {
     const { data } = await exportOf(USER_ID, true);
 
@@ -364,6 +381,9 @@ describe('AccountExportService (PostgreSQL)', () => {
       }),
     ]);
     expect(data.athlete.menstrualShares).toEqual([
+      expect.objectContaining({ coach: { firstName: 'Co', lastName: 'Ach' } }),
+    ]);
+    expect(data.athlete.mcpCoachAccesses).toEqual([
       expect.objectContaining({ coach: { firstName: 'Co', lastName: 'Ach' } }),
     ]);
 

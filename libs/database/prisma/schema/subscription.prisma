@@ -35,6 +35,9 @@ model Subscription {
   provider                   BillingProvider?
   /// App Store originalTransactionId, shared by every renewal of the subscription
   appleOriginalTransactionId String?            @unique @map("apple_original_transaction_id")
+  /// When the latest App Store purchase Apple took back had been made: the app
+  /// can still hold that purchase as it was signed before, and it gives nothing
+  appleRefundedPurchaseAt    DateTime?          @map("apple_refunded_purchase_at")
   /// UUID the iOS app passes to StoreKit as appAccountToken, tying purchases to this user.
   /// The Android app passes the same to Google Play, as the obfuscated account id
   appleAppAccountToken       String?            @unique @map("apple_app_account_token") @db.Uuid

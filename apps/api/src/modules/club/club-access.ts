@@ -1,5 +1,10 @@
+import { EventEmitter2 } from '@nestjs/event-emitter';
+
 import { ClubRole, CoachAthleteOrigin, Prisma } from '@openathlete/database';
 import { CLUB_COACH_ROLES, CLUB_STAFF_ROLES } from '@openathlete/shared';
+
+import { CoachingEndedEvent } from 'src/events';
+import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 type Tx = Prisma.TransactionClient;
 
@@ -19,6 +24,24 @@ export async function lockClubAccess(tx: Tx): Promise<void> {
 }
 
 export type CoachingPair = { userId: number; athleteId: number };
+
+/**
+ * Runs a change that may end coaching links. The pairs it adds to `ended`
+ * are announced once the change is committed, never before.
+ */
+export async function endingCoaching<T>(
+  prisma: PrismaService,
+  events: EventEmitter2 | undefined,
+  change: (tx: Tx, ended: CoachingPair[]) => Promise<T>,
+): Promise<T> {
+  const ended: CoachingPair[] = [];
+  const result = await prisma.$transaction((tx) => change(tx, ended));
+  events?.emit(
+    CoachingEndedEvent.SLUG,
+    new CoachingEndedEvent({ pairs: ended }),
+  );
+  return result;
+}
 
 const pairKey = (pair: CoachingPair) => `${pair.userId}:${pair.athleteId}`;
 
@@ -153,18 +176,22 @@ async function relinkFromAnotherClub(
 /**
  * A coach who no longer coaches an athlete at all takes the athlete out of
  * their own groups, as when they part ways directly, and loses the menstrual
- * cycle data shared with them: should they come back, they start with nothing.
+ * cycle data shared with them and the access of their AI assistants: should
+ * they come back, they start with nothing. Returns the pairs that did end, for
+ * endingCoaching.
  */
 export async function cleanUpEndedCoaching(
   tx: Tx,
   pairs: CoachingPair[],
-): Promise<void> {
+): Promise<CoachingPair[]> {
+  const ended: CoachingPair[] = [];
   for (const pair of pairs) {
     const stillLinked = await tx.coachAthlete.findFirst({
       where: pair,
       select: { coachAthleteId: true },
     });
     if (stillLinked) continue;
+    ended.push(pair);
     await tx.athleteGroupMember.deleteMany({
       where: {
         athleteId: pair.athleteId,
@@ -174,7 +201,11 @@ export async function cleanUpEndedCoaching(
     await tx.menstrualShare.deleteMany({
       where: { athleteId: pair.athleteId, coachUserId: pair.userId },
     });
+    await tx.mcpCoachAccess.deleteMany({
+      where: { athleteId: pair.athleteId, coachUserId: pair.userId },
+    });
   }
+  return ended;
 }
 
 /**
@@ -185,13 +216,14 @@ export async function cleanUpEndedCoaching(
  * nothing is sold (`followAll`), nothing is counted either: the club links
  * every pair it allows, as it always did. A pair the coach and athlete
  * already linked on their own, or through another club, keeps that link:
- * there is never more than one link per pair.
+ * there is never more than one link per pair. Returns the pairs whose
+ * coaching ended, for endingCoaching.
  */
 export async function syncClubAccess(
   tx: Tx,
   clubId: number,
   followAll: boolean,
-): Promise<void> {
+): Promise<CoachingPair[]> {
   await lockClubAccess(tx);
 
   const wanted = await clubCoachingPairs(tx, clubId);
@@ -201,6 +233,7 @@ export async function syncClubAccess(
   });
   const currentKeys = new Set(current.map(pairKey));
 
+  let ended: CoachingPair[] = [];
   const stale = current.filter((link) => !wanted.has(pairKey(link)));
   if (stale.length > 0) {
     await tx.coachAthlete.deleteMany({
@@ -213,14 +246,14 @@ export async function syncClubAccess(
       const pair = { userId: link.userId, athleteId: link.athleteId };
       if (!(await relinkFromAnotherClub(tx, pair, clubId))) dropped.push(pair);
     }
-    await cleanUpEndedCoaching(tx, dropped);
+    ended = await cleanUpEndedCoaching(tx, dropped);
   }
 
-  if (!followAll) return;
+  if (!followAll) return ended;
   const missing = [...wanted.values()].filter(
     (pair) => !currentKeys.has(pairKey(pair)),
   );
-  if (missing.length === 0) return;
+  if (missing.length === 0) return ended;
   const linked = await tx.coachAthlete.findMany({
     where: { OR: missing },
     select: { userId: true, athleteId: true },
@@ -236,6 +269,7 @@ export async function syncClubAccess(
       })),
     });
   }
+  return ended;
 }
 
 /**
@@ -245,10 +279,10 @@ export async function syncClubAccess(
 export async function dissolveClubAccess(
   tx: Tx,
   clubId: number,
-): Promise<void> {
+): Promise<CoachingPair[]> {
   await tx.clubMember.deleteMany({ where: { clubId } });
   // Nobody is left to link: only removals happen
-  await syncClubAccess(tx, clubId, false);
+  return syncClubAccess(tx, clubId, false);
 }
 
 /** How a coach follows an athlete of the club individually */
@@ -317,12 +351,12 @@ export async function unfollowClubAthlete(
   tx: Tx,
   clubId: number,
   pair: CoachingPair,
-): Promise<void> {
+): Promise<CoachingPair[]> {
   await lockClubAccess(tx);
   const removed = await tx.coachAthlete.deleteMany({
     where: { ...pair, clubId },
   });
-  if (removed.count > 0) await cleanUpEndedCoaching(tx, [pair]);
+  return removed.count > 0 ? cleanUpEndedCoaching(tx, [pair]) : [];
 }
 
 /** The club does not let this coach follow this athlete */

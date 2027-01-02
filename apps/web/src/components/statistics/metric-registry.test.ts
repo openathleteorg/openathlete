@@ -12,6 +12,9 @@ const docs = readFileSync(
   'utf8',
 );
 
+/** One entry of the public page, split on its level-two headings */
+const sections = docs.split('\n## ').slice(1);
+
 describe('metric registry', () => {
   it('gives every figure a formula and a source', () => {
     for (const [key, metric] of Object.entries(METRIC_REGISTRY)) {
@@ -20,9 +23,17 @@ describe('metric registry', () => {
     }
   });
 
-  it('matches the public page: run scripts/generate-metric-docs.mjs', () => {
-    for (const metric of Object.values(METRIC_REGISTRY)) {
-      expect(docs).toContain(metric.formula);
+  it('gives every figure its section on the public page: run scripts/generate-metric-docs.mjs', () => {
+    // The whole section, not only its formula: two figures may share one
+    // formula, and a figure whose section was never written would then pass
+    // on the strength of its neighbour's
+    for (const [key, metric] of Object.entries(METRIC_REGISTRY)) {
+      const section = sections.find(
+        (text) =>
+          text.includes(metric.formula) &&
+          metric.sources.every(({ url }) => text.includes(url)),
+      );
+      expect(section, key).toBeDefined();
     }
   });
 });

@@ -39,8 +39,10 @@ import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { hasChannelSql, readStream } from '../helpers/stored-stream';
 import {
   HeartRateProfile,
+  InsufficientPowerCoverageError,
   PLANNED_LOAD_METRICS,
   TssMethod,
+  TssResult,
   activityDayStart,
   addUtcDays,
   advanceFitness,
@@ -540,7 +542,20 @@ export class TrainingLoadService {
           );
         }
 
-        const tss = calculateTssFromStream(stream, ftp);
+        let tss: TssResult;
+        try {
+          tss = calculateTssFromStream(stream, ftp);
+        } catch (error) {
+          // An entry scored before, as on another FTP, must not stay stale
+          if (error instanceof InsufficientPowerCoverageError)
+            await this.prisma.trainingLoadEntry.deleteMany({
+              where: {
+                activityId: activity.eventActivityId,
+                calculationId: calculation.trainingLoadCalculationId,
+              },
+            });
+          throw error;
+        }
 
         result = {
           value: tss.value,
@@ -1404,8 +1419,9 @@ export class TrainingLoadService {
    * removed lose their entry, and activities with a device watts channel are
    * rescored — POWER_TSS being scored from measured power only. Every entry
    * is overwritten, so a retry is safe. Returns `deleted` (stale + FTP-removed
-   * entries) and `skipped` (watts present but FTP absent at scoring time —
-   * their entry is deleted, not kept). For the recalculation job, without
+   * entries) and `skipped` (watts present but not scored: no FTP at scoring
+   * time, or power over too little of the activity — the entry is deleted, not
+   * kept; `deleted` leaves the latter out). For the recalculation job, without
    * access check.
    */
   async recalculateAthletePowerTss(athleteId: number): Promise<{
@@ -1490,6 +1506,11 @@ export class TrainingLoadService {
         );
         processed++;
       } catch (error) {
+        // Its entry is already deleted
+        if (error instanceof InsufficientPowerCoverageError) {
+          skipped++;
+          continue;
+        }
         this.logger.warn(
           `POWER_TSS not recalculated for activity ${eventId}: ${error instanceof Error ? error.message : String(error)}`,
         );

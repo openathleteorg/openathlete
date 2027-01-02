@@ -3,7 +3,6 @@ import { Queue } from 'bullmq';
 import { InjectQueue } from '@nestjs/bullmq';
 import {
   HttpException,
-  HttpStatus,
   Inject,
   Injectable,
   Logger,
@@ -38,7 +37,6 @@ import {
 import {
   INSIGHT_BUILDERS,
   InsightBuilder,
-  InsightException,
   InsightSubject,
 } from './insight-builder';
 
@@ -164,7 +162,6 @@ export class AiInsightService {
       user.userId,
       { athleteId: subject.athleteId ?? undefined },
     );
-    await this.assertAthleteConsent(subject);
 
     const key = {
       userId_kind_subjectKey: {
@@ -229,25 +226,6 @@ export class AiInsightService {
       aiInsightId: insight.aiInsightId,
       requestedAt: insight.requestedAt.toISOString(),
     });
-  }
-
-  /** A coach's AI reads an athlete's words only with the athlete's consent */
-  private async assertAthleteConsent(subject: InsightSubject) {
-    if (!subject.athleteConsent || !subject.athleteId) return;
-    const athlete = await this.prisma.athlete.findUnique({
-      where: { athleteId: subject.athleteId },
-      select: { userId: true },
-    });
-    if (
-      !athlete ||
-      !(await this.aiModelResolver.hasDataSharingConsent(athlete.userId))
-    ) {
-      throw new InsightException(
-        AiInsightErrorCode.ATHLETE_CONSENT_REQUIRED,
-        'This athlete has not allowed their data to be sent to AI providers',
-        HttpStatus.FORBIDDEN,
-      );
-    }
   }
 
   /**

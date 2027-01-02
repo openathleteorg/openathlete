@@ -79,6 +79,17 @@ export const useGetPendingInvitationsQuery = (
     enabled: !!enabled,
   });
 
+export const useConfirmInvitationEmailMutation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: CoachAPI.confirmInvitationEmail,
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        queryKey: coachKeys.getPendingInvitations,
+      }),
+  });
+};
+
 export const useAcceptInvitationMutation = (
   opt?: MutationOptions<
     Awaited<ReturnType<typeof CoachAPI.acceptInvitation>>,

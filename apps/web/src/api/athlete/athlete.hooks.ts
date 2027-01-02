@@ -1,4 +1,5 @@
 import { coachKeys } from '@/api/coach/coach.keys';
+import { mcpKeys } from '@/api/mcp/mcp.keys';
 import { subscriptionKeys } from '@/api/subscription/subscription.keys';
 import { weatherKeys } from '@/api/weather/weather.keys';
 import {
@@ -13,7 +14,9 @@ import { AthleteAPI } from './athlete.api';
 import { athleteKeys } from './athlete.keys';
 
 export const useGetMyAthleteQuery = (
-  opt?: QueryOptions<Awaited<ReturnType<typeof AthleteAPI.getMyAthlete>>>,
+  opt?: QueryOptions<Awaited<ReturnType<typeof AthleteAPI.getMyAthlete>>> & {
+    enabled?: boolean;
+  },
 ) =>
   useQuery({
     ...opt,
@@ -159,6 +162,8 @@ export const useRemoveCoachMutation = (
     onSuccess: (data, variables, onMutateResult, context) => {
       if (opt?.onSuccess)
         opt.onSuccess(data, variables, onMutateResult, context);
+      // Their AI access ended with the coaching
+      queryClient.invalidateQueries({ queryKey: mcpKeys.coaches() });
       queryClient.invalidateQueries({
         queryKey: [athleteKeys.getMyCoaches],
       });

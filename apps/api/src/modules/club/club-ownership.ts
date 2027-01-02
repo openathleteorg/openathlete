@@ -1,6 +1,6 @@
 import { ClubRole, Prisma } from '@openathlete/database';
 
-import { dissolveClubAccess } from './club-access';
+import { CoachingPair, dissolveClubAccess } from './club-access';
 
 type Tx = Prisma.TransactionClient;
 
@@ -8,8 +8,13 @@ type Tx = Prisma.TransactionClient;
  * Before a club owner's account goes: each club they own passes to its
  * longest-standing admin, or is deleted when it has none. The members'
  * own data stays theirs either way; only the club's links and groups go.
+ * Returns the coaching that ended with them.
  */
-export async function releaseOwnedClubs(tx: Tx, userId: number) {
+export async function releaseOwnedClubs(
+  tx: Tx,
+  userId: number,
+): Promise<CoachingPair[]> {
+  const ended: CoachingPair[] = [];
   const owned = await tx.clubMember.findMany({
     where: { userId, role: ClubRole.OWNER },
     select: { clubId: true },
@@ -26,10 +31,11 @@ export async function releaseOwnedClubs(tx: Tx, userId: number) {
         data: { role: ClubRole.OWNER },
       });
     } else {
-      await dissolveClubAccess(tx, clubId);
+      ended.push(...(await dissolveClubAccess(tx, clubId)));
       await tx.club.delete({ where: { clubId } });
     }
   }
+  return ended;
 }
 
 /**

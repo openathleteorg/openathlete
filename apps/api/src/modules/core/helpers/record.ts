@@ -211,17 +211,21 @@ function computeSpeedRecords(
 
 /**
  * Best average of a sampled value (power, heart rate) over each duration,
- * weighted by time so that irregular sampling does not tip the balance.
+ * weighted by time so that irregular sampling does not tip the balance. A
+ * missing sample counts as zero: a dropout can only lower a record, never
+ * make one up.
  */
 function computeDurationRecords(
   type: RecordType,
   timeStream: number[],
-  valueStream: number[],
+  valueStream: (number | null)[],
 ): ComputedRecord[] {
   const length = Math.min(timeStream.length, valueStream.length);
   if (length < 2) return [];
-  const value = (i: number) =>
-    Number.isFinite(valueStream[i]) ? valueStream[i] : 0;
+  const value = (i: number) => {
+    const sample = valueStream[i];
+    return sample !== null && Number.isFinite(sample) ? sample : 0;
+  };
   const hold = (i: number) =>
     i + 1 < length
       ? Math.min(timeStream[i + 1] - timeStream[i], MAX_SAMPLE_HOLD)

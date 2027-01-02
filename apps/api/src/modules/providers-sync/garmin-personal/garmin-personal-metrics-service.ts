@@ -25,6 +25,8 @@ import {
   garminPersonalMetricsSyncSchema,
 } from '@openathlete/shared';
 
+import { peppersOf } from 'src/common/security/peppers';
+
 import { savingCompletesHeartRateProfile } from '../../core/helpers/heart-rate-profile';
 import { roundMetricValue } from '../../core/helpers/round-activity-values';
 import { SleepNightService } from '../../core/services/sleep-night.service';
@@ -105,7 +107,7 @@ export class GarminPersonalMetricsService {
     @Inject(forwardRef(() => SleepNightService))
     private readonly sleepNights?: SleepNightService,
   ) {
-    this.cipher = new GarminPersonalCipher(config.getOrThrow('HASH_PEPPER'));
+    this.cipher = new GarminPersonalCipher(peppersOf(config));
   }
 
   private async connection(

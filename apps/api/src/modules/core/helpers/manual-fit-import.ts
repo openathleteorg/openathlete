@@ -13,9 +13,21 @@ import { fitRecordingFields } from './fit-recording-fields';
 import { extractGarminFitNutrition, extractGarminFitRpe } from './garmin';
 
 export const MAX_MANUAL_FIT_BYTES = MAX_ACTIVITY_FILE_BYTES;
+export const MAX_MANUAL_FIT_RECORDS = 100_000;
 
 /** Channels whose samples may be null where the sensor recorded none */
-const NULLABLE_SENSOR_CHANNELS = new Set(['speed', 'stanceTime', 'dfaAlpha1']);
+const NULLABLE_SENSOR_CHANNELS = new Set([
+  'speed',
+  'cadence',
+  'watts',
+  'verticalOscillation',
+  'stepLength',
+  'verticalRatio',
+  'respiration',
+  'stanceTime',
+  'leftRightBalance',
+  'dfaAlpha1',
+]);
 
 export function fitSport(sport: unknown, subSport: unknown): SPORT_TYPE {
   if (sport === 1)
@@ -124,7 +136,10 @@ export function splitFitSessions(
       const stream: ActivityParseResult['stream'] = {};
       for (const [key, values] of Object.entries(parsed.stream)) {
         if (!Array.isArray(values) || values.length !== time.length) continue;
-        (stream as Record<string, unknown[]>)[key] = values.slice(a, b);
+        const part = values.slice(a, b);
+        // A sensor worn for another discipline only: not a channel of this one
+        if (part.length && part.every((value) => value === null)) continue;
+        (stream as Record<string, unknown[]>)[key] = part;
       }
       stream.time = time.slice(a, b).map((t) => t - from);
       // Cumulative over the whole file: each part starts from zero
@@ -216,7 +231,7 @@ export function prepareManualFit(parsed: ActivityParseResult) {
   )
     throw new BadRequestException('FIT_INVALID');
   if (
-    (parsed.stream.time?.length ?? 0) > 100000 ||
+    (parsed.stream.time?.length ?? 0) > MAX_MANUAL_FIT_RECORDS ||
     (parsed.segments?.length ?? 0) > 1000
   )
     throw new BadRequestException('FIT_LIMIT');

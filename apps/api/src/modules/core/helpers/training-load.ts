@@ -187,56 +187,44 @@ export interface TssResult {
  * than average power. When `time` is supplied the window is trailing and
  * time-based; otherwise samples are assumed to be ~1 s apart.
  *
- * Note: provider power dropouts surface as null/non-finite samples; they are
- * added to the rolling sum as 0 W rather than skipped, which slightly deflates
- * NP on dropout-heavy rides. Skipping them would change the window semantics,
- * so the raw stored value is preserved instead.
+ * Missing samples (null or non-finite) are a dropout of the power meter, not
+ * coasting: each window averages the samples it has, and one without any does
+ * not count. Real 0 W samples do.
  */
 export function calculateNormalizedPower(
-  watts: number[],
+  watts: (number | null)[],
   time?: number[],
   windowSeconds: number = NORMALIZED_POWER_WINDOW_SECONDS,
 ): number {
   const sampleCount = watts.length;
-  if (sampleCount === 0) {
-    return 0;
-  }
-
+  const timed = time?.length === sampleCount ? time : null;
   let sumOfFourthPowers = 0;
   let averagedSamples = 0;
+  let windowStart = 0;
+  let windowSum = 0;
+  let windowSamples = 0;
+  const count = (value: number | null, sign: 1 | -1) => {
+    if (value === null || !Number.isFinite(value)) return;
+    windowSum += sign * value;
+    windowSamples += sign;
+  };
 
-  if (time && time.length === sampleCount) {
-    // Trailing, time-based window via a sliding pointer. The window is the
-    // closed interval [t - windowSeconds, t]: a sample exactly windowSeconds
-    // old is still in it, so a 1 Hz stream holds 31 samples across a 30 s
-    // span. The sample-count fallback below holds windowSeconds samples
-    // instead — an approximation of the same average for streams without
-    // timestamps, where "~1 s apart" is an assumption, not a measurement.
-    let windowStart = 0;
-    let windowSum = 0;
-    for (let i = 0; i < sampleCount; i++) {
-      windowSum += watts[i];
-      while (time[i] - time[windowStart] > windowSeconds) {
-        windowSum -= watts[windowStart];
-        windowStart++;
-      }
-      const averaged = windowSum / (i - windowStart + 1);
-      sumOfFourthPowers += averaged ** 4;
-      averagedSamples++;
+  for (let i = 0; i < sampleCount; i++) {
+    count(watts[i], 1);
+    // With timestamps, the window is the closed interval
+    // [t - windowSeconds, t]: a sample exactly windowSeconds old is still in
+    // it, so a 1 Hz stream holds 31 samples across a 30 s span. Without them,
+    // samples are assumed ~1 s apart and it holds windowSeconds samples.
+    while (
+      timed
+        ? timed[i] - timed[windowStart] > windowSeconds
+        : i - windowStart >= windowSeconds
+    ) {
+      count(watts[windowStart++], -1);
     }
-  } else {
-    // Assume ~1 s samples: trailing window of `windowSeconds` samples.
-    const window = Math.min(windowSeconds, sampleCount);
-    let windowSum = 0;
-    for (let i = 0; i < sampleCount; i++) {
-      windowSum += watts[i];
-      if (i >= window) {
-        windowSum -= watts[i - window];
-      }
-      const averaged = windowSum / Math.min(i + 1, window);
-      sumOfFourthPowers += averaged ** 4;
-      averagedSamples++;
-    }
+    if (windowSamples === 0) continue;
+    sumOfFourthPowers += (windowSum / windowSamples) ** 4;
+    averagedSamples++;
   }
 
   if (averagedSamples === 0) {
@@ -271,9 +259,27 @@ export function calculateTss(
 }
 
 /**
+ * Least share of the recorded time that must carry power for a TSS: below it,
+ * a few minutes of power would stand for a whole ride. A starting point
+ * (#398), not an established threshold.
+ */
+const MIN_POWER_COVERAGE = 0.8;
+
+/** Too much of the activity lacks power to score it: expected, not a failure */
+export class InsufficientPowerCoverageError extends Error {
+  constructor(coverage: number) {
+    super(
+      `POWER_TSS requires power over at least ${MIN_POWER_COVERAGE * 100} % of the recorded time; this activity has ${Math.floor(coverage * 100)} %`,
+    );
+    this.name = 'InsufficientPowerCoverageError';
+  }
+}
+
+/**
  * TSS integrated over a second-by-second power stream. Mirrors
  * calculateTrimpFromStream: the power stream is the source of truth, recorded
- * averages are only a fallback.
+ * averages are only a fallback. Throws InsufficientPowerCoverageError when
+ * power is missing from too much of the recorded time.
  */
 export function calculateTssFromStream(
   stream: Pick<ActivityStream, 'watts' | 'time'>,
@@ -283,14 +289,18 @@ export function calculateTssFromStream(
   if (!watts || !time || watts.length === 0) {
     throw new Error('Power or time data not available');
   }
-  const normalizedPower = calculateNormalizedPower(watts, time);
   // A stop is not training time, whether the device leaves the samples of a
   // pause out or not
-  const duration = time.reduce(
-    (total, at, i) =>
-      i ? total + Math.min(Math.max(0, at - time[i - 1]), MAX_SAMPLE_HOLD) : 0,
-    0,
-  );
+  let duration = 0;
+  let powered = 0;
+  for (let i = 1; i < time.length; i++) {
+    const held = Math.min(Math.max(0, time[i] - time[i - 1]), MAX_SAMPLE_HOLD);
+    duration += held;
+    if (Number.isFinite(watts[i - 1])) powered += held;
+  }
+  if (powered < duration * MIN_POWER_COVERAGE)
+    throw new InsufficientPowerCoverageError(powered / duration);
+  const normalizedPower = calculateNormalizedPower(watts, time);
   const { value, intensityFactor } = calculateTss(
     normalizedPower,
     ftp,

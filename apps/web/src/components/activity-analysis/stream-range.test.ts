@@ -111,6 +111,14 @@ describe('computeRangeStats', () => {
     expect(stats.distanceM).toBeUndefined();
   });
 
+  it('averages torque over the samples that have one', () => {
+    const stats = computeRangeStats(
+      { time: [0, 10, 20, 30], torque: [30, null, 50, 50] },
+      [0, 3],
+    )!;
+    expect(stats.averageTorque).toBe(40);
+  });
+
   it('ignores altitude noise below a metre', () => {
     const stats = computeRangeStats(
       { time: [0, 1, 2, 3, 4], altitude: [100, 100.4, 99.8, 100.3, 103] },
@@ -123,5 +131,21 @@ describe('computeRangeStats', () => {
   it('has nothing to say about a single sample', () => {
     expect(computeRangeStats(stream, [5, 5])).toBeNull();
     expect(computeRangeStats({ heartrate: [1, 2] }, [0, 1])).toBeNull();
+  });
+});
+
+describe('computeRangeStats over a dropout', () => {
+  it('leaves missing power and cadence out of the averages', () => {
+    const stats = computeRangeStats(
+      {
+        time: [0, 1, 2, 3, 4],
+        watts: [200, null, null, 100, 100],
+        cadence: [90, null, null, 80, 80],
+      },
+      [0, 4],
+    );
+    expect(stats?.averagePower).toBe(150);
+    expect(stats?.maxPower).toBe(200);
+    expect(stats?.averageCadence).toBe(85);
   });
 });

@@ -1,5 +1,7 @@
 import type { Socket } from 'socket.io';
 
+import { CoachingEndedEvent } from 'src/events';
+
 import { CalendarGateway, calendarSubscribeSchema } from './calendar.gateway';
 
 const USER_ID = 10;
@@ -42,6 +44,7 @@ describe('CalendarGateway subscribe', () => {
     await gateway.handleSubscribe({ athleteId: 42 }, socket);
 
     expect(client.join).toHaveBeenCalledWith('athlete:42');
+    expect(client.join).toHaveBeenCalledWith(`user:${USER_ID}`);
     expect(client.emit).toHaveBeenCalledWith('subscribed', { athleteId: 42 });
   });
 
@@ -52,6 +55,20 @@ describe('CalendarGateway subscribe', () => {
 
     expect(findFirst.mock.calls[0][0].where).toEqual({ userId: USER_ID });
     expect(client.join).toHaveBeenCalledWith('athlete:12');
+  });
+
+  it('takes a former coach out of the room, and them only', () => {
+    const { gateway } = setup(null);
+    const socketsLeave = jest.fn();
+    const inRoom = jest.fn(() => ({ socketsLeave }));
+    gateway.server = { in: inRoom } as never;
+
+    gateway.leaveEndedCoaching(
+      new CoachingEndedEvent({ pairs: [{ userId: USER_ID, athleteId: 42 }] }),
+    );
+
+    expect(inRoom).toHaveBeenCalledWith(`user:${USER_ID}`);
+    expect(socketsLeave.mock.calls).toEqual([['athlete:42']]);
   });
 
   it.each([0, -5, 1.5, '99', { gt: 0 }, null])(

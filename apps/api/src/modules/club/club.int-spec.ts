@@ -406,6 +406,74 @@ describe('clubs (PostgreSQL)', () => {
     ).toBe(0);
   });
 
+  it('never makes an athlete of a staff member: they join as one themselves', async () => {
+    const { clubId, owner, coach, athlete } = await setUpClub();
+    await expect(
+      clubs.updateMemberRole(owner.userId, clubId, coach.userId, 'ATHLETE'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(
+      await prisma.coachAthlete.count({
+        where: { athleteId: coach.athleteId },
+      }),
+    ).toBe(0);
+
+    await clubs.removeMember(coach.userId, clubId, coach.userId);
+    await joinLinks.accept(coach.userId, athlete.token);
+    expect(
+      await prisma.coachAthlete.count({
+        where: { athleteId: coach.athleteId },
+      }),
+    ).toBe(1);
+  });
+
+  it('announces the coaching that ended, whichever way it did', async () => {
+    const announced = jest.fn();
+    const events = { emit: announced } as never;
+    const live = new ClubService(prisma, undefined, undefined, events);
+    const liveGroups = new AthleteGroupService(prisma, undefined, events);
+    const pairsOf = () => announced.mock.lastCall?.[1].payload.pairs;
+    const { clubId, owner, coach, ana, ben, staff } = await setUpClub();
+
+    // A link they made themselves outlives the club: nothing ended
+    await prisma.coachAthlete.updateMany({
+      where: { userId: coach.userId, athleteId: ben.athleteId },
+      data: { clubId: null },
+    });
+    await live.removeMember(ben.userId, clubId, ben.userId);
+    expect(pairsOf()).toEqual([
+      { userId: owner.userId, athleteId: ben.athleteId },
+    ]);
+
+    const assistant = await signUp('assistant', ['ATHLETE']);
+    await joinLinks.accept(assistant.userId, staff.token);
+    await live.updateMemberRole(
+      owner.userId,
+      clubId,
+      assistant.userId,
+      'ASSISTANT',
+    );
+    const assisted = { userId: assistant.userId, athleteId: ana.athleteId };
+    expect(pairsOf()).toEqual([assisted]);
+    const group = await groups.create(owner.userId, { name: 'Track', clubId });
+    await groups.addAthletes(owner.userId, group.athleteGroupId, [
+      ana.athleteId,
+    ]);
+    await groups.setStaff(owner.userId, group.athleteGroupId, [
+      assistant.userId,
+    ]);
+    await liveGroups.setStaff(owner.userId, group.athleteGroupId, []);
+    expect(pairsOf()).toEqual([assisted]);
+
+    await live.unfollow(coach.userId, clubId, ana.athleteId);
+    expect(pairsOf()).toEqual([
+      { userId: coach.userId, athleteId: ana.athleteId },
+    ]);
+    await live.delete(owner.userId, clubId);
+    expect(pairsOf()).toEqual([
+      { userId: owner.userId, athleteId: ana.athleteId },
+    ]);
+  });
+
   describe('arriving in a club', () => {
     it('invites a list once each, into its groups, and the invitation joins once', async () => {
       const { clubId, owner, ana } = await setUpClub();

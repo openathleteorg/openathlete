@@ -70,6 +70,15 @@ export class MetricThresholdScheduler {
         continue;
       }
       if (!isOutsideThreshold(latest.value, threshold)) continue;
+      // The bounds outlive the coaching: they are back should it resume
+      const coaching = await this.prisma.coachAthlete.findFirst({
+        where: {
+          userId: threshold.coach.userId,
+          athleteId: threshold.athleteId,
+        },
+        select: { coachAthleteId: true },
+      });
+      if (!coaching) continue;
 
       const { firstName, lastName } = threshold.athlete.user;
       const { title, body } = metricThresholdNotification(

@@ -13,6 +13,7 @@ export type TrackKey =
   | 'gap'
   | 'power'
   | 'wbal'
+  | 'torque'
   | 'heartrate'
   | 'altitude'
   | 'cadence'
@@ -22,7 +23,16 @@ export type TrackKey =
   | 'stepLength'
   | 'respiration'
   | 'stanceTime'
+  | 'leftRightBalance'
   | 'dfaAlpha1';
+
+/**
+ * Tracks drawn on a scale of their own rather than on their extremes. Pedals
+ * can briefly read 0 or 100 %, which would flatten the rest of the ride.
+ */
+export const FIXED_EXTENTS: Partial<Record<TrackKey, [number, number]>> = {
+  leftRightBalance: [30, 70],
+};
 
 export type ChartRow = { index: number; x: number; time: number } & Partial<
   Record<TrackKey, number | null>
@@ -58,10 +68,13 @@ export function sportTrackOrder(sport: SPORT_TYPE): TrackKey[] {
       'power',
       'wbal',
       'heartrate',
+      'respiration',
       'dfaAlpha1',
       'speed',
       'altitude',
       'cadence',
+      'leftRightBalance',
+      'torque',
       'temperature',
     ];
   if (sport === SPORT_TYPE.ROWING || sport === SPORT_TYPE.VIRTUAL_ROW)
@@ -187,15 +200,17 @@ export function buildChartRows(
       : undefined,
     power: stream.watts,
     wbal: stream.wbal,
+    torque: stream.torque,
     heartrate: stream.heartrate?.map((v) => (v > 0 ? v : null)),
     altitude: stream.altitude,
-    cadence: stream.cadence?.map((v) => v * factor),
+    cadence: stream.cadence?.map((v) => (v === null ? null : v * factor)),
     temperature: stream.temp,
     verticalOscillation: stream.verticalOscillation,
     verticalRatio: stream.verticalRatio,
     stepLength: stream.stepLength,
     respiration: stream.respiration,
     stanceTime: stream.stanceTime,
+    leftRightBalance: stream.leftRightBalance,
     dfaAlpha1: stream.dfaAlpha1,
   };
 

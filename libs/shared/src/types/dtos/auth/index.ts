@@ -15,3 +15,4 @@ export * from './signup-attribution.dto';
 export * from './training-profile.dto';
 export * from './coach-join-link.dto';
 export * from './push-token.dto';
+export * from './original-files.dto';

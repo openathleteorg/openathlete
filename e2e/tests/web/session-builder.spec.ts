@@ -128,6 +128,41 @@ test('a structured run is typed in a few seconds and saved as written', async ({
   expect(problems).toEqual([]);
 });
 
+test('the target editor stays inside a short viewport and scrolls to its actions', async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 600 });
+  const athlete = await createAthlete(request);
+  await signIn(page, athlete);
+  const form = await planTraining(page);
+  await form.locator('[data-add-step="WARMUP"]').click();
+  const trigger = form.locator('[data-panel-add-target]');
+  await trigger.evaluate((element) => element.scrollIntoView({ block: 'end' }));
+  await trigger.click();
+  const editor = page.locator('[data-slot="popover-content"]');
+  await editor.getByRole('checkbox').check();
+  await expect
+    .poll(async () => {
+      const box = await editor.boundingBox();
+      const viewport = page.viewportSize()!;
+      return (
+        !!box &&
+        box.y >= 0 &&
+        box.x >= 0 &&
+        box.y + box.height <= viewport.height + 1 &&
+        box.x + box.width <= viewport.width + 1
+      );
+    })
+    .toBe(true);
+  await editor.hover();
+  await page.mouse.wheel(0, 500);
+  const cancel = editor.getByRole('button', { name: 'Cancel' });
+  await expect(cancel).toBeInViewport();
+  await cancel.click();
+  await expect(editor).toBeHidden();
+});
+
 test('a session is built with clicks alone, the way the old builder did', async ({
   page,
   request,

@@ -214,6 +214,12 @@ describe('readingAt', () => {
     expect(value(readingAt(series, 'heartrate', 5))).toBe(105);
   });
 
+  it('breaks the line at missing power, but not at 0 W', () => {
+    const stream = { time: [0, 10, 20, 30], watts: [200, null, 0, 250] };
+    const series = compareStreams(stream, undefined, RUN, 'time').a;
+    expect(series?.values.power).toEqual([200, null, 0, 250]);
+  });
+
   it('breaks the line and skips interpolation at a non-finite reading', () => {
     const stream = { time: [0, 10, 20], watts: [200, NaN, 250] };
     const series = compareStreams(stream, undefined, RUN, 'time').a;
@@ -231,5 +237,25 @@ describe('trackExtent', () => {
     expect(min).toBeCloseTo(120 - 1.75);
     expect(max).toBeCloseTo(155 + 1.75);
     expect(trackExtent(comparison, 'altitude')).toBeNull();
+  });
+
+  it('keeps left/right balance on its own scale, whatever the extremes', () => {
+    const ride: ActivityStream = {
+      time: [0, 1, 2],
+      leftRightBalance: [0, 48, 100],
+    };
+    const bike = SPORT_TYPE.CYCLING;
+    expect(
+      trackExtent(
+        compareStreams(ride, undefined, bike, 'time'),
+        'leftRightBalance',
+      ),
+    ).toEqual([30, 70]);
+    expect(
+      trackExtent(
+        compareStreams(everyFive, undefined, bike, 'time'),
+        'leftRightBalance',
+      ),
+    ).toBeNull();
   });
 });

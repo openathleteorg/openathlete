@@ -46,6 +46,7 @@ import {
   SourceEvent,
   WorkoutSteps,
   copyTo,
+  copyableBy,
   stepsOf,
 } from './event-copy';
 import { EventService } from './event.service';
@@ -136,7 +137,14 @@ export class EventBatchService {
   }
 
   /** Where each session lands, relative to the day of the first one */
-  private slots(sources: SourceEvent[], dto: PlanForAthletesDto): Slot[] {
+  private async slots(
+    user: AuthUser,
+    sources: SourceEvent[],
+    dto: PlanForAthletesDto,
+  ): Promise<Slot[]> {
+    const copyable = new Set(
+      await copyableBy(this.prisma, user.userId, sources),
+    );
     const placed = sources.map((event) => {
       const timeZone = validTimeZone(
         event.athlete?.user.timeZone ?? dto.timeZone,
@@ -147,15 +155,18 @@ export class EventBatchService {
       (min, slot) => (slot.date < min ? slot.date : min),
       placed[0].date,
     );
-    return placed.map(({ event, date, time }) => ({
-      event,
-      dayOffset: daysBetween(first, date),
-      time: dto.time ?? time,
-      durationMs: Math.max(
-        0,
-        event.endDate.getTime() - event.startDate.getTime(),
-      ),
-    }));
+    // Filtered once placed: what stays behind still sets the first day
+    return placed
+      .filter(({ event }) => copyable.has(event))
+      .map(({ event, date, time }) => ({
+        event,
+        dayOffset: daysBetween(first, date),
+        time: dto.time ?? time,
+        durationMs: Math.max(
+          0,
+          event.endDate.getTime() - event.startDate.getTime(),
+        ),
+      }));
   }
 
   /** The athletes, each one the coach may plan for: all or nothing */
@@ -250,7 +261,7 @@ export class EventBatchService {
     dto: PlanForAthletesDto,
   ): Promise<PlanForAthletesPreviewDto> {
     const sources = await this.loadSources(user, dto.source);
-    const slots = this.slots(sources, dto);
+    const slots = await this.slots(user, sources, dto);
     const athletes = await this.loadAthletes(user, dto);
     const lastOffset = Math.max(...slots.map((slot) => slot.dayOffset));
     const dates = [
@@ -333,7 +344,7 @@ export class EventBatchService {
     dto: PlanForAthletesDto,
   ): Promise<PlanForAthletesResultDto> {
     const sources = await this.loadSources(user, dto.source);
-    const slots = this.slots(sources, dto);
+    const slots = await this.slots(user, sources, dto);
     const athletes = await this.loadAthletes(user, dto);
     const batchId = randomUUID();
 

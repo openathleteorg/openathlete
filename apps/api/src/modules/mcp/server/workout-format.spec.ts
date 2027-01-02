@@ -5,6 +5,9 @@ import {
   WORKOUT_REPEAT_KIND as KIND,
   SPORT_TYPE,
   WORKOUT_STEP_TYPE as STEP,
+  SWIM_DRILL,
+  SWIM_EQUIPMENT,
+  SWIM_STROKE,
   StrengthBlock,
   WORKOUT_TARGET_TYPE as TARGET,
   createWorkoutSchema,
@@ -17,6 +20,7 @@ import {
   fromStoredWorkout,
   paceToSpeed,
   persisted,
+  reviewedWorkoutSchema,
   speedToPace,
   summarizeWorkout,
   toStoredWorkout,
@@ -60,6 +64,26 @@ describe('agent workout format', () => {
     expect(paceToSpeed('4:00')).toBeCloseTo(1000 / 240);
     expect(speedToPace(1000 / 275)).toBe('4:35');
     expect(speedToPace(paceToSpeed('10:05'))).toBe('10:05');
+  });
+
+  it('keeps the stroke, drill and equipment of a swimming step', () => {
+    const swim: Workout = [
+      {
+        kind: 'steady',
+        distanceMeters: 100,
+        swimStroke: SWIM_STROKE.BACKSTROKE,
+        swimDrill: SWIM_DRILL.KICK,
+        swimEquipment: SWIM_EQUIPMENT.FINS,
+      },
+    ];
+    const stored = toStoredWorkout(swim);
+
+    expect(stored[0]).toMatchObject({
+      swimStroke: 'BACKSTROKE',
+      swimDrill: 'KICK',
+      swimEquipment: 'FINS',
+    });
+    expect(fromStoredWorkout(rows(stored))[0]).toMatchObject(swim[0]);
   });
 
   it('builds a workout the API accepts, with readable units stored as the app expects', () => {
@@ -279,6 +303,9 @@ function row(step: CreateWorkoutStepDto, index = 0): Row {
     exerciseRef: step.exerciseRef ?? null,
     tempo: step.tempo ?? null,
     side: step.side ?? null,
+    swimStroke: step.swimStroke ?? null,
+    swimDrill: step.swimDrill ?? null,
+    swimEquipment: step.swimEquipment ?? null,
     createdAt: new Date(),
     targets: (step.targets ?? [])
       .map((target, i) => ({
@@ -1357,5 +1384,128 @@ describe('strength sessions', () => {
   it('counts the planned seconds of a strength session', () => {
     expect(workoutSeconds(strengthRead)).toBe(SESSION_SECONDS);
     expect(zoneIdsOf(strengthRead)).toEqual([]);
+  });
+});
+
+describe('the targets agents write', () => {
+  const step = (target: unknown) => [{ kind: 'work', targets: [target] }];
+  const messages = (target: unknown) => {
+    const parsed = workoutSchema.safeParse(step(target));
+    return parsed.success
+      ? []
+      : parsed.error.issues.map(
+          ({ path, message }) => `${path.join('.')}: ${message}`,
+        );
+  };
+
+  const numeric = (
+    fields: object,
+    [low, high]: [number, number],
+  ): unknown[] => [
+    { ...fields, min: low },
+    { ...fields, min: high },
+    { ...fields, min: low, max: high },
+    { ...fields, min: high, max: low },
+    { ...fields, min: low - 0.5 },
+    { ...fields, min: high + 0.5 },
+    { ...fields, min: low, max: high + 0.5 },
+    { ...fields, min: low, max: null },
+    { ...fields, min: String(low) },
+    { ...fields, max: high },
+    { ...fields, value: low },
+    { ...fields, min: low, zoneId: null, metric: 'x', value: 'y', more: 1 },
+  ];
+  const targets: unknown[] = [
+    { type: 'zone', zoneId: 11 },
+    { type: 'zone', zoneId: 11, zoneName: 'Z2' },
+    { type: 'zone', zoneId: 11, zoneName: 2 },
+    { type: 'zone', zoneId: 11, min: null, max: 'high' },
+    { type: 'zone', zoneId: 1.5 },
+    { type: 'zone', zoneName: 'Z2' },
+    { type: 'pace', min: '4:35' },
+    { type: 'pace', min: '4:35', max: '4:20' },
+    { type: 'pace', min: '4:35', metric: 12 },
+    { type: 'pace', min: '4:75' },
+    { type: 'pace', min: 4.35 },
+    { type: 'pace', min: '4:35/km' },
+    { type: 'pace', min: '4:35', max: 4 },
+    ...numeric({ type: 'heart_rate' }, [30, 250]),
+    ...numeric({ type: 'power' }, [1, 3000]),
+    ...numeric({ type: 'cadence' }, [1, 300]),
+    ...numeric({ type: 'weight' }, [0, 1000]),
+    ...numeric({ type: 'percent_of', metric: 'VMA' }, [1, 200]),
+    { type: 'percent_of', min: 85 },
+    { type: 'percent_of', metric: 'FTP', min: 85 },
+    { type: 'rpe', value: 1 },
+    { type: 'rpe', value: 10, min: null },
+    { type: 'rpe', value: 11 },
+    { type: 'rpe', min: 7 },
+    { type: 'speed', min: 12 },
+    { min: 150 },
+    {},
+    null,
+    'zone',
+    [],
+  ];
+
+  it.each(targets.map((target) => [JSON.stringify(target), target]))(
+    'accepts or refuses %s like the union of target types, with the same result',
+    (_, target) => {
+      const flat = workoutSchema.safeParse(step(target));
+      const union = reviewedWorkoutSchema.safeParse(step(target));
+      expect(flat.success).toBe(union.success);
+      expect(flat.data).toEqual(union.data);
+    },
+  );
+
+  it('says what a target takes when it is wrong', () => {
+    expect(messages({ type: 'heart_rate', value: 150 })).toEqual([
+      '0.targets.0.min: min is missing. A target of type heart_rate takes min in bpm (30 to 250), and max for a range; omit max for one value',
+    ]);
+    expect(messages({ type: 'power', min: 200, max: null })).toEqual([
+      '0.targets.0.max: max cannot be null. A target of type power takes min in W (1 to 3000), and max for a range; omit max for one value',
+    ]);
+    expect(messages({ type: 'pace', min: 4.35 })).toEqual([
+      '0.targets.0.min: min cannot be 4.35. A target of type pace takes min as quoted m:ss per km, e.g. "4:35", and max for a range; omit max for one value',
+    ]);
+    expect(messages({ type: 'zone', zoneName: 'Z2' })).toEqual([
+      '0.targets.0.zoneId: zoneId is missing. A target of type zone takes zoneId, the trainingZoneId of a zone from get_athlete_context',
+    ]);
+    expect(messages({ type: 'rpe', min: 7 })).toEqual([
+      '0.targets.0.value: value is missing. A target of type rpe takes value (1 to 10), not min or max',
+    ]);
+    expect(messages({ type: 'percent_of', metric: 'FTP', min: 90 })).toEqual([
+      expect.stringMatching(
+        /metric cannot be "FTP"\. A target of type percent_of takes metric \(VMA, .*FTP_CYCLING.*\) and min in % \(1 to 200\)/,
+      ),
+    ]);
+  });
+
+  it('lists the target types for an unknown one', () => {
+    const types =
+      'Use one of zone, pace, heart_rate, power, cadence, weight, rpe, percent_of';
+    expect(messages({ type: 'speed', min: 12 })).toEqual([
+      `0.targets.0.type: type cannot be "speed". ${types}`,
+    ]);
+    expect(messages({ min: 12 })).toEqual([
+      `0.targets.0.type: type is missing. ${types}`,
+    ]);
+    expect(messages('zone')).toEqual([
+      '0.targets.0: A target is an object, e.g. {"type":"zone","zoneId":12}',
+    ]);
+  });
+
+  it('reports every wrong field, also within a repeat', () => {
+    const parsed = workoutSchema.safeParse([
+      {
+        kind: 'repeat',
+        times: 2,
+        steps: step({ type: 'cadence', min: 0, max: 999 }),
+      },
+    ]);
+    expect(parsed.error?.issues.map(({ path }) => path.join('.'))).toEqual([
+      '0.steps.0.targets.0.min',
+      '0.steps.0.targets.0.max',
+    ]);
   });
 });

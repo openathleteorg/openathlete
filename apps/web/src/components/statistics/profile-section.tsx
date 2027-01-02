@@ -6,6 +6,8 @@ import {
 } from '@/api/statistics';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
+import { getLocale } from '@/paraglide/runtime';
+import { formatNumber, formatPercent } from '@/utils/number-format';
 import { subYears } from 'date-fns';
 import { useMemo } from 'react';
 
@@ -142,12 +144,12 @@ function Profile({ athleteId, sport, visible }: P & { visible: boolean }) {
         }
         const speedUnit = units.speedUnit(SPORT_CONFIG[sport].speedUnit);
         return {
-          value: formatSpeed(current, speedUnit),
+          value: formatSpeed(current, speedUnit, getLocale()),
           unit: formatSpeedUnit(speedUnit),
         };
       }
       case 'durability':
-        return { value: current.toFixed(1), unit: m.percent_symbol() };
+        return { value: formatNumber(current, 1), unit: m.percent_symbol() };
       case 'cost':
         return { value: `${Math.round(current)}`, unit: m.bpm() };
     }
@@ -156,12 +158,12 @@ function Profile({ athleteId, sport, visible }: P & { visible: boolean }) {
     if (figure.axis === 'cost' && reference) {
       return formatOutput(reference.bin, unit === 'power', sport, units);
     }
-    if (figure.axis === 'climb') return `+10${m.percent_symbol()}`;
-    if (figure.axis === 'descent') return `-10${m.percent_symbol()}`;
+    if (figure.axis === 'climb') return formatPercent(0.1, { signed: true });
+    if (figure.axis === 'descent') return formatPercent(-0.1);
     const change = progress(figure);
     return change === null
       ? undefined
-      : `${change > 0 ? '+' : ''}${change.toFixed(1)}${m.percent_symbol()}`;
+      : formatPercent(change / 100, { decimals: 1, signed: true });
   };
 
   const known = figures.filter(({ current }) => current !== null);
