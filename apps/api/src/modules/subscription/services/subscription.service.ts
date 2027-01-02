@@ -1693,8 +1693,16 @@ export class SubscriptionService {
     );
 
     // Notifications can arrive out of order: an earlier period's transaction
-    // only updates the renewal status, unless it was refunded
+    // only updates the renewal status, unless it was refunded. A purchase made
+    // since a refund is never earlier than the period Apple took back.
+    const refundedAt = subscription.appleRefundedPurchaseAt;
+    const boughtSinceRefund =
+      refundedAt !== null &&
+      subscription.currentPeriodStart !== null &&
+      subscription.currentPeriodStart <= refundedAt &&
+      new Date(transaction.purchaseDate ?? 0) > refundedAt;
     const earlierPeriod =
+      !boughtSinceRefund &&
       subscription.provider === BillingProvider.apple &&
       subscription.appleOriginalTransactionId ===
         transaction.originalTransactionId &&
