@@ -189,9 +189,9 @@ describe('Garmin Personal settings', () => {
     await render();
     expect(api.incidents).toHaveBeenCalledWith(1);
     expect(element.textContent).toContain('Synthetic ride');
+    expect(element.textContent).toContain('garmin_incident_quarantined');
     expect(element.textContent).toContain('garmin_incident_fit_invalid');
     expect(element.textContent).toContain('garmin_incident_unresolved');
-    expect(element.textContent).toContain('garmin_incident_quarantined');
     await act(async () => button('year_review_next').click());
     await render();
     expect(api.incidents).toHaveBeenCalledWith(2);

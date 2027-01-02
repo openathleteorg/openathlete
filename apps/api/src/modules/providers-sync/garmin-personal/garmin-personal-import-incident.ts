@@ -7,9 +7,6 @@ import type {
 
 import { GarminPersonalError } from './garmin-personal-client';
 
-// Increment when a FIT parser or validation change can recover rejected recordings.
-export const PERSONAL_FIT_RULE_VERSION = 1;
-
 export class PersonalActivityImportFailure extends Error {
   constructor(
     readonly stage: 'download' | 'parse',
@@ -19,6 +16,9 @@ export class PersonalActivityImportFailure extends Error {
     super('Garmin Personal activity import failed');
   }
 }
+
+// Increment when a FIT parser or validation change can recover rejected recordings.
+export const PERSONAL_FIT_RULE_VERSION = 1;
 
 export function personalActivityIncident(error: unknown): {
   stage: GarminPersonalIncidentStage;

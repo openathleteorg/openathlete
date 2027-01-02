@@ -562,13 +562,13 @@ export class GarminPersonalService {
     const incidents = rows.flatMap((row) => {
       const parsed = garminPersonalIncidentSchema.safeParse({
         ...row,
-        quarantined:
-          row.resolvedAt === null &&
-          row.quarantineVersion === PERSONAL_FIT_RULE_VERSION,
         windowStart: row.windowStart.toISOString().slice(0, 10),
         windowEnd: row.windowEnd.toISOString().slice(0, 10),
         firstSeenAt: row.firstSeenAt.toISOString(),
         lastSeenAt: row.lastSeenAt.toISOString(),
+        quarantined:
+          row.resolvedAt === null &&
+          row.quarantineVersion === PERSONAL_FIT_RULE_VERSION,
         resolvedAt: row.resolvedAt?.toISOString() ?? null,
       });
       return parsed.success ? [parsed.data] : [];
