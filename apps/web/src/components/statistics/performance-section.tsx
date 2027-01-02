@@ -62,10 +62,10 @@ function CriticalCard({ fit, sport }: { fit: CriticalFit; sport: SPORT_TYPE }) {
   const unit = units.speedUnit(SPORT_CONFIG[sport].speedUnit);
   const isSpeed = fit.kind === 'speed';
   const value = isSpeed
-    ? `${formatSpeed(fit.critical, unit)} ${formatSpeedUnit(unit)}`
+    ? `${formatSpeed(fit.critical, unit, getLocale())} ${formatSpeedUnit(unit)}`
     : `${Math.round(fit.critical)} W`;
   const range = isSpeed
-    ? `${formatSpeed(fit.critical + fit.margin, unit)} – ${formatSpeed(Math.max(fit.critical - fit.margin, 0.1), unit)}`
+    ? `${formatSpeed(fit.critical + fit.margin, unit, getLocale())} – ${formatSpeed(Math.max(fit.critical - fit.margin, 0.1), unit, getLocale())}`
     : `${Math.round(fit.critical - fit.margin)} – ${Math.round(fit.critical + fit.margin)} W`;
   return (
     <Card className="gap-0 py-0" data-critical={fit.kind}>

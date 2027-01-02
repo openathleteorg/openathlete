@@ -122,7 +122,11 @@ export function MonotonyCard({ athleteId, period, sport, group, enabled }: P) {
             tick={{ fontSize: 11 }}
             minTickGap={24}
           />
-          <YAxis width={40} tick={{ fontSize: 11 }} />
+          <YAxis
+            width={40}
+            tick={{ fontSize: 11 }}
+            tickFormatter={(value: number) => numberFormat.format(value)}
+          />
           {tooltip}
           {reference !== undefined && (
             <ReferenceLine
@@ -197,7 +201,11 @@ export function MonotonyCard({ athleteId, period, sport, group, enabled }: P) {
                 tick={{ fontSize: 11 }}
                 interval={0}
               />
-              <YAxis width={40} tick={{ fontSize: 11 }} />
+              <YAxis
+                width={40}
+                tick={{ fontSize: 11 }}
+                tickFormatter={(value: number) => numberFormat.format(value)}
+              />
               <ChartTooltip
                 content={
                   <ChartTooltipContent

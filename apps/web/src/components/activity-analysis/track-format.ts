@@ -1,5 +1,6 @@
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
+import { getLocale } from '@/paraglide/runtime';
 import { useMemo } from 'react';
 
 import {
@@ -60,7 +61,7 @@ export function useTrackFormat(sport: SPORT_TYPE) {
       switch (track) {
         case 'speed':
         case 'gap':
-          return `${formatSpeed(value, speedUnit)} ${formatSpeedUnit(speedUnit)}`;
+          return `${formatSpeed(value, speedUnit, getLocale())} ${formatSpeedUnit(speedUnit)}`;
         case 'power':
           return `${Math.round(value)} ${m.watts()}`;
         case 'wbal':

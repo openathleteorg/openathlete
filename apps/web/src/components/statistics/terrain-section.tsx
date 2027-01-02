@@ -1,6 +1,7 @@
 import { useStatisticsTerrainQuery } from '@/api/statistics';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
+import { formatNumber, formatPercent } from '@/utils/number-format';
 
 import { SPORT_TYPE, StatisticsTerrainDto } from '@openathlete/shared';
 
@@ -20,7 +21,7 @@ interface P {
 
 const MIN_SLOPES = 3;
 
-const percent = (value: number) => `${value}${m.percent_symbol()}`;
+const percent = (value: number) => formatPercent(value / 100);
 
 const points = (bins: StatisticsTerrainDto['bins']) =>
   bins.map(({ bin, ...quantiles }) => ({ x: bin, ...quantiles }));
@@ -160,15 +161,15 @@ function Terrain({
                 <tr key={row.from} className="border-t">
                   <td className="py-1">
                     {row.from === 20
-                      ? `20${m.percent_symbol()}+`
-                      : `${row.from}-${row.from + 5}${m.percent_symbol()}`}
+                      ? `${percent(20)}+`
+                      : `${row.from}-${percent(row.from + 5)}`}
                   </td>
                   <td className="py-1 text-right">
-                    {units.elevation(row.climbed).toLocaleString()}{' '}
+                    {formatNumber(units.elevation(row.climbed))}{' '}
                     {units.elevationLabel}
                   </td>
                   <td className="py-1 text-right">
-                    {units.elevation(row.descended).toLocaleString()}{' '}
+                    {formatNumber(units.elevation(row.descended))}{' '}
                     {units.elevationLabel}
                   </td>
                 </tr>

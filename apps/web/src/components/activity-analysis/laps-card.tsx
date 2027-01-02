@@ -1,5 +1,6 @@
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
+import { getLocale } from '@/paraglide/runtime';
 import { cn } from '@/utils/shadcn';
 import { getStepTypeLabel } from '@/utils/workout/formatters';
 import { Square, SquareCheck } from 'lucide-react';
@@ -148,10 +149,10 @@ export function LapsCard({ event, options }: P) {
   };
 
   const speed = (value: number) =>
-    `${formatSpeed(value, speedUnit)} ${formatSpeedUnit(speedUnit)}`;
+    `${formatSpeed(value, speedUnit, getLocale())} ${formatSpeedUnit(speedUnit)}`;
   const formatTarget = ({ metric, min, max }: ResolvedTarget) => {
     const one = (value: number) => {
-      if (metric === 'speed') return formatSpeed(value, speedUnit);
+      if (metric === 'speed') return formatSpeed(value, speedUnit, getLocale());
       return `${Math.round(value)}`;
     };
     const unit =
@@ -176,7 +177,7 @@ export function LapsCard({ event, options }: P) {
   const formatActual = (row: LapRow) => {
     if (!row.target || row.actual === undefined) return null;
     if (row.target.metric === 'speed')
-      return formatSpeed(row.actual, speedUnit);
+      return formatSpeed(row.actual, speedUnit, getLocale());
     return `${Math.round(row.actual)}`;
   };
 

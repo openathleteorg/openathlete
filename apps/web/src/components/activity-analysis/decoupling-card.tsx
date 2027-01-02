@@ -1,5 +1,6 @@
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
+import { getLocale } from '@/paraglide/runtime';
 import { cn } from '@/utils/shadcn';
 import { useMemo, useState } from 'react';
 
@@ -86,7 +87,7 @@ export function DecouplingCard({ stream, sport }: P) {
   const formatOutput = (value: number) =>
     usesPower
       ? `${Math.round(value)} ${m.watts()}`
-      : `${formatSpeed(value, speedUnit)} ${formatSpeedUnit(speedUnit)}`;
+      : `${formatSpeed(value, speedUnit, getLocale())} ${formatSpeedUnit(speedUnit)}`;
   const efficiency = `${displayedEfficiencyFactor(result, output).toFixed(2)} ${
     usesPower ? m.activity_ef_unit_power() : m.activity_ef_unit_speed()
   }`;

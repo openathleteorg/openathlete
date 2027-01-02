@@ -331,6 +331,11 @@ describe('existing formatters', () => {
     // Race distances keep their names
     expect(formatRecordDistance(400, 'IMPERIAL')).toBe('400 m');
     expect(formatRecordDistance(5000, 'IMPERIAL')).toBe('5 km');
+    expect(formatRecordDistance(402.336, 'IMPERIAL')).toBe('0.25 mi');
+    overwriteGetLocale(() => 'de');
+    expect(formatRecordDistance(402.336, 'IMPERIAL')).toBe('0,25 mi');
+    expect(formatRecordDistance(21097.5)).toBe('21,1 km');
+    overwriteGetLocale(() => 'en');
     expect(formatSportSpeed(10, SPORT_TYPE.CYCLING, 'IMPERIAL')).toBe(
       '22.4 mph',
     );

@@ -2,6 +2,7 @@ import { useGetMyEquipmentQuery } from '@/api/equipment';
 import { SportIcon } from '@/components/sport-icon/sport-icon';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
+import { getLocale } from '@/paraglide/runtime';
 import { sportTypeLabelMap } from '@/utils/label-map/core';
 import { UseFormSetValue } from 'react-hook-form';
 
@@ -169,6 +170,7 @@ export function EventFormFields({
                 {formatSpeed(
                   Number(goalDistanceValue) / Number(goalDurationValue),
                   units.speedUnit('km/h'),
+                  getLocale(),
                 )}{' '}
                 {units.speedLabel}
               </span>

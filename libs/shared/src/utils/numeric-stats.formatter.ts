@@ -23,24 +23,34 @@ export const formatDuration = (duration: number): string => {
 const formatPace = (seconds: number): string =>
   formatDuration(Math.round(seconds));
 
+// "1234.56" or "1234,56": thousands are not grouped
+const formatHundredths = (value: number, locale: string): string =>
+  value.toLocaleString(locale, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+    useGrouping: false,
+  });
+
 /**
  * Formats a speed value to a human readable format.
  *
  * @param speed The speed value to format (in m/s)
  * @param unit The unit to format the speed to
+ * @param locale Whose decimal separator to use: "36.00" or "36,00"
  * @returns The formatted speed value
  */
 export const formatSpeed = (
   speed: number,
   unit: SpeedUnit = 'min/km',
+  locale = 'en',
 ): string => {
   switch (unit) {
     case 'm/s':
-      return `${speed.toFixed(2)}`;
+      return formatHundredths(speed, locale);
     case 'km/h':
-      return `${(speed * 3.6).toFixed(2)}`;
+      return formatHundredths(speed * 3.6, locale);
     case 'mph':
-      return `${(speed * MS_TO_MPH).toFixed(2)}`;
+      return formatHundredths(speed * MS_TO_MPH, locale);
     case 'min/km':
       if (speed === 0) return '0';
       return formatPace(1000 / speed);
@@ -54,7 +64,7 @@ export const formatSpeed = (
       if (speed === 0) return '0';
       return formatPace(500 / speed);
     default:
-      return `${speed.toFixed(2)}`;
+      return formatHundredths(speed, locale);
   }
 };
 
@@ -90,14 +100,6 @@ export const paceDistanceMeters = (unit: SpeedUnit): number => {
   if (unit === 'min/mi' || unit === 'mph') return METERS_PER_MILE;
   return 1000;
 };
-
-// "1234.56" or "1234,56": thousands are not grouped
-const formatHundredths = (value: number, locale: string): string =>
-  value.toLocaleString(locale, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-    useGrouping: false,
-  });
 
 /**
  * Formats a distance value to a human readable format.
