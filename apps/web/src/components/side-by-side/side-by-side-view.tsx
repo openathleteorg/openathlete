@@ -19,6 +19,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useAppBar } from '@/hooks/use-app-bar';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
 import { getDateLocale } from '@/utils/locales';
@@ -204,6 +205,12 @@ export function SideBySideView() {
     [leftCycles, rightCycles],
   );
 
+  const appBar = useMemo(
+    () => ({ title: m.side_by_side_title(), back: true }),
+    [],
+  );
+  useAppBar(appBar);
+
   const locale = getDateLocale(getLocale());
   const range = [from, to]
     .map((date) =>
@@ -327,7 +334,7 @@ export function SideBySideView() {
         <BoardDnd>
           {/* The board scrolls, not the page: over several weeks the names of
             the athletes stay above their columns */}
-          <div className="overflow-y-auto rounded-xl border bg-card max-md:max-h-[75svh] md:min-h-0 md:flex-1">
+          <div className="overflow-y-auto rounded-xl border bg-card max-md:max-h-[75svh] md:min-h-0">
             <div
               className={cn(
                 COLUMNS,
@@ -349,7 +356,7 @@ export function SideBySideView() {
                     }
                   >
                     <SelectTrigger
-                      className="w-full font-medium max-md:h-11!"
+                      className="w-full font-medium max-md:h-11! *:data-[slot=select-value]:block! *:data-[slot=select-value]:truncate"
                       aria-label={label}
                       data-board-athlete={param}
                     >

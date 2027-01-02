@@ -175,7 +175,7 @@ export function CalendarWeekView({
         <section className="rounded-(--card-radius) border p-2 max-md:mx-4">
           <div className="flex items-center justify-between gap-2 px-2">
             <h2 className="text-sm font-semibold">
-              {m.calendar_week_title({ week: getISOWeek(weekStart) })}
+              {m.training_plans_week({ number: getISOWeek(weekStart) })}
               <span className="font-normal text-muted-foreground">
                 {' · '}
                 {m.calendar_week_summary_heading()}

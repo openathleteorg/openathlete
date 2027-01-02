@@ -613,7 +613,7 @@ export function CreateEventDialog({
             onSubmit={onSubmit(handleSubmit)}
             className="min-w-0 md:grid md:min-h-0 md:grid-cols-[minmax(0,1fr)_340px]"
           >
-            <div className="min-w-0 space-y-4 md:overflow-y-auto md:px-6 md:py-5">
+            <div className="min-w-0 space-y-4 md:relative md:overflow-y-auto md:px-6 md:py-5">
               <SessionTitleField suggestion={nameSuggestion} />
               <SportChips />
               {periodNotice}
@@ -625,7 +625,7 @@ export function CreateEventDialog({
                 athleteId={workoutAthleteId}
               />
             </div>
-            <aside className="mt-6 space-y-5 md:mt-0 md:flex md:flex-col md:overflow-y-auto md:border-l md:bg-muted/30 md:p-5">
+            <aside className="mt-6 space-y-5 md:mt-0 md:relative md:flex md:flex-col md:overflow-y-auto md:border-l md:bg-muted/30 md:p-5">
               <TrainingDetails
                 isTemplate={isTemplate}
                 workoutDuration={calculatedDuration}

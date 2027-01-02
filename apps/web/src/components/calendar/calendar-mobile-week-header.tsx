@@ -54,8 +54,8 @@ export function CalendarMobileWeekHeader({ week, events }: P) {
           className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left"
           onClick={() => setOpen((value) => !value)}
         >
-          <span className="text-sm font-semibold first-letter:uppercase">
-            {m.calendar_week_title({ week: getISOWeek(weekStart) })}
+          <span className="text-sm font-semibold">
+            {m.training_plans_week({ number: getISOWeek(weekStart) })}
           </span>
           <span className="truncate text-xs text-muted-foreground">
             {format(weekStart, localizeDatePattern('d MMM', getLocale()), {
