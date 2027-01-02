@@ -52,6 +52,7 @@ import {
   suuntoGenericName,
   suuntoWorkoutTitle,
 } from '../../core/helpers/suunto';
+import { SleepNightService } from '../../core/services/sleep-night.service';
 import {
   SuuntoAggregatedActivityData,
   SuuntoDailyActivityEntry,
@@ -84,6 +85,7 @@ import {
   SuuntoMetricRecord,
   mapSuuntoActivitySamples,
   mapSuuntoDailyStatistics,
+  mapSuuntoNights,
   mapSuuntoRecovery,
   mapSuuntoSleep,
 } from '../mapping/suunto-health.mapper';
@@ -230,6 +232,9 @@ export class SuuntoProviderService
     private readonly queueService: QueueService,
     private readonly activityFileParserService: ActivityFileParserService,
     @Optional() private readonly files?: ActivityFileService,
+    @Optional()
+    @Inject(forwardRef(() => SleepNightService))
+    private readonly sleepNights?: SleepNightService,
   ) {
     super(prisma, configService);
   }
@@ -1620,6 +1625,16 @@ export class SuuntoProviderService
       ...mapSuuntoRecovery(recovery, from),
     ];
     await this.saveMetrics(account.athleteId, metrics);
+    // Without samples (that request failed) a night would lose its curve
+    if (samples.length) {
+      for (const night of mapSuuntoNights(sleep, samples, from)) {
+        await this.sleepNights?.save(
+          account.athleteId,
+          ConnectorProvider.SUUNTO,
+          night,
+        );
+      }
+    }
     this.logger.log(
       `Synced ${metrics.length} Suunto metrics for account ${account.providerAccountId}`,
     );

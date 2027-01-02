@@ -9,6 +9,8 @@ export interface SleepNightInput {
   startAt: Date;
   endAt: Date;
   heartRate: TimedValue[];
+  /** How long each heart rate value stands for, a minute by default */
+  heartRateStepSeconds?: number;
   stages?: TimedStage[] | null;
   hrv?: TimedValue[] | null;
 }
@@ -95,7 +97,12 @@ export function buildSleepNight(input: SleepNightInput): SleepNightSeries {
     hrFirstHourAvg: average(
       heartRate.filter(([time]) => time < start + 3600).map(([, bpm]) => bpm),
     ),
-    hrCoverage: heartRate.length ? heartRate.length * 60 : null,
+    hrCoverage: heartRate.length
+      ? Math.min(
+          heartRate.length * (input.heartRateStepSeconds ?? 60),
+          end - start,
+        )
+      : null,
   };
 }
 

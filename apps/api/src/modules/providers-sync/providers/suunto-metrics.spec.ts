@@ -91,4 +91,55 @@ describe('SuuntoProviderService.syncMetrics', () => {
 
     expect(save).toHaveBeenCalledWith(9, []);
   });
+
+  const sleepEntry = {
+    timestamp: '2027-01-01T22:22:00.000+01:00',
+    entryData: {
+      BedtimeStart: '2027-01-01T22:22:00.000+01:00',
+      BedtimeEnd: '2027-01-02T06:22:00.000+01:00',
+      Duration: 28800,
+    },
+  };
+  const syncNight = async (fetchDailyActivitySamples: () => unknown) => {
+    const { service } = setup([], []);
+    const saveNight = jest.fn();
+    Object.assign(service, {
+      fetchDailyActivityStatistics: async () => [],
+      fetchDailyActivitySamples,
+      fetchSleepData: async () => [sleepEntry],
+      fetchRecoveryData: async () => [],
+      saveMetrics: jest.fn(),
+      sleepNights: { save: saveNight },
+    });
+    await service.syncMetrics(
+      { athleteId: 9, importMetricsEnabled: true } as ProviderAccount,
+      new Date('2026-12-31T04:40:00Z'),
+      new Date('2027-01-02T12:00:00Z'),
+    );
+    return saveNight;
+  };
+
+  it('saves the night with its heart rate', async () => {
+    const saveNight = await syncNight(async () => [
+      { timestamp: '2027-01-02T00:10:00.000+01:00', entryData: { HR: 55 } },
+    ]);
+
+    expect(saveNight).toHaveBeenCalledTimes(1);
+    expect(saveNight).toHaveBeenCalledWith(
+      9,
+      'SUUNTO',
+      expect.objectContaining({
+        day: '2027-01-02',
+        heartRate: [[Date.parse('2027-01-01T23:10:00Z') / 1000, 55]],
+      }),
+    );
+  });
+
+  it('keeps the stored curve when the heart rate request fails', async () => {
+    const saveNight = await syncNight(async () => {
+      throw new Error('timeout');
+    });
+
+    expect(saveNight).not.toHaveBeenCalled();
+  });
 });
