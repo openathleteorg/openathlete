@@ -30,10 +30,19 @@ const GPX_SPORTS: Record<string, SPORT_TYPE> = {
   rowing: SPORT_TYPE.ROWING,
   kayaking: SPORT_TYPE.KAYAKING,
   cross_country_skiing: SPORT_TYPE.NORDIC_SKI,
+  cross_country_skiing_ws: SPORT_TYPE.NORDIC_SKI,
+  skate_skiing_ws: SPORT_TYPE.NORDIC_SKI,
+  nordic_ski: SPORT_TYPE.NORDIC_SKI,
   backcountry_skiing: SPORT_TYPE.BACKCOUNTRY_SKI,
+  backcountry_ski: SPORT_TYPE.BACKCOUNTRY_SKI,
+  roller_skiing: SPORT_TYPE.ROLLER_SKI,
+  roller_ski: SPORT_TYPE.ROLLER_SKI,
   resort_skiing: SPORT_TYPE.ALPINE_SKI,
   // Strava writes activity type numbers: 1 is a ride, 9 a run.
   '1': SPORT_TYPE.CYCLING,
+  '3': SPORT_TYPE.BACKCOUNTRY_SKI,
+  '7': SPORT_TYPE.NORDIC_SKI,
+  '8': SPORT_TYPE.ROLLER_SKI,
   '9': SPORT_TYPE.RUNNING,
 };
 

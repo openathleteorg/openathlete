@@ -40,7 +40,7 @@ const toDto = (route: StoredRoute): TrainingRouteDto => ({
   points: route.points as RoutePoint[],
 });
 
-/** The route of a planned run or ride */
+/** The route of a planned run, ride or ski session */
 @Injectable()
 export class TrainingRouteService {
   constructor(
@@ -200,7 +200,9 @@ export class TrainingRouteService {
   private async editableWithRoute(user: AuthUser, eventId: number) {
     const training = await this.editable(user, eventId);
     if (!isRouteSport(training.sport)) {
-      throw new BadRequestException('A route needs a run or a ride');
+      throw new BadRequestException(
+        'A route needs a run, a ride or a ski session',
+      );
     }
     return training;
   }

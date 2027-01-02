@@ -38,6 +38,8 @@ describe('prepareRouteGpx', () => {
         ),
       ).sport;
     expect(sportOf('gravel_cycling')).toBe('GRAVEL_RIDE');
+    expect(sportOf('roller_ski')).toBe('ROLLER_SKI');
+    expect(sportOf('resort_skiing')).toBeNull();
     expect(sportOf('virtual_ride')).toBeNull();
     expect(sportOf('swimming')).toBeNull();
   });

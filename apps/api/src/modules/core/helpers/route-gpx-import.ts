@@ -11,7 +11,7 @@ import {
 } from './manual-track-import';
 import { routePointsOf } from './training-route';
 
-/** Longer than any run or ride, and what a query for one accepts */
+/** Longer than any run, ride or ski session, and what a query for one accepts */
 const MAX_DISTANCE = 1_000_000;
 
 const text = (value: unknown) =>

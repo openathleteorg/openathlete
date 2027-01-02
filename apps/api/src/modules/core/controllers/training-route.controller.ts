@@ -101,14 +101,15 @@ export class TrainingRouteController {
   @UseGuards(FeatureAccessGuard)
   @RequireFeature(Feature.TRAINING_ROUTES)
   @ApiOperation({
-    summary: 'Earlier runs and rides a planned session can take its route from',
+    summary:
+      'Earlier runs, rides and ski sessions a planned session can take its route from',
     description:
-      "The athlete's running and cycling activities with a GPS track, not virtual ones, newest first, 20 at a time. Distances and elevation gains are in metres. `nextCursor` is the `cursor` of the next page, null on the last one.",
+      "The athlete's running, cycling and skiing activities with a GPS track, not virtual ones, newest first, 20 at a time. Distances and elevation gains are in metres. `nextCursor` is the `cursor` of the next page, null on the last one.",
   })
   @ApiResponse({ status: 200, description: 'The activities' })
   @ApiResponse({
     status: 400,
-    description: 'Not a run or a ride, or a wrong filter',
+    description: 'Not a run, a ride or a ski session, or a wrong filter',
   })
   @ApiResponse({ status: 404, description: 'No such training to change' })
   candidates(
@@ -126,12 +127,12 @@ export class TrainingRouteController {
   @ApiOperation({
     summary: 'Plan a route for a training',
     description:
-      "`activityEventId`: copies the way of one of the athlete's own runs or rides, simplified and without times or heart rate. `coachRouteId`: copies one of the caller's own routes. Either takes the place of any route already planned, and stays when the activity or the kept route is deleted.",
+      "`activityEventId`: copies the way of one of the athlete's own runs, rides or ski sessions, simplified and without times or heart rate. `coachRouteId`: copies one of the caller's own routes. Either takes the place of any route already planned, and stays when the activity or the kept route is deleted.",
   })
   @ApiResponse({ status: 200, description: '`route`, as planned' })
   @ApiResponse({
     status: 400,
-    description: 'Not a run or a ride, or no GPS track',
+    description: 'Not a run, a ride or a ski session, or no GPS track',
   })
   @ApiResponse({
     status: 404,

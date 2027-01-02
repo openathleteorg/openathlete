@@ -217,6 +217,57 @@ test('plans a ride with the routes of rides', async ({ page, request }) => {
   );
 });
 
+test('plans a roller ski session, its own routes before snow tracks', async ({
+  page,
+  request,
+}) => {
+  const athlete = await createAthlete(request);
+  await importRecentRun(request, athlete, 'RUNNING', 7, 30, 'River loop');
+  await importRecentRun(request, athlete, 'NORDIC_SKI', 8, 60, 'Snow track');
+  await signIn(page, athlete);
+  await page.goto('/dashboard/routes');
+  const file = (name: string, type: string) => ({
+    name: `${name}.gpx`,
+    mimeType: 'application/gpx+xml',
+    buffer: Buffer.from(
+      `<gpx version="1.1" creator="e2e" xmlns="http://www.topografix.com/GPX/1/1"><trk><type>${type}</type><trkseg><trkpt lat="51.10" lon="13.70"/><trkpt lat="51.11" lon="13.72"/></trkseg></trk></gpx>`,
+    ),
+  });
+  // As Garmin and Strava name them
+  await page
+    .locator('input[type="file"]')
+    .setInputFiles([
+      file('Ridge', 'skate_skiing_ws'),
+      file('Smooth tarmac', '8'),
+    ]);
+  const dialog = page.getByRole('dialog', { name: 'Upload GPX' });
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  const kept = page.locator('[data-coach-route]');
+  await expect(kept).toHaveText([
+    /Ridge.*Nordic Skiing/,
+    /Smooth tarmac.*Roller Skiing/,
+  ]);
+
+  const form = await openComposer(page);
+  await form.locator('[data-session-name]').fill('Double poling');
+  await form.getByRole('combobox', { name: 'Other sport' }).click();
+  await page.getByRole('option', { name: 'Roller Skiing' }).click();
+  await form.getByRole('button', { name: 'Choose a route' }).click();
+  await expect(page.locator('[data-route-candidate]')).toHaveText([
+    /Snow track/,
+  ]);
+  await page.getByRole('tab', { name: 'My routes' }).click();
+  await expect(kept).toHaveText([/Smooth tarmac/, /Ridge/]);
+  await kept.first().getByRole('button').click();
+  await page.getByRole('button', { name: 'Use this route' }).click();
+  await form.locator('[data-event-submit]').click();
+  await expect(form).toBeHidden();
+  await page.locator('.calendar-event', { hasText: 'Double poling' }).click();
+  await expect(page.locator('[data-training-route]')).toContainText(
+    'Smooth tarmac',
+  );
+});
+
 test('a coach chooses among the runs of the athlete in a new session', async ({
   page,
   request,
