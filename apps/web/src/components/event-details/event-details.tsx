@@ -21,10 +21,15 @@ export function EventDetails({ eventId }: P) {
 
   if (event?.type === EVENT_TYPE.ACTIVITY) {
     return (
-      <>
-        <ActivityDetails event={event} />
-        <EventComments eventId={event.eventId} draftReply={space === 'COACH'} />
-      </>
+      <ActivityDetails
+        event={event}
+        comments={
+          <EventComments
+            eventId={event.eventId}
+            draftReply={space === 'COACH'}
+          />
+        }
+      />
     );
   }
   const clubSession = event && clubSessionIdOf(event) && (

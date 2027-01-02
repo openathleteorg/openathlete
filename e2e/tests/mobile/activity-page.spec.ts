@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
 
 import { importRecentRun } from '../../support/activities';
-import { createAthlete } from '../../support/api';
+import { apiHeaders, createAthlete } from '../../support/api';
 import { signIn } from '../../support/browser';
+import { API_URL } from '../../support/env';
 import { trackPageProblems } from '../../support/page-health';
 
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -86,4 +87,36 @@ test('an activity is edited from its page on a phone', async ({
   await expect(form).toBeHidden();
   await expect(page).toHaveTitle('Evening loop');
   expect(problems).toEqual([]);
+});
+
+test('a phone keeps its tabs, whatever order the account has', async ({
+  page,
+  request,
+}) => {
+  const athlete = await createAthlete(request);
+  const { eventId } = await importRecentRun(request, athlete, 'RUNNING', 1, 30);
+  const open = async () => {
+    await page.goto(`/dashboard/activity/${eventId}`);
+    await expect(page.locator('[data-activity-stat="distance"]')).toBeVisible();
+    const tabs = page.locator('[data-activity-sections]').getByRole('tab');
+    await expect(tabs.first()).toBeVisible();
+    return tabs.allTextContents();
+  };
+  await signIn(page, athlete);
+  const before = await open();
+
+  const saved = await request.patch(`${API_URL}/user`, {
+    headers: apiHeaders(undefined, athlete.accessToken),
+    data: { activityLayout: ['comments', 'laps', 'charts', 'map'] },
+  });
+  expect(saved.ok()).toBe(true);
+  expect(await open()).toEqual(before);
+
+  await expect(page.locator('[data-arrange-activity]')).toHaveCount(0);
+  await expect(page.locator('[data-event-comments]')).toBeVisible();
+  const comments = page.locator('[data-event-comments]');
+  const distance = page.locator('[data-activity-stat="distance"]');
+  expect((await comments.boundingBox())!.y).toBeGreaterThan(
+    (await distance.boundingBox())!.y,
+  );
 });
