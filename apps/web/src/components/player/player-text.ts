@@ -73,16 +73,20 @@ export function positionText(moment: WorkMoment): string {
 export function announcement(
   moment: Moment,
   next: WorkMoment | AmrapMoment | null,
+  nameOf: (work: WorkMoment) => string,
   unitSystem: UnitSystem = 'METRIC',
 ): string {
   if (moment.kind === 'rest') {
     const after =
-      next?.kind === 'work' ? ` ${m.player_say_next({ name: next.name })}` : '';
+      next?.kind === 'work'
+        ? ` ${m.player_say_next({ name: nameOf(next) })}`
+        : '';
     return `${m.player_say_rest({ length: spokenSeconds(moment.seconds) })}.${after}`;
   }
   if (moment.kind === 'amrap') {
     return m.player_say_amrap({ length: spokenSeconds(moment.seconds) });
   }
   const what = workText(moment, unitSystem);
-  return what ? `${moment.name}. ${what}.` : `${moment.name}.`;
+  const name = nameOf(moment);
+  return what ? `${name}. ${what}.` : `${name}.`;
 }

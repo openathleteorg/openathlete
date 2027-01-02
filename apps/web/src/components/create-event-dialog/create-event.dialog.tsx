@@ -51,6 +51,8 @@ import { ConfirmAction } from '../confirm-action/confirm-action';
 import { FormProvider } from '../hook-form';
 import { RHFCheckbox } from '../hook-form/rhf-checkbox';
 import { suggestSessionName } from '../session-builder/session-name';
+import { isStrengthSport } from '../strength/strength-sports';
+import { useExercises } from '../strength/use-exercises';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
 import { AIModifyEventDialog } from './components/ai-modify-event-dialog';
@@ -479,18 +481,31 @@ export function CreateEventDialog({
   };
 
   const units = useUnits();
-  // Until the coach names it, the session takes the name of its content
+  const { nameOf, isLoading: exercisesLoading } = useExercises({
+    enabled: open && isStrengthSport(sportValue),
+  });
+  // Until the coach names it, the session takes the name of its content. None
+  // while the exercises load: a saved title equal to the English suggestion
+  // would be taken for it, and replaced by the translated one
   const nameSuggestion = useMemo(
     () =>
-      sportValue
+      sportValue && !exercisesLoading
         ? suggestSessionName(
             workoutSteps,
             sportTypeLabelMap[sportValue],
             calculatedDuration,
             units.unitSystem,
+            nameOf,
           )
         : '',
-    [workoutSteps, sportValue, calculatedDuration, units.unitSystem],
+    [
+      workoutSteps,
+      sportValue,
+      calculatedDuration,
+      units.unitSystem,
+      nameOf,
+      exercisesLoading,
+    ],
   );
   const lastSuggestion = useRef('');
   useEffect(() => {

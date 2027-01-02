@@ -253,6 +253,7 @@ function movementPeriod(moment: WorkMoment): number {
 
 function WorkView({
   moment,
+  name,
   info,
   remaining,
   total,
@@ -263,6 +264,7 @@ function WorkView({
   paused,
 }: {
   moment: WorkMoment;
+  name: string;
   info: ExerciseInfo | null;
   remaining: number | null;
   total: number | null;
@@ -311,7 +313,7 @@ function WorkView({
           className="text-3xl font-bold leading-tight tracking-tight md:text-5xl"
           data-player-exercise
         >
-          {moment.name || info?.name}
+          {name}
         </h1>
         {timed && remaining !== null && total ? (
           <Ring progress={remaining / total} className="w-40 md:w-48">
@@ -406,9 +408,12 @@ function WorkView({
 
 function NextUp({
   moment,
+  name,
   info,
 }: {
   moment: WorkMoment | AmrapMoment | null;
+  /** Of the next exercise */
+  name: string;
   info: ExerciseInfo | null;
 }) {
   const units = useUnits();
@@ -419,7 +424,6 @@ function NextUp({
       </p>
     );
   }
-  const work = moment.kind === 'work' ? moment : moment.round[0];
   return (
     <div
       className="flex w-full max-w-md items-center gap-4 rounded-2xl border bg-card p-3"
@@ -435,9 +439,7 @@ function NextUp({
           {m.player_next()}
         </p>
         <p className="truncate text-lg font-semibold">
-          {moment.kind === 'amrap'
-            ? `AMRAP · ${clock(moment.seconds)}`
-            : work?.name}
+          {moment.kind === 'amrap' ? `AMRAP · ${clock(moment.seconds)}` : name}
         </p>
         {moment.kind === 'work' && (
           <p className="text-sm text-muted-foreground">
@@ -473,7 +475,7 @@ export function SessionPlayer({
 }: SessionPlayerProps) {
   const units = useUnits();
   const navigate = useNavigate();
-  const { resolve } = useExercises();
+  const { resolve, nameOf } = useExercises();
   const moments = useMemo(() => sessionTimeline(steps), [steps]);
   const [state, dispatch] = useReducer(playerReducer, moments, (list) =>
     restore(eventId, list),
@@ -500,6 +502,12 @@ export function SessionPlayer({
     (work: WorkMoment | undefined | null) =>
       work ? resolve(work.exerciseRef, work.name) : null,
     [resolve],
+  );
+  // For the screen and the voice: the log keeps the names of the plan
+  const shownName = useCallback(
+    (work: WorkMoment | undefined | null) =>
+      work ? nameOf(work.exerciseRef, work.name) : '',
+    [nameOf],
   );
 
   // The clock: a tick drives timed moments and the countdowns on screen
@@ -532,8 +540,8 @@ export function SessionPlayer({
     announced.current = moment.key;
     hapticTap();
     vibrate(80);
-    if (!muted) speak(announcement(moment, next, units.unitSystem));
-  }, [running, moment, next, muted, units.unitSystem]);
+    if (!muted) speak(announcement(moment, next, shownName, units.unitSystem));
+  }, [running, moment, next, muted, shownName, units.unitSystem]);
   const remaining = momentRemaining(state, now);
   const lastBeep = useRef<string>('');
   useEffect(() => {
@@ -706,7 +714,7 @@ export function SessionPlayer({
         {
           exercise: {
             exerciseRef: null,
-            name: block.step.name ?? '',
+            name: nameOf(block.step.exerciseRef, block.step.name),
             sets: [],
             tempo: null,
             side: null,
@@ -773,7 +781,9 @@ export function SessionPlayer({
                 className="size-14 shrink-0 rounded-lg bg-muted/50 [&>div]:m-1"
               />
               <div className="min-w-0">
-                <p className="truncate font-medium">{exercise.name}</p>
+                <p className="truncate font-medium">
+                  {nameOf(exercise.exerciseRef, exercise.name)}
+                </p>
                 <p className="text-sm tabular-nums text-muted-foreground">
                   {detail}
                 </p>
@@ -1011,6 +1021,7 @@ export function SessionPlayer({
         {moment?.kind === 'work' && (
           <WorkView
             moment={moment}
+            name={shownName(moment)}
             info={infoOf(moment)}
             remaining={remaining}
             total={total}
@@ -1066,6 +1077,7 @@ export function SessionPlayer({
             </div>
             <NextUp
               moment={next}
+              name={shownName(next?.kind === 'amrap' ? next.round[0] : next)}
               info={
                 next?.kind === 'work'
                   ? infoOf(next)
@@ -1082,6 +1094,7 @@ export function SessionPlayer({
             state={state}
             remaining={remaining}
             infoOf={infoOf}
+            shownName={shownName}
           />
         )}
       </main>
@@ -1145,11 +1158,13 @@ function AmrapView({
   state,
   remaining,
   infoOf,
+  shownName,
 }: {
   moment: AmrapMoment;
   state: PlayerState;
   remaining: number;
   infoOf: (work: WorkMoment) => ExerciseInfo | null;
+  shownName: (work: WorkMoment) => string;
 }) {
   const units = useUnits();
   const progress = state.amrap[moment.key] ?? { position: 0, rounds: 0 };
@@ -1177,7 +1192,7 @@ function AmrapView({
             animate
             className="size-48 md:size-64"
           />
-          <h1 className="text-3xl font-bold">{work.name}</h1>
+          <h1 className="text-3xl font-bold">{shownName(work)}</h1>
           <p className="text-2xl text-muted-foreground">
             {workText(work, units.unitSystem)}
           </p>

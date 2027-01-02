@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { SPORT_TYPE, parseWorkoutText } from '@openathlete/shared';
 
+import { exerciseName } from '../strength/exercise-name';
 import { suggestSessionName } from './session-name';
 
 const steps = (text: string) =>
@@ -59,6 +60,22 @@ describe('suggestSessionName', () => {
     expect(
       suggestSessionName(['A', 'B', 'C', 'D'].map(lift), 'Musculation', 1800),
     ).toBe('A, B, C…');
+  });
+
+  it('names a strength session in the language of the reader', () => {
+    const squat = {
+      stepType: 'INTERVAL_ACTIVE' as never,
+      name: 'Barbell full squat',
+      exerciseRef: 'c:barbell-full-squat',
+      durationType: 'REPS' as never,
+      durationValue: 8,
+      targets: [],
+    };
+    expect(
+      suggestSessionName([squat], 'Kraft', 1800, 'METRIC', (ref, stored) =>
+        exerciseName(ref, stored, 'Tiefe Langhantel-Kniebeuge'),
+      ),
+    ).toBe('Tiefe Langhantel-Kniebeuge');
   });
 
   it('falls back on the sport and length, then on nothing', () => {
