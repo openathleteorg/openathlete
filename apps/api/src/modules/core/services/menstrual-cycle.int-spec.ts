@@ -327,6 +327,61 @@ describe('menstrual cycle (PostgreSQL)', () => {
       });
     });
 
+    it('keeps one of two overlapping periods logged at once', async () => {
+      const ana = await signUp('ana');
+      await service.updateSettings(ana, { enabled: true });
+      const results = await Promise.allSettled(
+        [1, 2, 3, 4].map((day) =>
+          service.createPeriod(ana, {
+            startDate: `2026-03-0${day}`,
+            endDate: '2026-03-06',
+          }),
+        ),
+      );
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      for (const result of results) {
+        if (result.status === 'rejected')
+          expect(result.reason).toBeInstanceOf(ConflictException);
+      }
+      expect(await prisma.menstrualPeriod.count()).toBe(1);
+    });
+
+    it('takes a period without an end to last ten days', async () => {
+      const ana = await signUp('ana');
+      await service.updateSettings(ana, { enabled: true });
+      await service.createPeriod(ana, { startDate: '2026-02-01' });
+
+      await expect(
+        service.createPeriod(ana, { startDate: '2026-02-10' }),
+      ).rejects.toBeInstanceOf(ConflictException);
+      // Logged afterwards, and running into the one above
+      await expect(
+        service.createPeriod(ana, { startDate: '2026-01-23' }),
+      ).rejects.toBeInstanceOf(ConflictException);
+
+      await service.createPeriod(ana, { startDate: '2026-02-11' });
+      await service.createPeriod(ana, { startDate: '2026-01-22' });
+      expect((await service.getCycle(ana, {})).periods).toHaveLength(3);
+    });
+
+    it('leaves nothing behind when all is deleted during a save', async () => {
+      for (let round = 0; round < 10; round++) {
+        const ana = await signUp(`ana${round}`);
+        await service.updateSettings(ana, { enabled: true });
+        await Promise.allSettled([
+          service.createPeriod(ana, { startDate: '2026-03-01' }),
+          service.saveDayLog(ana, {
+            date: '2026-03-01',
+            flow: MENSTRUAL_FLOW.LIGHT,
+            symptoms: [],
+          }),
+          service.deleteAll(ana),
+        ]);
+      }
+      expect(await prisma.menstrualPeriod.count()).toBe(0);
+      expect(await prisma.menstrualDayLog.count()).toBe(0);
+    });
+
     it('replaces the entry of a day', async () => {
       const { ana, log } = await setUp();
       const saved = await service.saveDayLog(ana, {

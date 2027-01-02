@@ -34,6 +34,7 @@ beforeEach(() => {
     cycles: [],
     cycleResize: null,
     weatherByDate: {},
+    menstrualByDate: {},
   };
 });
 

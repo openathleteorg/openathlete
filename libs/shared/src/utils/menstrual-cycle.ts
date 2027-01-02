@@ -13,6 +13,21 @@ export const MENSTRUAL_MIN_CYCLES = 3;
  */
 export const MENSTRUAL_MAX_VARIATION_DAYS = 9;
 
+/**
+ * How long a period without a last day is taken to last. It is either still
+ * going on or was never ended, and nobody can tell which: past this it says
+ * nothing any more about bleeding, and the next period can start. FIGO calls
+ * more than 8 days prolonged, so this leaves some room.
+ */
+export const MENSTRUAL_OPEN_PERIOD_DAYS = 10;
+/** Past this, a year or a month was mistyped */
+export const MENSTRUAL_MAX_PERIOD_DAYS = 60;
+/**
+ * The last cycle day worth showing: after 90 days without a period, a missing
+ * entry or a missing period is likelier than a long cycle
+ */
+export const MENSTRUAL_MAX_CYCLE_DAY = 90;
+
 export interface MenstrualCycleSummary {
   /** 1 on the first day of a period; null before the first one logged */
   cycleDay: number | null;
@@ -28,6 +43,60 @@ export interface MenstrualCycleSummary {
 /** Days from one YYYY-MM-DD day to another, whatever the machine's timezone */
 const daysBetween = (from: string, to: string): number =>
   Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS);
+
+const addDays = (day: string, days: number): string =>
+  new Date(Date.parse(day) + days * DAY_MS).toISOString().slice(0, 10);
+
+interface PeriodDays {
+  startDate: string;
+  endDate: string | null;
+}
+
+/** The last day a period covers, known or assumed (MENSTRUAL_OPEN_PERIOD_DAYS) */
+export const menstrualPeriodLastDay = ({
+  startDate,
+  endDate,
+}: PeriodDays): string =>
+  endDate ?? addDays(startDate, MENSTRUAL_OPEN_PERIOD_DAYS - 1);
+
+/** The period that covers `day`, if any */
+export const menstrualPeriodOn = <T extends PeriodDays>(
+  periods: readonly T[],
+  day: string,
+): T | undefined =>
+  periods.find(
+    (period) =>
+      period.startDate <= day && day <= menstrualPeriodLastDay(period),
+  );
+
+export interface MenstrualCalendarDay {
+  /** 1 on the first day of a period */
+  cycleDay: number;
+  /** Whether a logged period covers the day */
+  period: boolean;
+}
+
+/**
+ * The cycle day of each day from `from` to `to`, by date. Nothing before the
+ * first period, after `today` (this never predicts) or past
+ * MENSTRUAL_MAX_CYCLE_DAY.
+ */
+export function menstrualCalendarDays(
+  periods: readonly PeriodDays[],
+  { from, to, today }: { from: string; to: string; today: string },
+): Record<string, MenstrualCalendarDay> {
+  const starts = periods.map(({ startDate }) => startDate).sort();
+  const last = to < today ? to : today;
+  const days: Record<string, MenstrualCalendarDay> = {};
+  for (let day = from; day <= last; day = addDays(day, 1)) {
+    const start = starts.filter((candidate) => candidate <= day).at(-1);
+    if (!start) continue;
+    const cycleDay = daysBetween(start, day) + 1;
+    if (cycleDay > MENSTRUAL_MAX_CYCLE_DAY) continue;
+    days[day] = { cycleDay, period: !!menstrualPeriodOn(periods, day) };
+  }
+  return days;
+}
 
 /**
  * What the logged periods say on `day`. Only first days count: a cycle runs

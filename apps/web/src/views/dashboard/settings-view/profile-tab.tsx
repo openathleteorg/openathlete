@@ -9,6 +9,7 @@ import { userKeys } from '@/api/user/user.keys';
 import { ConfirmAction } from '@/components/confirm-action';
 import { FormProvider, RHFTextField } from '@/components/hook-form';
 import { RHFSelect } from '@/components/hook-form/rhf-select';
+import { MenstrualSettingsCard } from '@/components/menstrual-cycle';
 import { SessionValidationSettingsCard } from '@/components/session-validation-settings-card';
 import { AccentThemeSettings } from '@/components/supporter-perks/accent-theme';
 import { Button } from '@/components/ui/button';
@@ -175,6 +176,7 @@ export function ProfileTab() {
       {athlete?.athleteId && (
         <WeatherSettingsCard athleteId={athlete.athleteId} />
       )}
+      {athlete?.athleteId && <MenstrualSettingsCard />}
       <AccentThemeSettings />
       <TrainingProfileSection />
       {athlete?.athleteId && <TrainingRemindersSection />}

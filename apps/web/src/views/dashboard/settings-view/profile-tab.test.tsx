@@ -10,6 +10,9 @@ const seen = vi.hoisted(() => ({ athleteIds: [] as number[] }));
 
 // The card itself is tested on its own; here it is a marker that tells the
 // tab mounts it, with the athlete whose weather it edits
+vi.mock('@/components/menstrual-cycle', () => ({
+  MenstrualSettingsCard: () => <div data-testid="menstrual-settings-card" />,
+}));
 vi.mock('@/components/weather-settings-card', () => ({
   WeatherSettingsCard: ({ athleteId }: { athleteId: number }) => {
     seen.athleteIds.push(athleteId);

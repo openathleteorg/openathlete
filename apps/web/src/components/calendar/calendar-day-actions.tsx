@@ -4,6 +4,8 @@ import { useDuplicateEventMutation } from '@/api/event';
 import { toastMissingTargets } from '@/components/missing-targets/toast-missing-targets';
 import { useFeature } from '@/hooks/use-feature';
 import { m } from '@/paraglide/messages';
+import { NO_CAPTURE, NO_CAPTURE_CLASS } from '@/utils/no-capture';
+import { isFuture, startOfDay } from 'date-fns';
 import {
   Activity,
   Award,
@@ -11,6 +13,7 @@ import {
   ClipboardList,
   ClipboardPaste,
   ClipboardType,
+  Droplet,
   FileText,
   PenLine,
   StickyNote,
@@ -74,6 +77,7 @@ export function CalendarDayActions({
     importPlan,
     athleteId,
     canPlaceQuestionnaire,
+    logMenstrualDay,
   } = useCalendarContext();
   const { clipboard, hasClipboard } = useEventClipboard();
   const { data: myAthlete } = useGetMyAthleteQuery();
@@ -195,6 +199,14 @@ export function CalendarDayActions({
         <CalendarPlus className="mr-2 h-4 w-4" />
         {m.plan_a_period()}
       </Item>
+      {logMenstrualDay && !isFuture(startOfDay(day)) && (
+        <div className={NO_CAPTURE_CLASS} {...NO_CAPTURE}>
+          <Item onClick={() => logMenstrualDay(day)}>
+            <Droplet className="mr-2 h-4 w-4" />
+            {m.menstrual_log_day()}
+          </Item>
+        </div>
+      )}
     </>
   );
 }

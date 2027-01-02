@@ -19,8 +19,8 @@ import { CalendarWeekSummary } from './calendar-week-summary';
 import { useCalendarContext } from './hooks/use-calendar-context';
 import { calculateCyclesForDay } from './utils/cycle-day-layout';
 import { formatDayTotal } from './utils/day-total';
+import { weekHasAny } from './utils/week-has-any';
 import { summarizeWeek } from './utils/week-summary';
-import { weekHasWeather } from './utils/week-weather';
 
 /** Reuses calendar day interactions and the existing planned/actual summary. */
 export function CalendarWeekView({
@@ -45,6 +45,8 @@ export function CalendarWeekView({
     dailyForm,
     acRatioShown,
     weatherByDate,
+    menstrualByDate,
+    logMenstrualDay,
   } = useCalendarContext();
   const isMobile = useIsMobile();
   // On phones, a sideways swipe on the days steps a week, as the arrows of
@@ -113,6 +115,8 @@ export function CalendarWeekView({
                 cycleSegments={calculateCyclesForDay(displayedCycles, day)}
                 isToday={isToday(day)}
                 isSelected={false}
+                menstrual={menstrualByDate[format(day, 'yyyy-MM-dd')]}
+                onOpenMenstrual={logMenstrualDay}
                 onPlan={allowCreate ? onPlanDay : undefined}
                 footer={
                   (display.wellness || acRatioShown) && (
@@ -146,7 +150,8 @@ export function CalendarWeekView({
                   )}
                   events={shownOn(day)}
                   cycleSegments={calculateCyclesForDay(displayedCycles, day)}
-                  weatherReserved={weekHasWeather(days, weatherByDate)}
+                  weatherReserved={weekHasAny(days, weatherByDate)}
+                  menstrualReserved={weekHasAny(days, menstrualByDate)}
                 />
               ))}
             </div>

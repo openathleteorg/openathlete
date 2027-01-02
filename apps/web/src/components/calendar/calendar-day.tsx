@@ -1,4 +1,5 @@
 import { useGetMyCoachedAthletesQuery } from '@/api/athlete';
+import { MenstrualDayRow } from '@/components/menstrual-cycle';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
 import { getDateLocale } from '@/utils/locales';
@@ -39,6 +40,8 @@ interface P {
   total?: string;
   /** Keep the weather line's height: another day of the week has a forecast */
   weatherReserved?: boolean;
+  /** The same for the line of the cycle day */
+  menstrualReserved?: boolean;
 }
 
 export function CalendarDay({
@@ -48,6 +51,7 @@ export function CalendarDay({
   variant = 'month',
   total,
   weatherReserved = false,
+  menstrualReserved = false,
 }: P) {
   const {
     displayedMonth,
@@ -61,6 +65,8 @@ export function CalendarDay({
     dailyForm,
     acRatioShown,
     weatherByDate,
+    menstrualByDate,
+    logMenstrualDay,
     importFiles,
   } = useCalendarContext();
   // Activity files dragged from the computer over this day
@@ -120,7 +126,8 @@ export function CalendarDay({
     const target = e.target as HTMLElement;
     if (
       target.closest('.calendar-event') ||
-      target.closest('[data-cycle-segment]')
+      target.closest('[data-cycle-segment]') ||
+      target.closest('[data-menstrual-day]')
     ) {
       return;
     }
@@ -309,6 +316,14 @@ export function CalendarDay({
               window covers has one, in the month too; the other days of
               the same week keep its height, so cycle bars stay level */}
           <CalendarDayWeather day={dayWeather} reserved={weatherReserved} />
+
+          {logMenstrualDay && (
+            <MenstrualDayRow
+              day={menstrualByDate[format(day, 'yyyy-MM-dd')]}
+              reserved={menstrualReserved}
+              onOpen={() => logMenstrualDay(day)}
+            />
+          )}
 
           {/* Cycles display - positioned for cross-cell rendering */}
           {cycleSegments.length > 0 && (

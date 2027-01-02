@@ -28,8 +28,15 @@ export function CalendarMobileList({
   onSelectedDayChange,
   onPlanDay,
 }: P) {
-  const { displayedWeeks, events, cycles, allowCreate, weatherByDate } =
-    useCalendarContext();
+  const {
+    displayedWeeks,
+    events,
+    cycles,
+    allowCreate,
+    weatherByDate,
+    menstrualByDate,
+    logMenstrualDay,
+  } = useCalendarContext();
 
   const parentRef = useRef<HTMLDivElement>(null);
   // Set while scrolling to a tapped day: the scroll must not change it back
@@ -94,9 +101,14 @@ export function CalendarMobileList({
       const cycleSegments = calculateCyclesForDay(cycles, item.day);
       // The weather line is one more row in the day's column
       const weather = weatherByDate[format(item.day, 'yyyy-MM-dd')] ? 20 : 0;
+      // And so is the cycle day, with the gap above the sessions
+      const menstrual = menstrualByDate[format(item.day, 'yyyy-MM-dd')]
+        ? 28
+        : 0;
       return (
         21 +
         weather +
+        menstrual +
         Math.max(44, dayEvents.length * 72 + cycleSegments.length * 24)
       );
     },
@@ -262,6 +274,8 @@ export function CalendarMobileList({
                 events={dayEvents}
                 cycleSegments={cycleSegments}
                 weather={weatherByDate[format(item.day, 'yyyy-MM-dd')]}
+                menstrual={menstrualByDate[format(item.day, 'yyyy-MM-dd')]}
+                onOpenMenstrual={logMenstrualDay}
                 isToday={isToday}
                 isSelected={
                   item.day.toDateString() === selectedDay.toDateString()

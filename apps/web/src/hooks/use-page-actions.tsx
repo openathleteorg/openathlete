@@ -13,6 +13,8 @@ export interface PageAction {
   icon?: LucideIcon;
   onClick: () => void;
   variant?: 'default' | 'destructive';
+  /** About health data: its label stays out of analytics */
+  sensitive?: boolean;
 }
 
 interface PageActionsContextValue {
