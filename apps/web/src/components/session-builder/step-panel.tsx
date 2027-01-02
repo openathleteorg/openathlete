@@ -452,7 +452,8 @@ function TargetPopover({
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       <PopoverContent
         align="start"
-        className="max-h-[70vh] w-[22rem] overflow-y-auto p-4"
+        collisionPadding={12}
+        className="max-h-[min(70vh,var(--radix-popover-content-available-height))] w-[22rem] max-w-(--radix-popover-content-available-width) overflow-y-auto overscroll-contain p-4"
         onKeyDown={(event) => event.stopPropagation()}
       >
         <TargetForm
