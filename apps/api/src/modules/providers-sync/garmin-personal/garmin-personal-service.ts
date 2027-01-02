@@ -67,6 +67,8 @@ export interface PersonalJob extends GarminPersonalSync {
   version: number;
   /** The hourly sync: what it creates is new. Manual ranges are history */
   automatic?: boolean;
+  /** Persist the order with the job: older jobs have an oldest-first checkpoint. */
+  windowOrder?: 'newest-first';
   rateLimitRetries?: number;
 }
 
@@ -134,8 +136,8 @@ export function extractPersonalFit(zipBytes: Buffer): Buffer {
 }
 
 /** Garmin's activity search is proven for windows of at most 28 calendar
- * days; longer imports walk the whole range as consecutive windows, oldest
- * first, so a multi-year backfill reuses the same bounded request shape.
+ * days. Manual history starts at the requested end date. An older job's
+ * checkpoint counts windows from the start, so it must keep that order.
  * Windows are contiguous (no overlap), assuming Garmin's date filter is
  * inclusive of both bounds on the activity start date; the per-activity
  * (connectionId, externalId) dedup absorbs any boundary duplicate. On a long
@@ -146,19 +148,30 @@ export const PERSONAL_SYNC_WINDOW_DAYS = 28;
 export function syncWindows(
   startDate: string,
   endDate: string,
-  windowDays = PERSONAL_SYNC_WINDOW_DAYS,
+  order: 'newest-first' | 'oldest-first' = 'oldest-first',
 ): Array<{ startDate: string; endDate: string }> {
   const windows: Array<{ startDate: string; endDate: string }> = [];
+  const start = Date.parse(`${startDate}T00:00:00Z`);
   const end = Date.parse(`${endDate}T00:00:00Z`);
-  const span = (windowDays - 1) * 86400000;
-  let cursor = Date.parse(`${startDate}T00:00:00Z`);
-  while (cursor <= end) {
-    const windowEnd = Math.min(cursor + span, end);
+  const day = 86400000;
+  const span = (PERSONAL_SYNC_WINDOW_DAYS - 1) * day;
+  for (
+    let offset = 0;
+    offset <= end - start;
+    offset += PERSONAL_SYNC_WINDOW_DAYS * day
+  ) {
+    const windowStart =
+      order === 'newest-first'
+        ? Math.max(start, end - offset - span)
+        : start + offset;
+    const windowEnd =
+      order === 'newest-first'
+        ? end - offset
+        : Math.min(end, start + offset + span);
     windows.push({
-      startDate: new Date(cursor).toISOString().slice(0, 10),
+      startDate: new Date(windowStart).toISOString().slice(0, 10),
       endDate: new Date(windowEnd).toISOString().slice(0, 10),
     });
-    cursor = windowEnd + 86400000;
   }
   return windows;
 }
@@ -501,7 +514,13 @@ export class GarminPersonalService {
     try {
       await this.jobs.add(
         'pull',
-        { connectionId: c.id, version: c.version, ...range, automatic },
+        {
+          connectionId: c.id,
+          version: c.version,
+          ...range,
+          automatic,
+          ...(automatic ? {} : { windowOrder: 'newest-first' }),
+        },
         {
           jobId,
           attempts: 3,
@@ -904,7 +923,7 @@ export class GarminPersonalService {
       return;
     }
     const owned = { ...c, leaseId };
-    const windows = syncWindows(job.startDate, job.endDate);
+    const windows = syncWindows(job.startDate, job.endDate, job.windowOrder);
     const saved = checkpointSchema.safeParse(c.activityCheckpoint);
     const checkpoint =
       saved.success &&

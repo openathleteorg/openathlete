@@ -58,6 +58,12 @@ submitted again once the active import finishes. Each 28-day
 segment stops at 1,000 recordings and reports truncation; if one saturates,
 import a smaller date range.
 
+New manual activity imports search the most recent 28 days of the selected range
+first, then work backwards. A shorter window at the start covers the remaining
+days. The order applies to windows, while Garmin's pagination within a window
+stays unchanged. Imports already queued before the upgrade keep their original
+order so that resuming them skips exactly the windows they completed.
+
 Completed activity windows are checkpointed in PostgreSQL for the active import.
 Automatic retries resume at the first unfinished window, preserving counts from
 completed windows. An interrupted window may be searched again, with existing
