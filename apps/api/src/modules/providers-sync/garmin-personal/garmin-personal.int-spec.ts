@@ -1755,7 +1755,7 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       ).status,
     ).toBe(202);
   });
-  it('imports a range longer than one window as consecutive Garmin searches', async () => {
+  it('imports the newest manual window first and covers the entire range', async () => {
     await service.connect(DELETED_USER_ID, dto);
     client.activities.mockImplementation(
       async (
@@ -1767,8 +1767,8 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
         if (start !== 0) return [];
         const activityId = {
           '2020-01-01': '111',
-          '2020-01-29': '222',
-          '2020-02-26': '333',
+          '2020-01-15': '222',
+          '2020-02-12': '333',
         }[startDate];
         return activityId
           ? [{ activityId, activityName: `Ride ${activityId}` }]
@@ -1796,11 +1796,51 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       [unknown, string, string, number]
     >;
     expect(calls.map((call) => [call[1], call[2]])).toEqual([
-      ['2020-01-01', '2020-01-28'],
+      ['2020-02-12', '2020-03-10'],
+      ['2020-01-15', '2020-02-11'],
+      ['2020-01-01', '2020-01-14'],
+    ]);
+    expect((await connection()).status).toBe('completed');
+  });
+
+  it('resumes a pre-upgrade job using its original window boundaries', async () => {
+    await service.connect(DELETED_USER_ID, dto);
+    const history = { startDate: '2020-01-01', endDate: '2020-03-10' };
+    const job = await enqueueActivity(false, DELETED_USER_ID, history);
+    // Old BullMQ payloads had no order field and counted from January 1.
+    delete job.windowOrder;
+    const c = await connection();
+    await prisma.garminPersonalConnection.update({
+      where: { id: c.id },
+      data: {
+        activityCheckpoint: {
+          version: job.version,
+          ...history,
+          nextWindow: 1,
+          result: {
+            imported: 1,
+            matched: 0,
+            skipped: 0,
+            filtered: 0,
+            needsReview: 0,
+            failed: 0,
+            pending: 0,
+            truncated: false,
+          },
+        },
+      },
+    });
+    client.activities.mockResolvedValue([]);
+    await expect(service.run(job, finalAttempt)).resolves.toMatchObject({
+      imported: 1,
+    });
+    expect(
+      client.activities.mock.calls.map((call) => call.slice(1, 3)),
+    ).toEqual([
       ['2020-01-29', '2020-02-25'],
       ['2020-02-26', '2020-03-10'],
     ]);
-    expect((await connection()).status).toBe('completed');
+    expect((await connection()).activityCheckpoint).toBeNull();
   });
 
   it('fails a cooldown beyond the original job deadline and unlocks preferences', async () => {
@@ -1966,10 +2006,10 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       .mockResolvedValueOnce([{ activityId: '222' }]);
     client.download
       .mockResolvedValueOnce(
-        activityZip('cycling', 'activity', '2020-01-05T09:00:00Z'),
+        activityZip('cycling', 'activity', '2020-02-01T09:00:00Z'),
       )
       .mockResolvedValueOnce(
-        activityZip('cycling', 'activity', '2020-02-01T09:00:00Z'),
+        activityZip('cycling', 'activity', '2020-01-05T09:00:00Z'),
       );
 
     await expect(service.run(job, attempt)).rejects.toMatchObject({
@@ -2008,9 +2048,9 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       failed: 0,
     });
     expect(client.activities.mock.calls.map((call) => call[1])).toEqual([
+      '2020-01-29',
       '2020-01-01',
-      '2020-01-29',
-      '2020-01-29',
+      '2020-01-01',
     ]);
     expect(await personalActivities()).toBe(2);
     expect(await connection()).toMatchObject({
@@ -2051,10 +2091,10 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       .mockResolvedValueOnce([{ activityId: '222' }]);
     client.download
       .mockResolvedValueOnce(
-        activityZip('cycling', 'activity', '2020-01-05T09:00:00Z'),
+        activityZip('cycling', 'activity', '2020-02-01T09:00:00Z'),
       )
       .mockResolvedValueOnce(
-        activityZip('cycling', 'activity', '2020-02-01T09:00:00Z'),
+        activityZip('cycling', 'activity', '2020-01-05T09:00:00Z'),
       );
 
     const abandoned = service.run(job, attempt);
