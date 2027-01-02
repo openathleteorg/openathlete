@@ -322,6 +322,9 @@ export const routes = {
     demoAthlete: '/coach/demo-athlete',
     connectReminder: (athleteId: number) =>
       `/coach/athletes/${athleteId}/connect-reminder`,
+    aiAccess: '/coach/ai-access',
+    aiAccessRequest: (athleteId: number) =>
+      `/coach/ai-access/${athleteId}/request`,
     gettingStarted: '/coach/getting-started',
     gettingStartedSkip: '/coach/getting-started/skip',
     staffReport: (week?: string) =>

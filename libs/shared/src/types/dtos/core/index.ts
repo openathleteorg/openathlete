@@ -15,6 +15,7 @@ export * from './update-event-template-folder.dto';
 export * from './invite-coach.dto';
 export * from './invite-athlete.dto';
 export * from './invite-athletes.dto';
+export * from './coach-ai-access.dto';
 export * from './coach-dashboard.dto';
 export * from './equipment.dto';
 export * from './coach-note.dto';
